@@ -66,7 +66,7 @@ extension UIKitSerial {
             #expect(DeltaSkinOptionsModel.matchedOverrideKey(skin: skin, traits: ipad) == nil)
         }
 
-        @Test("The options sheet builds with every row, and with none")
+        @Test("The options sheet builds with custom and built-in export")
         func optionsViewRenders() throws {
             let scratch = try TestSupport.makeScratch()
             defer { try? FileManager.default.removeItem(at: scratch) }
@@ -83,7 +83,7 @@ extension UIKitSerial {
             #expect(full.rootViewController?.view.bounds.width == 390)
             full.isHidden = true
 
-            // No game, no closures: only the skin name remains, and building it must not fail.
+            // With no game or callbacks, the iOS form still offers the built-in classic export.
             let bare = host(NavigationStack {
                 DeltaSkinOptionsView(skin: skin, traits: DeltaSkinTraits(), layoutEdits: store)
             })

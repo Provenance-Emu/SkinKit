@@ -27,8 +27,7 @@ import SwiftUI
 ///             layoutEdits: layoutEdits,                 // the instance the skin view reads
 ///             onAltRepresentationsChanged: { _ in rebuildTraits() },
 ///             onEditControls: { showsSkinOptions = false; isEditMode = true },
-///             onLayoutEditsReset: { redrawSkin() },
-///             onExport: { exportEditedSkin() }          // nil hides the row
+///             onLayoutEditsReset: { redrawSkin() }
 ///         )
 ///         .toolbar { Button("Done") { showsSkinOptions = false } }
 ///     }
@@ -44,7 +43,8 @@ import SwiftUI
 /// - **Edit controls**: when `onEditControls` is set. Not offered on tvOS.
 /// - **Reset edits for this skin**: with "Edit controls"; disabled until something is edited. Clears every
 ///   orientation's edits, after a confirmation.
-/// - **Export**: when `onExport` is set.
+/// - **Export as new skin**: shares a separate classic skin with the saved edits on iOS. A host can supply
+///   `onExport` to use its own export action.
 public struct DeltaSkinOptionsView: View {
     let skin: any DeltaSkinRenderable
     let traits: DeltaSkinTraits
@@ -63,8 +63,8 @@ public struct DeltaSkinOptionsView: View {
     @State private var hasEdits = false
     @State private var confirmsReset = false
     #if os(iOS)
-    @State private var classicExport: ClassicExport?
-    @State private var exportingClassic = false
+    @State private var skinExport: SkinExport?
+    @State private var exportingSkin = false
     @State private var exportError: String?
     #endif
 
@@ -73,6 +73,14 @@ public struct DeltaSkinOptionsView: View {
         Skin2SourceInfo(infoJSON: skin.jsonRepresentation)
         #else
         nil
+        #endif
+    }
+
+    private var canExportEditedSkin: Bool {
+        #if os(iOS)
+        format2Source == nil && skin.jsonRepresentation["representations"] is [String: Any]
+        #else
+        false
         #endif
     }
 
@@ -92,7 +100,7 @@ public struct DeltaSkinOptionsView: View {
     ///     traits with `withAltRepresentations(_:)` so the skin redraws.
     ///   - onEditControls: Called when the player taps "Edit controls". Dismiss the sheet and enter edit mode.
     ///   - onLayoutEditsReset: Called after "Reset edits for this skin" cleared the store.
-    ///   - onExport: Called when the player taps the export row. The row is hidden when `nil`.
+    ///   - onExport: A custom export action. On iOS, `nil` shares the edited classic skin using the system share sheet.
     public init(
         skin: any DeltaSkinRenderable,
         traits: DeltaSkinTraits,
@@ -129,7 +137,7 @@ public struct DeltaSkinOptionsView: View {
             matchedOverrideKey: DeltaSkinOptionsModel.matchedOverrideKey(skin: skin, traits: traits),
             gameTitle: gameTitle,
             canEditControls: Self.supportsEditing && onEditControls != nil,
-            canExport: onExport != nil,
+            canExport: onExport != nil || canExportEditedSkin,
             hasEdits: hasEdits
         )
     }
@@ -195,15 +203,24 @@ public struct DeltaSkinOptionsView: View {
                         } label: {
                             Label("Export as classic skin", systemImage: "square.and.arrow.up")
                         }
-                        .disabled(exportingClassic)
+                        .disabled(exportingSkin)
                     }
                     #endif
                     if model.showsExport {
                         Button {
-                            onExport?()
+                            if let onExport {
+                                onExport()
+                            } else {
+                                #if os(iOS)
+                                exportEditedSkin()
+                                #endif
+                            }
                         } label: {
                             Label(exportTitle, systemImage: "square.and.arrow.up")
                         }
+                        #if os(iOS)
+                        .disabled(exportingSkin)
+                        #endif
                     }
                 }
             }
@@ -211,9 +228,9 @@ public struct DeltaSkinOptionsView: View {
         .navigationTitle("Skin options")
         .onAppear(perform: refresh)
         #if os(iOS)
-        .sheet(item: $classicExport) { export in
+        .sheet(item: $skinExport) { export in
             ShareSheet(activityItems: export.files)
-                .onDisappear { try? FileManager.default.removeItem(at: export.directory) }
+                .onDisappear { try? FileManager.default.removeItem(at: export.temporaryURL) }
         }
         .alert("Could not export skin", isPresented: Binding(
             get: { exportError != nil },
@@ -237,24 +254,38 @@ public struct DeltaSkinOptionsView: View {
     }
 
     #if os(iOS)
-    private struct ClassicExport: Identifiable, Sendable {
-        let directory: URL
+    private struct SkinExport: Identifiable, Sendable {
+        let temporaryURL: URL
         let files: [URL]
-        var id: URL { directory }
+        var id: URL { temporaryURL }
+    }
+
+    @MainActor
+    private func exportEditedSkin() {
+        exportingSkin = true
+        Task {
+            defer { exportingSkin = false }
+            do {
+                let url = try await DeltaSkinExporter.export(skin: skin, layoutEdits: layoutEdits)
+                skinExport = SkinExport(temporaryURL: url, files: [url])
+            } catch {
+                exportError = error.localizedDescription
+            }
+        }
     }
 
     @MainActor
     private func exportClassic(source: String) {
         let bundle = skin.fileURL
-        exportingClassic = true
+        exportingSkin = true
         Task {
-            defer { exportingClassic = false }
+            defer { exportingSkin = false }
             do {
-                classicExport = try await Task.detached(priority: .userInitiated) {
+                skinExport = try await Task.detached(priority: .userInitiated) {
                     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
                     do {
                         let baked = try Skin2Baker.bake(bundleURL: bundle, sourcePath: source)
-                        return ClassicExport(directory: directory, files: try Skin2Baker.write(baked, to: directory))
+                        return SkinExport(temporaryURL: directory, files: try Skin2Baker.write(baked, to: directory))
                     } catch {
                         try? FileManager.default.removeItem(at: directory)
                         throw error
