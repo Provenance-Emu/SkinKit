@@ -55,7 +55,7 @@ public final class ControllerClearance: ObservableObject {
 
     private var artworkOwner: AnyHashable?
     private var subscriptions = Set<AnyCancellable>()
-    private var sceneObservers: [NSKeyValueObservation] = []
+    private var sceneObservers: [ObjectIdentifier: NSKeyValueObservation] = [:]
     private let managedWindows = NSHashTable<UIWindow>.weakObjects()
     private var backdrops: [ObjectIdentifier: ClearanceBackdropWindow] = [:]
     private var started = false
@@ -124,26 +124,40 @@ public final class ControllerClearance: ObservableObject {
         guard started else { return }
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             .filter { $0.session.role == .windowApplication }
-        // A rotation changes the scene's geometry without any notification.
-        sceneObservers = scenes.map { scene in
-            scene.observe(\.effectiveGeometry, options: [.new]) { [weak self] scene, _ in
-                MainActor.assumeIsolated {
-                    self?.apply(to: scene)
-                    // During a rotation a window's frame lags the scene's: go again after it.
-                    let transition = scene.keyWindow?.rootViewController?.transitionCoordinator
-                    transition?.animate(alongsideTransition: nil) { [weak self, weak scene] _ in
-                        guard let scene else { return }
-                        self?.apply(to: scene)
-                    }
-                }
-            }
-        }
         let live = Set(scenes.map(ObjectIdentifier.init))
+        for id in Array(sceneObservers.keys) where !live.contains(id) { sceneObservers[id] = nil }
         for (id, window) in backdrops where !live.contains(id) {
             window.isHidden = true
             backdrops[id] = nil
         }
+        for scene in scenes where sceneObservers[ObjectIdentifier(scene)] == nil {
+            // A rotation changes the scene's geometry without any notification.
+            sceneObservers[ObjectIdentifier(scene)] = scene.observe(\.effectiveGeometry, options: [.new]) { [weak self] scene, _ in
+                MainActor.assumeIsolated {
+                    self?.apply(to: scene)
+                    // During a rotation a window's frame lags the scene's: go again once it
+                    // has settled, with the transition when there is one and after this turn
+                    // of the run loop when there is not.
+                    let again: () -> Void = { [weak self, weak scene] in
+                        guard let scene else { return }
+                        self?.apply(to: scene)
+                    }
+                    if let transition = scene.keyWindow?.rootViewController?.transitionCoordinator {
+                        transition.animate(alongsideTransition: nil) { _ in again() }
+                    } else {
+                        DispatchQueue.main.async(execute: again)
+                    }
+                }
+            }
+        }
         scenes.forEach { apply(to: $0) }
+    }
+
+    /// Whether `window` is one the system owns (the keyboard and its accessories): those
+    /// place themselves and are left alone.
+    private static func isSystemWindow(_ window: UIWindow) -> Bool {
+        let name = NSStringFromClass(type(of: window))
+        return name.hasPrefix("UIText") || name.hasPrefix("UIRemote") || name.hasPrefix("UIInput")
     }
 
     private func apply(to scene: UIWindowScene) {
@@ -153,8 +167,10 @@ public final class ControllerClearance: ObservableObject {
             isPortrait: scene.effectiveGeometry.interfaceOrientation == .portrait
         )
         let target = CGRect(origin: full.origin, size: CGSize(width: full.width, height: full.height - inset))
+        // Said before the windows move, so the layout their new size asks for reads it.
+        if coveredHeight != inset { coveredHeight = inset }
 
-        for window in scene.windows where !(window is ClearanceBackdropWindow) {
+        for window in scene.windows where !(window is ClearanceBackdropWindow) && !Self.isSystemWindow(window) {
             // Keep hold of a window through landscape: its frame may lag the scene's.
             if coverPoints > 0 {
                 guard window.frame == full || managedWindows.contains(window) else { continue }
@@ -167,14 +183,13 @@ public final class ControllerClearance: ObservableObject {
         }
 
         updateBackdrop(for: scene, full: full, inset: inset)
-        if coveredHeight != inset { coveredHeight = inset }
     }
 
     private func updateBackdrop(for scene: UIWindowScene, full: CGRect, inset: CGFloat) {
         let id = ObjectIdentifier(scene)
         guard inset > 0 else {
-            backdrops[id]?.isHidden = true
-            backdrops[id] = nil
+            // Kept for the next time the phone is upright: only a scene that ends drops it.
+            if let window = backdrops[id], !window.isHidden { window.isHidden = true }
             return
         }
         let window = backdrops[id] ?? {
@@ -183,7 +198,7 @@ public final class ControllerClearance: ObservableObject {
             return window
         }()
         if window.frame != full { window.frame = full }
-        window.isHidden = false
+        if window.isHidden { window.isHidden = false }
     }
 }
 
@@ -230,9 +245,14 @@ struct ClearanceBackdropView: View {
                 if style != .black, strip.size.height > 0 {
                     if let artwork = clearance.artwork {
                         let frame = artwork.layout.artworkFrame
-                        TVBezelArtworkView(bezel: artwork.bezel, layout: artwork.layout)
-                            .frame(width: frame.width, height: frame.height)
-                            .position(x: frame.midX, y: frame.midY)
+                        // Only the strip can be seen: the rest is behind the app's window.
+                        Color.clear
+                            .overlay {
+                                TVBezelArtworkView(bezel: artwork.bezel, layout: artwork.layout)
+                                    .frame(width: frame.width, height: frame.height)
+                                    .position(x: frame.midX, y: frame.midY)
+                            }
+                            .mask(alignment: .bottom) { Rectangle().frame(height: strip.size.height) }
                     } else if let fill = clearance.fill {
                         fill(strip)
                             .frame(width: strip.size.width, height: strip.size.height)

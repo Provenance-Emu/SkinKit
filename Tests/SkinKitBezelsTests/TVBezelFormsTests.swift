@@ -368,4 +368,38 @@ struct TVBezelCoveredTests {
         #expect(covered.screenFrame.size == open.screenFrame.size)
         #expect(covered.screenFrame.minY >= Self.safeAreaTop && covered.screenFrame.minY <= open.screenFrame.minY)
     }
+
+    @Test("A shelf that would be behind the cover is not offered", arguments: TVBezelCatalog.bundled.map(\.id), TVBezelSeat.allCases)
+    func shelfStaysClear(id: String, seat: TVBezelSeat) throws {
+        let bezel = try #require(TVBezelCatalog.bundled.first { $0.id == id })
+        let layout = try #require(TVBezelLayout(bezel: bezel, container: Self.window, pictureAspect: Self.picture, seat: seat,
+                                                safeAreaTop: Self.safeAreaTop, shelf: true, bottomObscured: Self.obscured))
+        if let shelf = layout.shelfFrame {
+            #expect(CGRect(origin: .zero, size: Self.window).contains(shelf))
+        }
+    }
+
+    @Test("Covers from a sliver to two thirds keep the picture clear on every phone",
+          arguments: [CGSize(width: 375, height: 667), CGSize(width: 393, height: 852), CGSize(width: 440, height: 956)],
+          [CGFloat(40), 150, 300, 440])
+    func everyCover(phone: CGSize, cover: CGFloat) throws {
+        let obscured = ControllerClearanceRules.inset(cover: cover, displayHeight: phone.height, isPortrait: true)
+        let window = CGSize(width: phone.width, height: phone.height - obscured)
+        let top: CGFloat = phone.height > 700 ? 59 : 20
+        for bezel in TVBezelCatalog.bundled {
+            for seat in TVBezelSeat.allCases {
+              for picture in [Self.picture, CGSize(width: 16, height: 10), CGSize(width: 16, height: 9)] {
+                let layout = try #require(TVBezelLayout(bezel: bezel, container: window, pictureAspect: picture, seat: seat,
+                                                        safeAreaTop: top, bottomObscured: obscured))
+                #expect(layout.artworkOverflow == obscured)
+                #expect(layout.screenFrame.maxY <= window.height + 0.5, "\(bezel.id) \(seat)")
+                #expect(layout.screenFrame.minY >= top - 0.5, "\(bezel.id) \(seat)")
+                #expect(layout.screenFrame.minX >= -0.5 && layout.screenFrame.maxX <= window.width + 0.5)
+                #expect(abs(layout.artworkFrame.maxY - phone.height) < 0.5)
+                let canvas = try #require(layout.canvas)
+                #expect(abs(canvas.width / canvas.height - layout.artworkFrame.width / layout.artworkFrame.height) < 0.002)
+              }
+            }
+        }
+    }
 }

@@ -144,10 +144,13 @@ public struct TVBezelLayout: Equatable, Sendable {
         placement = .behindPicture
         let shelfRect = shelf ? TVBezelPlainArtwork.shelfRect(of: bezel, canvas: artworkCanvas, shape: pictureShape,
                                                               topInset: topInset) : nil
-        shelfFrame = shelfRect.map {
+        let placedShelf = shelfRect.map {
             CGRect(x: frame.minX + $0.minX * scale, y: frame.minY + $0.minY * scale,
                    width: $0.width * scale, height: $0.height * scale)
         }
+        // A shelf behind a cover is no place for a screen: the app places its own, as it
+        // does for a TV without one.
+        shelfFrame = placedShelf.flatMap { covered != nil && !bounds.contains($0) ? nil : $0 }
     }
 
     /// `aspectFit`, except in a portrait container, where artwork that leaves room above and
@@ -234,13 +237,35 @@ extension TVBezelPictureShape {
     /// - Parameter safeAreaTop: what covers the top of the display, in its unit.
     public static func coveredPortraitRoom(of bezel: TVBezel, display: CGSize, clearHeight: CGFloat,
                                            seat: TVBezelSeat, safeAreaTop: CGFloat = 0) -> TVBezelCanvas.CoveredRoom? {
-        // Where the tube starts is the set's own: read it off the room as it is uncovered.
-        guard let open = portraitCanvas(of: bezel, display: display, seat: seat) else { return nil }
-        let topInset = max(0, safeAreaTop) * open.width / display.width
-        guard let tube = tubeRect(of: bezel, canvas: open, topInset: topInset) else { return nil }
-        return TVBezelCanvas.coveredPortraitRoom(display: display, clearHeight: clearHeight, seat: seat, tube: tube,
-                                                 topInset: topInset)
+        // Where the tube starts is the set's own. Read it off the room as it is uncovered,
+        // then off the room that gives: a set does not hang the same way under a tall inset
+        // as under a short one, and the canvas the inset is measured on changes with the room.
+        let key = "\(bezel.id)|\(display.width)x\(display.height)|\(clearHeight)|\(seat.rawValue)|\(safeAreaTop)"
+        if let known = lock.withLock({ coveredRooms[key] }) { return known }
+        guard var canvas = portraitCanvas(of: bezel, display: display, seat: seat) else { return nil }
+        var room: TVBezelCanvas.CoveredRoom?
+        for _ in 0..<coveredRoomPasses {
+            let topInset = max(0, safeAreaTop) * canvas.width / display.width
+            guard let tube = tubeRect(of: bezel, canvas: canvas, topInset: topInset),
+                  let next = TVBezelCanvas.coveredPortraitRoom(display: display, clearHeight: clearHeight, seat: seat,
+                                                               tube: tube, topInset: topInset) else { return nil }
+            if next == room { break }
+            room = next
+            canvas = next.canvas
+        }
+        // A view asks again on every pass of its body: the answer does not change.
+        lock.withLock {
+            if coveredRooms.count >= coveredRoomCacheLimit { coveredRooms.removeAll(keepingCapacity: true) }
+            coveredRooms[key] = room
+        }
+        return room
     }
+
+    nonisolated(unsafe) private static var coveredRooms: [String: TVBezelCanvas.CoveredRoom] = [:]
+    private static let coveredRoomCacheLimit = 16
+
+    /// How many times a covered room is measured before it is taken as settled.
+    private static let coveredRoomPasses = 4
 
     /// A built-in TV's shelf screen in `canvas` points (`TVBezelArtwork.shelfRect`); `nil` for
     /// a TV or canvas without one.
