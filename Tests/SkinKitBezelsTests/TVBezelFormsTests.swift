@@ -293,3 +293,79 @@ struct TVBezelFormsTests {
         #expect(abs(scene.tubeRect.width / scene.tubeRect.height - 4.0 / 3) < 0.01)
     }
 }
+
+@Suite("TV forms: a portrait room under a clamshell controller")
+struct TVBezelCoveredTests {
+    /// An iPhone in portrait and what an 8BitDo FlipPad leaves of it.
+    static let phone = CGSize(width: 393, height: 852)
+    static let window = CGSize(width: 393, height: 298)
+    static let obscured = phone.height - window.height
+    static let safeAreaTop: CGFloat = 59
+    static let picture = CGSize(width: 4, height: 3)
+
+    static func layout(_ id: String, seat: TVBezelSeat, obscured: CGFloat = obscured) throws -> TVBezelLayout {
+        let bezel = try #require(TVBezelCatalog.bundled.first { $0.id == id })
+        return try #require(TVBezelLayout(bezel: bezel, container: window, pictureAspect: picture, seat: seat,
+                                          safeAreaTop: safeAreaTop, bottomObscured: obscured))
+    }
+
+    @Test("The room is the whole display and runs on under the window", arguments: TVBezelCatalog.bundled.map(\.id))
+    func roomIsTheDisplay(id: String) throws {
+        let layout = try Self.layout(id, seat: .back)
+        #expect(layout.artworkFrame.maxY == Self.phone.height)
+        for seat in TVBezelSeat.allCases {
+            // A closer seat lifts the room: its top goes off the screen, never its bottom.
+            let frame = try Self.layout(id, seat: seat).artworkFrame
+            #expect(frame.minY <= 0 && frame.minX == 0 && frame.width == Self.phone.width)
+            #expect(abs(frame.maxY - Self.phone.height) < 0.5)
+        }
+        #expect(layout.artworkOverflow == Self.obscured)
+        let canvas = try #require(layout.canvas)
+        #expect(abs(canvas.width / canvas.height - Self.phone.width / Self.phone.height) < 0.001)
+        let lifted = try Self.layout(id, seat: .front)
+        let liftedCanvas = try #require(lifted.canvas)
+        #expect(abs(liftedCanvas.width / liftedCanvas.height - lifted.artworkFrame.width / lifted.artworkFrame.height) < 0.001)
+    }
+
+    @Test("The picture stays above the cover and below the notch from every seat",
+          arguments: TVBezelCatalog.bundled.map(\.id), TVBezelSeat.allCases)
+    func pictureIsClear(id: String, seat: TVBezelSeat) throws {
+        let layout = try Self.layout(id, seat: seat)
+        #expect(layout.screenFrame.maxY <= Self.window.height + 0.5)
+        #expect(layout.screenFrame.minY >= Self.safeAreaTop - 0.5)
+        #expect(layout.screenFrame.minX >= -0.5 && layout.screenFrame.maxX <= Self.window.width + 0.5)
+    }
+
+    @Test("A closer seat draws a larger picture", arguments: TVBezelCatalog.bundled.map(\.id))
+    func seatsDiffer(id: String) throws {
+        let back = try Self.layout(id, seat: .back).screenFrame.width
+        let middle = try Self.layout(id, seat: .middle).screenFrame.width
+        let front = try Self.layout(id, seat: .front).screenFrame.width
+        #expect(middle > back * 1.05)
+        #expect(front > middle * 1.05)
+    }
+
+    @Test("With nothing covered the layout is what it was", arguments: TVBezelCatalog.bundled.map(\.id))
+    func uncovered(id: String) throws {
+        let bezel = try #require(TVBezelCatalog.bundled.first { $0.id == id })
+        let plain = TVBezelLayout(bezel: bezel, container: Self.phone, pictureAspect: Self.picture, seat: .middle,
+                                  safeAreaTop: Self.safeAreaTop)
+        let zero = TVBezelLayout(bezel: bezel, container: Self.phone, pictureAspect: Self.picture, seat: .middle,
+                                 safeAreaTop: Self.safeAreaTop, bottomObscured: 0)
+        #expect(plain == zero)
+        #expect(zero?.artworkOverflow == 0)
+    }
+
+    @Test("A small cover leaves the seat's own zoom", arguments: TVBezelCatalog.bundled.map(\.id))
+    func smallCover(id: String) throws {
+        let bezel = try #require(TVBezelCatalog.bundled.first { $0.id == id })
+        let window = CGSize(width: 393, height: 722)
+        let covered = try #require(TVBezelLayout(bezel: bezel, container: window, pictureAspect: Self.picture, seat: .front,
+                                                 safeAreaTop: Self.safeAreaTop, bottomObscured: 130))
+        let open = try #require(TVBezelLayout(bezel: bezel, container: Self.phone, pictureAspect: Self.picture, seat: .front,
+                                              safeAreaTop: Self.safeAreaTop))
+        #expect(covered.canvas?.width == open.canvas?.width)
+        #expect(covered.screenFrame.size == open.screenFrame.size)
+        #expect(covered.screenFrame.minY >= Self.safeAreaTop && covered.screenFrame.minY <= open.screenFrame.minY)
+    }
+}

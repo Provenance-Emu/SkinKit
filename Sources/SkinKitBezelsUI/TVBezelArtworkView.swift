@@ -94,6 +94,7 @@ public struct TVBezelStage<Picture: View>: View {
     let pictureAspect: CGSize
     let seat: TVBezelSeat?
     let safeAreaTop: CGFloat
+    let bottomObscured: CGFloat
     let picture: (CGRect?) -> Picture
 
     /// - Parameters:
@@ -102,10 +103,14 @@ public struct TVBezelStage<Picture: View>: View {
     ///     space's shape and fills it (see `TVBezelLayout`).
     ///   - safeAreaTop: how much of the top of this space is covered (a notch, a Dynamic
     ///     Island) when the stage ignores the safe area; see `TVBezelLayout`.
+    ///   - bottomObscured: how much of the display under this space a clamshell controller
+    ///     covers, when the stage is the whole window (`ControllerClearance.coveredHeight`);
+    ///     see `TVBezelLayout`. The TV's room is then carried on under the window.
     ///   - picture: the game picture, sized by the caller to the frame it is given. The stage
     ///     positions it; with `nil` it is centred in the whole space.
     public init(bezel: TVBezel?, pictureAspect: CGSize, seat: TVBezelSeat? = nil, safeAreaTop: CGFloat = 0,
-                @ViewBuilder picture: @escaping (CGRect?) -> Picture) {
+                bottomObscured: CGFloat = 0, @ViewBuilder picture: @escaping (CGRect?) -> Picture) {
+        self.bottomObscured = bottomObscured
         self.bezel = bezel
         self.pictureAspect = pictureAspect
         self.seat = seat
@@ -116,7 +121,7 @@ public struct TVBezelStage<Picture: View>: View {
     public var body: some View {
         GeometryReader { geometry in
             let layout = bezel.flatMap { TVBezelLayout(bezel: $0, container: geometry.size, pictureAspect: pictureAspect, seat: seat,
-                                                         safeAreaTop: safeAreaTop) }
+                                                         safeAreaTop: safeAreaTop, bottomObscured: bottomObscured) }
             ZStack {
                 Color.black
                 if let bezel, let layout {
@@ -131,6 +136,10 @@ public struct TVBezelStage<Picture: View>: View {
                 }
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
+            .clipped()
+            #if os(iOS)
+            .controllerClearanceArtwork(bezel: bezel, layout: layout)
+            #endif
         }
     }
 
