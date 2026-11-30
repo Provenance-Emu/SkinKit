@@ -13,6 +13,7 @@
 import Foundation
 import SkinKitCore
 import Testing
+import ZIPFoundation
 @testable import SkinKitManager
 
 // MARK: - Test fixture helpers
@@ -98,15 +99,15 @@ private func makeDirectorySkin(
     return (skin, { try? fm.removeItem(at: dir) })
 }
 
-/// Returns the `items` array for the given representation path from a loaded `DeltaSkin`'s
-/// raw JSON representation.
+/// Returns the `items` array for the given representation path.
 private func itemsFromJSON(
     _ json: [String: Any],
+    tree: String = "representations",
     device: String = "iphone",
     displayType: String = "standard",
     orientation: String = "portrait"
 ) -> [[String: Any]]? {
-    guard let reps = json["representations"] as? [String: Any],
+    guard let reps = json[tree] as? [String: Any],
           let dev = reps[device] as? [String: Any],
           let disp = dev[displayType] as? [String: Any],
           let orient = disp[orientation] as? [String: Any],
@@ -126,6 +127,84 @@ struct DeltaSkinExporterTests {
     )
 
     // MARK: Frame patching
+
+    @Test("Saved edits export with a new identity across traits, alternates and game overrides")
+    func exportsSavedEditsAcrossLayouts() async throws {
+        var json = makeInfoJSON()
+        let base = try #require(json["representations"] as? [String: [String: [String: [String: Any]]]])
+        var representations = base
+        let portrait = try #require(base["iphone"]?["standard"]?["portrait"])
+        var landscape = portrait
+        landscape["items"] = [
+            ["inputs": ["b"], "frame": [30, 40, 20, 10], "customItem": "keep"],
+            ["inputs": ["a"], "frame": [10, 10, 20, 20]]
+        ]
+        representations["iphone"]?["standard"]?["landscape"] = landscape
+        representations["ipad"] = base["iphone"]
+        json["representations"] = representations
+        json["altRepresentations"] = base
+        json["gameOverrides"] = ["Metroid": base]
+        json["customTopLevel"] = ["keep": true]
+
+        let fm = FileManager.default
+        let (testSkin, cleanup) = try makeDirectorySkin(json: json)
+        defer { cleanup() }
+        let originalAsset = Data([63, 21, 32])
+        try originalAsset.write(to: testSkin.fileURL.appendingPathComponent("test.pdf"))
+        let sourceURL = fm.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).deltaskin")
+        defer { try? fm.removeItem(at: sourceURL) }
+        try fm.zipItem(at: testSkin.fileURL, to: sourceURL, shouldKeepParent: false)
+        let source = try DeltaSkin(fileURL: sourceURL)
+
+        let editsDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? fm.removeItem(at: editsDir) }
+        let edits = DeltaSkinLayoutEdits(editsDirectory: editsDir)
+        let button = "\(source.identifier)-button-0"
+        try edits.setEdit(
+            .init(dx: 5, dy: -3, scale: 2), forButton: button,
+            skinIdentifier: source.identifier, traitKey: "iphone.standard.portrait"
+        )
+        try edits.setEdit(
+            .init(dx: -5, dy: 7, scale: 0.5), forButton: button,
+            skinIdentifier: source.identifier, traitKey: "iphone.edgeToEdge.landscape"
+        )
+
+        let outputURL = try await DeltaSkinExporter.export(skin: source, layoutEdits: edits)
+        defer { try? fm.removeItem(at: outputURL) }
+        #expect(outputURL.pathExtension == "deltaskin")
+        #expect(outputURL.lastPathComponent.hasPrefix("\(sourceURL.deletingPathExtension().lastPathComponent)-edited-"))
+
+        let exported = try DeltaSkin(fileURL: outputURL)
+        #expect(exported.identifier == "com.test.exporter.edited")
+        #expect(exported.name == "ExporterTest (edited)")
+        let patchedJSON = exported.jsonRepresentation
+        #expect(patchedJSON["customTopLevel"] as? [String: Bool] == ["keep": true])
+        let gameOverrides = try #require(patchedJSON["gameOverrides"] as? [String: [String: Any]])
+        let metroid = try #require(gameOverrides["Metroid"])
+
+        let expectedPortrait = ["x": -10.0, "y": 2.0, "width": 100.0, "height": 60.0]
+        let originalPortrait = ["x": 10.0, "y": 20.0, "width": 50.0, "height": 30.0]
+        #expect(itemsFromJSON(patchedJSON)?.first?["frame"] as? [String: Double] == expectedPortrait)
+        #expect(itemsFromJSON(patchedJSON, tree: "altRepresentations")?.first?["frame"] as? [String: Double] == expectedPortrait)
+        #expect(itemsFromJSON(["representations": metroid])?.first?["frame"] as? [String: Double] == expectedPortrait)
+        #expect(itemsFromJSON(patchedJSON, displayType: "edgeToEdge")?.first?["frame"] as? [String: Double] == originalPortrait)
+        #expect(itemsFromJSON(patchedJSON, device: "ipad")?.first?["frame"] as? [String: Double] == originalPortrait)
+
+        let exportedLandscape = try #require(itemsFromJSON(patchedJSON, displayType: "edgeToEdge", orientation: "landscape"))
+        #expect(exportedLandscape[0]["frame"] as? [Double] == [30, 49.5, 10, 5])
+        #expect(exportedLandscape[0]["customItem"] as? String == "keep")
+        #expect(exportedLandscape[1]["frame"] as? [Double] == [10, 10, 20, 20])
+        #expect(itemsFromJSON(patchedJSON, orientation: "landscape")?.first?["frame"] as? [Double] == [30, 40, 20, 10])
+
+        let archive = try Archive(url: outputURL, accessMode: .read)
+        let entry = try #require(archive["test.pdf"])
+        var asset = Data()
+        _ = try archive.extract(entry) { asset.append($0) }
+        #expect(asset == originalAsset)
+        let untouchedSource = try DeltaSkin(fileURL: sourceURL)
+        #expect(untouchedSource.identifier == source.identifier)
+        #expect(itemsFromJSON(untouchedSource.jsonRepresentation)?.first?["frame"] as? [String: Double] == originalPortrait)
+    }
 
     @Test("Patched frame is present in the exported archive")
     func exportedFrameMatchesPatch() async throws {

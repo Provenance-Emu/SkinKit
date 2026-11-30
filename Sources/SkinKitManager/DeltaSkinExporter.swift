@@ -47,9 +47,110 @@ public struct DeltaSkinExporter {
         // Build patched JSON
         var jsonDict = skin.jsonRepresentation
         try patchItems(&jsonDict, traits: traits, modifiedFrames: modifiedFrames)
+        return try writeArchive(from: skin.fileURL, with: jsonDict)
+    }
 
+    /// Export a separate classic skin with the saved moves and scales applied to every edited trait.
+    /// Base, alternate and game layouts share the same trait and button keys in the edit store.
+    public static func export(
+        skin: any DeltaSkinProtocol,
+        layoutEdits: DeltaSkinLayoutEdits
+    ) async throws -> URL {
+        let document = layoutEdits.document(for: skin.identifier)
+        var json = skin.jsonRepresentation
+        json["identifier"] = "\(skin.identifier).edited"
+        json["name"] = "\(skin.name) (edited)"
+        for key in ["representations", "altRepresentations"] {
+            if let tree = json[key] as? [String: Any] {
+                json[key] = applying(document, to: tree)
+            }
+        }
+        if let overrides = json["gameOverrides"] as? [String: Any] {
+            json["gameOverrides"] = overrides.mapValues { value -> Any in
+                guard let tree = value as? [String: Any] else { return value }
+                return applying(document, to: tree)
+            }
+        }
+        return try writeArchive(from: skin.fileURL, with: json)
+    }
+
+    // MARK: - Private helpers
+
+    private static func applying(
+        _ document: DeltaSkinLayoutEditsDocument,
+        to tree: [String: Any]
+    ) -> [String: Any] {
+        var patchedTree = tree
+        for device in DeltaSkinDevice.allCases {
+            guard let deviceTree = tree[device.rawValue] as? [String: Any] else { continue }
+            let displays = deviceTree.compactMapValues { $0 as? [String: Any] }
+            var patchedDevice = deviceTree
+            for orientation in DeltaSkinOrientation.allCases {
+                for displayType in DeltaSkinDisplayType.allCases {
+                    let source = displayType.lookupChain.first {
+                        displays[$0.rawValue]?[orientation.rawValue] is [String: Any]
+                    }
+                    guard let source,
+                          var layout = displays[source.rawValue]?[orientation.rawValue] as? [String: Any],
+                          let items = layout["items"] as? [[String: Any]] else { continue }
+
+                    let key = DeltaSkinLayoutEdits.traitKey(device: device, displayType: displayType, orientation: orientation)
+                    let edits = document.traits[key] ?? [:]
+                    if let editedItems = apply(edits, to: items, skinIdentifier: document.skinIdentifier) {
+                        layout["items"] = editedItems
+                    } else {
+                        // A fallback layout also needs its own node when its source is edited, to
+                        // preserve the unedited geometry that was visible under the fallback trait.
+                        guard source != displayType else { continue }
+                        let sourceKey = DeltaSkinLayoutEdits.traitKey(device: device, displayType: source, orientation: orientation)
+                        guard let sourceEdits = document.traits[sourceKey],
+                              apply(sourceEdits, to: items, skinIdentifier: document.skinIdentifier) != nil else { continue }
+                    }
+                    var display = patchedDevice[displayType.rawValue] as? [String: Any] ?? [:]
+                    display[orientation.rawValue] = layout
+                    patchedDevice[displayType.rawValue] = display
+                }
+            }
+            patchedTree[device.rawValue] = patchedDevice
+        }
+        return patchedTree
+    }
+
+    private static func apply(
+        _ edits: [String: DeltaSkinButtonEdit],
+        to items: [[String: Any]],
+        skinIdentifier: String
+    ) -> [[String: Any]]? {
+        guard !edits.isEmpty else { return nil }
+        var editedItems = items
+        var changed = false
+        for (index, item) in items.enumerated() {
+            // Classic skin controls use the skin identifier and raw item index (see DeltaSkin.buttons).
+            guard let edit = edits["\(skinIdentifier)-button-\(index)"], !edit.isIdentity,
+                  let frameValue = item["frame"] else { continue }
+
+            if var frame = frameValue as? [String: Any],
+               let x = frame["x"] as? Double, let y = frame["y"] as? Double,
+               let width = frame["width"] as? Double, let height = frame["height"] as? Double {
+                let edited = edit.applying(to: CGRect(x: x, y: y, width: width, height: height))
+                frame["x"] = edited.minX
+                frame["y"] = edited.minY
+                frame["width"] = edited.width
+                frame["height"] = edited.height
+                editedItems[index]["frame"] = frame
+                changed = true
+            } else if let frame = frameValue as? [Double], frame.count == 4 {
+                let edited = edit.applying(to: CGRect(x: frame[0], y: frame[1], width: frame[2], height: frame[3]))
+                editedItems[index]["frame"] = [edited.minX, edited.minY, edited.width, edited.height]
+                changed = true
+            }
+        }
+        return changed ? editedItems : nil
+    }
+
+    private static func writeArchive(from sourceURL: URL, with json: [String: Any]) throws -> URL {
         guard let jsonData = try? JSONSerialization.data(
-            withJSONObject: jsonDict,
+            withJSONObject: json,
             options: [.prettyPrinted, .sortedKeys]
         ) else {
             throw DeltaSkinExportError.invalidJSON
@@ -57,24 +158,24 @@ public struct DeltaSkinExporter {
 
         let fm = FileManager.default
         let tempDir = fm.temporaryDirectory
-        let baseName = skin.fileURL.deletingPathExtension().lastPathComponent
+        let baseName = sourceURL.deletingPathExtension().lastPathComponent
         let uniqueID = UUID().uuidString.prefix(8)
         let outputURL = tempDir.appendingPathComponent("\(baseName)-edited-\(uniqueID).deltaskin")
 
-        let isDirectory = (try? skin.fileURL.resourceValues(
+        let isDirectory = (try? sourceURL.resourceValues(
             forKeys: [.isDirectoryKey])
         )?.isDirectory ?? false
 
         if isDirectory {
             try exportFromDirectory(
-                sourceDir: skin.fileURL,
+                sourceDir: sourceURL,
                 jsonData: jsonData,
                 outputURL: outputURL,
                 fm: fm
             )
         } else {
             try exportFromArchive(
-                archiveURL: skin.fileURL,
+                archiveURL: sourceURL,
                 jsonData: jsonData,
                 outputURL: outputURL,
                 fm: fm
@@ -84,8 +185,6 @@ public struct DeltaSkinExporter {
         ILOG("DeltaSkinExporter: exported to \(outputURL.lastPathComponent)")
         return outputURL
     }
-
-    // MARK: - Private helpers
 
     /// Patch the `items` array inside `json` for the given traits.
     private static func patchItems(
@@ -103,7 +202,7 @@ public struct DeltaSkinExporter {
 
         // Navigate into the right slot, trying edgeToEdge ↔ standard fallback
         // (mirrors the fallback logic in DeltaSkin.resolveOrientationReps).
-        let displayKeys = displayTypeKeys(for: traits)
+        let displayKeys = traits.displayType.lookupChain.map(\.rawValue)
 
         for deviceKey in deviceKeys(for: traits) {
             guard var deviceReps = representations[deviceKey] as? [String: Any] else { continue }
@@ -149,18 +248,6 @@ public struct DeltaSkinExporter {
     /// Candidate device keys to try, primary first.
     private static func deviceKeys(for traits: DeltaSkinTraits) -> [String] {
         [traits.device.rawValue]
-    }
-
-    /// Candidate display-type keys to try, with edgeToEdge ↔ standard fallback.
-    private static func displayTypeKeys(for traits: DeltaSkinTraits) -> [String] {
-        switch traits.displayType {
-        case .edgeToEdge:
-            return [traits.displayType.rawValue, DeltaSkinDisplayType.standard.rawValue]
-        case .standard:
-            return [traits.displayType.rawValue, DeltaSkinDisplayType.edgeToEdge.rawValue]
-        default:
-            return [traits.displayType.rawValue]
-        }
     }
 
     /// Export a directory-based skin (unzipped .deltaskin folder).
