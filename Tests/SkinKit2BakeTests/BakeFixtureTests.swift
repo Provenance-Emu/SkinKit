@@ -111,3 +111,19 @@ func bundledOverlayHitOverlap() throws {
     #expect(items.first?.extendedEdges?.right == 12)
     #expect(DeltaSkinGameType.fromAnyString("com.provenance.neogeocd") == .neogeo)
 }
+
+@Test("A directory alias keeps the skin's relative asset names")
+func aliasedAssetDirectory() throws {
+    let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: temporary) }
+    let alias = temporary.appendingPathComponent("short")
+    let original = fixtures.appendingPathComponent("paint")
+    try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: original)
+    let result = try Skin2Baker.bake(sourceURL: alias.appendingPathComponent("skin.json"))
+    let expected = try Data(contentsOf: original.appendingPathComponent("assets/checker.png"))
+    #expect(!result.isEmpty)
+    for bundle in result {
+        #expect(bundle.files["assets/checker.png"] == expected)
+    }
+}
