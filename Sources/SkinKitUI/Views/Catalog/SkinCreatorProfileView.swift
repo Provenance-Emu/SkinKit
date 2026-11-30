@@ -154,7 +154,7 @@ public struct SkinCreatorProfileView: View {
                         followSlot
                         bioSection
                         linksSection
-                        badgesSlot
+                        creatorBadges
                         skinsSection
                     }
                     .padding(.bottom, 32)
@@ -265,11 +265,29 @@ public struct SkinCreatorProfileView: View {
         .padding(.horizontal, horizontalInset)
     }
 
-    /// Where the creator's badges row goes (gamification design, SkinKit#69 and #70). `creator.badges`
-    /// and `creator.stats` are already decoded. Empty until that lands.
     @ViewBuilder
-    private var badgesSlot: some View {
-        EmptyView()
+    private var creatorBadges: some View {
+        let creator = model.creator
+        let badges = SkinBadgeCatalog.bundled.displayBadges(for: creator).filter {
+            creator.isClaimed || $0.id == "creator.first-release" || $0.stem == "creator.systems"
+        }
+        if !badges.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                sectionHeader("BADGES")
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: avatarSize * 2), alignment: .leading)], alignment: .leading) {
+                    ForEach(badges) { badge in
+                        Label(badge.title, systemImage: badge.symbol ?? SkinBadgeCatalog.genericSymbol)
+                            .font(.subheadline)
+                            .accessibilityHint(Text(badge.detail ?? ""))
+                    }
+                }
+                if !creator.isClaimed {
+                    Text("Claim your profile to see all badges.")
+                        .font(.caption)
+                }
+            }
+            .padding(.horizontal, horizontalInset)
+        }
     }
 
     // MARK: - Bio, socials and links
