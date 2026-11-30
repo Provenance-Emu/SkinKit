@@ -74,7 +74,11 @@ public struct Skin2TouchTracker<Key: Hashable> {
         dpadHeld = dpadHeld.filter { tester.control(id: $0.key) != nil }
     }
 
-    public mutating func began(_ key: Key, x: Double, y: Double, pressure: Double? = nil, timestamp: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+    public mutating func began(_ key: Key, x: Double, y: Double, pressure: Double? = nil) {
+        began(key, x: x, y: y, pressure: pressure, timestamp: ProcessInfo.processInfo.systemUptime)
+    }
+
+    public mutating func began(_ key: Key, x: Double, y: Double, pressure: Double? = nil, timestamp: TimeInterval) {
         var owner = Owner.free
         var tapOrigin: Skin2SurfacePoint?
         if let c = tester.control(at: x, y) {
