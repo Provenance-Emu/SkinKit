@@ -2,6 +2,8 @@
 import UIKit
 
 extension UIImage {
+    private static let deltaSkinPDFHeader = Data("%PDF-".utf8)
+
     /// Render a PDF data blob into a UIImage.
     ///
     /// - Parameters:
@@ -13,7 +15,9 @@ extension UIImage {
     ///     When `nil` the native PDF page size is used, capped at 4096 physical pixels to stay within
     ///     safe GPU texture limits.
     convenience init?(pdfData: Data, preserveTransparency: Bool = true, size: CGSize? = nil) {
-        guard let provider = CGDataProvider(data: pdfData as CFData),
+        // Some skin PDFs have leading bytes. Reject unrelated data before giving it to Core Graphics.
+        guard pdfData.prefix(1024).range(of: Self.deltaSkinPDFHeader) != nil,
+              let provider = CGDataProvider(data: pdfData as CFData),
               let pdf = CGPDFDocument(provider),
               let page = pdf.page(at: 1) else {
             return nil
