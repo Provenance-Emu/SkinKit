@@ -16,7 +16,7 @@ extension UIImage {
     ///     safe GPU texture limits.
     convenience init?(pdfData: Data, preserveTransparency: Bool = true, size: CGSize? = nil) {
         // Some skin PDFs have leading bytes. Reject unrelated data before giving it to Core Graphics.
-        guard pdfData.prefix(1024).range(of: Self.deltaSkinPDFHeader) != nil,
+        guard pdfData.range(of: Self.deltaSkinPDFHeader) != nil,
               let provider = CGDataProvider(data: pdfData as CFData),
               let pdf = CGPDFDocument(provider),
               let page = pdf.page(at: 1) else {
