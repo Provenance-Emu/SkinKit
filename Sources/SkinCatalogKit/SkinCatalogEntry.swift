@@ -39,6 +39,9 @@ public struct SkinCatalogEntry: Decodable, Sendable, Hashable, Identifiable {
     public var description: String?
     public var submittedBy: String?
     public var submittedAt: Date?
+    /// Catalog design containing this layout, resolved against the feed's line directory.
+    public internal(set) var line: SkinCatalogLine?
+    internal var lineId: String?
     /// Packs (several skins from one upload) share a `groupId` and order by
     /// `groupOrder`. Both are null for standalone skins.
     public var groupId: String?
@@ -164,7 +167,7 @@ public struct SkinCatalogEntry: Decodable, Sendable, Hashable, Identifiable {
         case id, name, author, systems, gameTypeIdentifier, version, downloadURL
         case thumbnailURL, screenshotURLs, tags, deviceSupport, downloadCount, rating
         case lastUpdated, addedAt, fileSize, source, description, submittedBy, submittedAt
-        case groupId, groupOrder, variantLabel, variants
+        case lineId, groupId, groupOrder, variantLabel, variants
         case mergedFrom
     }
 
@@ -210,6 +213,7 @@ public struct SkinCatalogEntry: Decodable, Sendable, Hashable, Identifiable {
         description = string(.description)
         submittedBy = string(.submittedBy)
         submittedAt = SkinCatalogDates.parse(string(.submittedAt))
+        lineId = string(.lineId)
         groupId = string(.groupId)
         groupOrder = try? container.decodeIfPresent(Int.self, forKey: .groupOrder)
         variantLabel = string(.variantLabel)

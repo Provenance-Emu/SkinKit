@@ -60,7 +60,7 @@ public struct SkinCatalogBrowserView: View {
 
     @State private var entries: [SkinCatalogEntry] = []
     /// `entries` grouped into variant families (one card each), in `entries` order.
-    @State private var families: [SkinFamily] = []
+    @State private var designs: [SkinCatalogDesign] = []
     /// Family facts over the whole catalog, so labels don't change with the filters.
     @State private var familyIndex: SkinFamilyIndex?
     @State private var isLoading = true
@@ -519,31 +519,14 @@ public struct SkinCatalogBrowserView: View {
                 columns: [GridItem(.adaptive(minimum: horizontalSizeClass == .regular ? 200 : 160), spacing: 16)],
                 spacing: 20
             ) {
-                ForEach(families) { family in
-                    let entry = family.primary
-                    if let store {
-                        // Installed marks are the installer's; credits stay plain text.
-                        SkinStoreInstallerReader(installer: store.installer) { _ in
-                            CatalogSkinCard(
-                                entry: entry,
-                                family: family,
-                                glowIntensity: glowIntensity,
-                                isInstalled: store.isInstalled(family),
-                                onOpenCreator: { _ in },
-                                destination: { catalogDetailDestination(for: entry, family: family) }
-                            )
+                ForEach(designs) { design in
+                    switch design {
+                    case .family(let family):
+                        familyCard(family)
+                    case .line(let line, let layouts):
+                        SkinCatalogLineLink(line: line, layouts: layouts) { layout in
+                            catalogDetailDestination(for: layout.primary, family: layout)
                         }
-                    } else {
-                        let isInstalled = family.members.contains(where: isSkinInstalled)
-                        CatalogSkinCard(
-                            entry: entry,
-                            family: family,
-                            glowIntensity: glowIntensity,
-                            isInstalled: isInstalled,
-                            creators: (creatorIndex ?? .empty).credits(in: family),
-                            onOpenCreator: { profileCreator = $0 },
-                            destination: { catalogDetailDestination(for: entry, family: family) }
-                        )
                     }
                 }
             }
@@ -558,6 +541,35 @@ public struct SkinCatalogBrowserView: View {
         .scrollIndicators(.hidden)
         .refreshable {
             await refreshCatalog()
+        }
+    }
+
+    @ViewBuilder
+    private func familyCard(_ family: SkinFamily) -> some View {
+        let entry = family.primary
+        if let store {
+            // Installed marks are the installer's; credits stay plain text.
+            SkinStoreInstallerReader(installer: store.installer) { _ in
+                CatalogSkinCard(
+                    entry: entry,
+                    family: family,
+                    glowIntensity: glowIntensity,
+                    isInstalled: store.isInstalled(family),
+                    onOpenCreator: { _ in },
+                    destination: { catalogDetailDestination(for: entry, family: family) }
+                )
+            }
+        } else {
+            let isInstalled = family.members.contains(where: isSkinInstalled)
+            CatalogSkinCard(
+                entry: entry,
+                family: family,
+                glowIntensity: glowIntensity,
+                isInstalled: isInstalled,
+                creators: (creatorIndex ?? .empty).credits(in: family),
+                onOpenCreator: { profileCreator = $0 },
+                destination: { catalogDetailDestination(for: entry, family: family) }
+            )
         }
     }
 
@@ -940,7 +952,7 @@ public struct SkinCatalogBrowserView: View {
         let grouped = index.families(containing: results, in: listing.entries(inSection: selectedCategory))
         withAnimation(.easeOut(duration: 0.2)) {
             entries = results
-            families = grouped
+            designs = sortOption == .recent ? SkinCatalogDesign.grouped(grouped) : grouped.map(SkinCatalogDesign.family)
         }
     }
 
@@ -979,7 +991,7 @@ public struct SkinCatalogBrowserView: View {
             await MainActor.run {
                 withAnimation(.easeOut(duration: 0.2)) {
                     entries = results
-                    families = grouped
+                    designs = sortOption == .recent ? SkinCatalogDesign.grouped(grouped) : grouped.map(SkinCatalogDesign.family)
                     familyIndex = index
                 }
             }
@@ -990,7 +1002,7 @@ public struct SkinCatalogBrowserView: View {
                 errorMessage = error.localizedDescription
                 withAnimation(.easeOut(duration: 0.2)) {
                     entries = []
-                    families = []
+                    designs = []
                 }
             }
         }
