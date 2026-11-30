@@ -66,10 +66,10 @@ public struct TVBezelArtworkView: View {
                 let shape = shape
                 let topInset = topInset
                 let shelf = shelf
-                let loaded = await Task.detached(priority: .userInitiated) {
+                let loaded = await TVBezelArtworkImages.shared.image(key: key) {
                     TVBezelPlainArtwork.image(for: bezel, maxPixel: maxPixel, canvas: canvas, shape: shape, topInset: topInset,
                                               shelf: shelf)
-                }.value
+                }
                 guard !Task.isCancelled else { return }
                 image = loaded
                 onLoad?(loaded != nil)
@@ -77,6 +77,34 @@ public struct TVBezelArtworkView: View {
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// The artwork images on screen now, so two views of one TV (the app's, and the one that
+/// carries its room on under a clamshell controller) draw it once and hold one image.
+@MainActor
+final class TVBezelArtworkImages {
+    static let shared = TVBezelArtworkImages()
+
+    private var rendering: [String: Task<CGImage?, Never>] = [:]
+    private let drawn = NSCache<NSString, CGImage>()
+
+    private init() {
+        // A phone's room is tens of megabytes: the one on screen and the one before it.
+        drawn.countLimit = 2
+    }
+
+    /// The image for `key`, drawn off the main thread by `render` unless it is already
+    /// drawn or being drawn. A failed render is not remembered.
+    func image(key: String, render: @escaping @Sendable () -> CGImage?) async -> CGImage? {
+        if let image = drawn.object(forKey: key as NSString) { return image }
+        if let task = rendering[key] { return await task.value }
+        let task = Task.detached(priority: .userInitiated) { render() }
+        rendering[key] = task
+        let image = await task.value
+        rendering[key] = nil
+        if let image { drawn.setObject(image, forKey: key as NSString) }
+        return image
     }
 }
 
@@ -94,6 +122,7 @@ public struct TVBezelStage<Picture: View>: View {
     let pictureAspect: CGSize
     let seat: TVBezelSeat?
     let safeAreaTop: CGFloat
+    let bottomObscured: CGFloat
     let picture: (CGRect?) -> Picture
 
     /// - Parameters:
@@ -102,10 +131,14 @@ public struct TVBezelStage<Picture: View>: View {
     ///     space's shape and fills it (see `TVBezelLayout`).
     ///   - safeAreaTop: how much of the top of this space is covered (a notch, a Dynamic
     ///     Island) when the stage ignores the safe area; see `TVBezelLayout`.
+    ///   - bottomObscured: how much of the display under this space a clamshell controller
+    ///     covers, when the stage is the whole window (`ControllerClearance.coveredHeight`);
+    ///     see `TVBezelLayout`. The TV's room is then carried on under the window.
     ///   - picture: the game picture, sized by the caller to the frame it is given. The stage
     ///     positions it; with `nil` it is centred in the whole space.
     public init(bezel: TVBezel?, pictureAspect: CGSize, seat: TVBezelSeat? = nil, safeAreaTop: CGFloat = 0,
-                @ViewBuilder picture: @escaping (CGRect?) -> Picture) {
+                bottomObscured: CGFloat = 0, @ViewBuilder picture: @escaping (CGRect?) -> Picture) {
+        self.bottomObscured = bottomObscured
         self.bezel = bezel
         self.pictureAspect = pictureAspect
         self.seat = seat
@@ -116,7 +149,7 @@ public struct TVBezelStage<Picture: View>: View {
     public var body: some View {
         GeometryReader { geometry in
             let layout = bezel.flatMap { TVBezelLayout(bezel: $0, container: geometry.size, pictureAspect: pictureAspect, seat: seat,
-                                                         safeAreaTop: safeAreaTop) }
+                                                         safeAreaTop: safeAreaTop, bottomObscured: bottomObscured) }
             ZStack {
                 Color.black
                 if let bezel, let layout {
@@ -131,6 +164,9 @@ public struct TVBezelStage<Picture: View>: View {
                 }
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
+            #if os(iOS)
+            .controllerClearanceArtwork(bezel: bezel, layout: layout)
+            #endif
         }
     }
 
