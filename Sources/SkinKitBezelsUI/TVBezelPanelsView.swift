@@ -6,20 +6,6 @@ import SkinKitBezels
 import SkinKitUI
 import SwiftUI
 
-/// Format 2 panel content supplied separately from a TV's static artwork.
-/// An image TV's host can supply a document laid out in the artwork's pixel coordinates.
-public struct TVBezelPanelContent: Sendable {
-    public let document: Skin2Document
-    public let asset: (@Sendable (String) -> Data?)?
-    public let assetIdentity: String?
-
-    public init(document: Skin2Document, asset: (@Sendable (String) -> Data?)? = nil, assetIdentity: String? = nil) {
-        self.document = document
-        self.asset = asset
-        self.assetIdentity = assetIdentity
-    }
-}
-
 /// Connects the TV's accessory controls and screens to the game running in the host.
 public struct TVBezelPanelConfiguration {
     public var content: TVBezelPanelContent?
@@ -62,12 +48,18 @@ public struct TVBezelPanelsView: View {
         self.configuration = configuration
     }
 
+    private struct MountID: Hashable {
+        let identifier: String
+        let isOverride: Bool
+    }
+
     public var body: some View {
         let content = configuration.content ?? (bundled?.artwork == bezel.artwork ? bundled?.content : nil)
         let canvas = layout.canvas ?? bezel.image?.size ?? TVBezelArtwork.canvas
         let frame = layout.artworkFrame
+        let canMount = content?.canMount == true && canvas.width > 0 && canvas.height > 0
         ZStack {
-            if let content, content.document.display != nil, canvas.width > 0, canvas.height > 0 {
+            if let content, canMount {
                 Skin2SkinView(
                     document: content.document, device: .tv, displayType: .standard, flags: flags,
                     asset: content.asset, onInput: configuration.onInput, onReleaseAll: configuration.onReleaseAll,
@@ -76,13 +68,17 @@ public struct TVBezelPanelsView: View {
                     skinIdentifier: content.document.identifier, onProvidedChange: configuration.onProvidedChange,
                     extendsIntoSafeArea: false, assetIdentity: content.assetIdentity, displayPanelsOnly: true
                 )
-                .id(content.document.identifier)
+                .id(MountID(identifier: content.document.identifier, isOverride: configuration.content != nil))
                 .frame(width: canvas.width, height: canvas.height)
                 .scaleEffect(x: frame.width / canvas.width, y: frame.height / canvas.height)
                 .position(x: frame.midX, y: frame.midY)
             }
         }
-        .task(id: configuration.content == nil ? bezel.artwork : "") {
+        .task(id: canMount) {
+            guard !Task.isCancelled, !canMount else { return }
+            configuration.onProvidedChange?(.none)
+        }
+        .task(id: configuration.content == nil ? bezel.artwork : nil) {
             guard configuration.content == nil, !bezel.artwork.isEmpty,
                   bundled?.artwork != bezel.artwork else { return }
             let bezel = bezel
