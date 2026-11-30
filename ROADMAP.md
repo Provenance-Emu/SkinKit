@@ -56,7 +56,7 @@ Design: [`docs/specs/2026-11-03-skin-format-2-design.md`](docs/specs/2026-11-03-
 
 ## Creator features
 
-Designs: [profiles](docs/specs/2026-11-03-creator-profiles-design.md), [follows](docs/specs/2026-11-03-follow-creators-design.md), [gamification](docs/specs/2026-11-03-gamification-design.md). Catalog, website and SkinKit parts are done: creator profiles, the claim bot, badges and stats, follows, the follow shelf and achievements (SkinKit 0.4.0). Open: app adoption (#126), iCloud entitlements (#63), achievements wiring (#70), website follows (#65), plus clean-up (#127, #128).
+Designs: [profiles](docs/specs/2026-11-03-creator-profiles-design.md), [follows](docs/specs/2026-11-03-follow-creators-design.md), [gamification](docs/specs/2026-11-03-gamification-design.md). Catalog, website and SkinKit parts are done: creator profiles, the claim bot, badges and stats, follows, the follow shelf and achievements (SkinKit 0.4.0). Website follows shipped on emuskins.com with a home shelf, shareable follow links, per-creator RSS and OPML export ([#65](https://github.com/Provenance-Emu/SkinKit/issues/65), [skins#105](https://github.com/Provenance-Emu/skins/pull/105)). Open: app adoption (#126), iCloud entitlements (#63), achievements wiring (#70), plus clean-up (#127, #128).
 
 ## Editing tools
 
