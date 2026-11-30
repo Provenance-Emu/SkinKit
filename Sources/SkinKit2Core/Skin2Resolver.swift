@@ -137,7 +137,10 @@ public struct Skin2Resolver {
             open.flags.formUnion(closed.map(\.openFlag))
             opened = layout(document, in: open, edits: edits)
         }
-        resolution.provided = Skin2Provided(resolution, opened: opened, closed: Set(closed.map(\.name)))
+        // A display mounts only its panel layer. Static artwork cannot claim the host's pictures or inputs.
+        let panelLayer = document.display == nil ? resolution : resolution.displayPanelLayer()
+        let openedLayer = document.display == nil ? opened : opened?.displayPanelLayer()
+        resolution.provided = Skin2Provided(panelLayer, opened: openedLayer, closed: Set(closed.map(\.name)))
         return resolution
     }
 

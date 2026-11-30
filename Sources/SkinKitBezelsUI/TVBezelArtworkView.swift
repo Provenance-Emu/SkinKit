@@ -6,6 +6,7 @@
 //
 
 #if os(iOS) || os(tvOS)
+import SkinKit2Core
 import SkinKitBezels
 import SwiftUI
 
@@ -123,6 +124,7 @@ public struct TVBezelStage<Picture: View>: View {
     let seat: TVBezelSeat?
     let safeAreaTop: CGFloat
     let bottomObscured: CGFloat
+    let panels: TVBezelPanelConfiguration
     let picture: (CGRect?) -> Picture
 
     /// - Parameters:
@@ -134,22 +136,26 @@ public struct TVBezelStage<Picture: View>: View {
     ///   - bottomObscured: how much of the display under this space a clamshell controller
     ///     covers, when the stage is the whole window (`ControllerClearance.coveredHeight`);
     ///     see `TVBezelLayout`. The TV's room is then carried on under the window.
+    ///   - panels: the host's accessory controls and pictures for this TV.
     ///   - picture: the game picture, sized by the caller to the frame it is given. The stage
     ///     positions it; with `nil` it is centred in the whole space.
     public init(bezel: TVBezel?, pictureAspect: CGSize, seat: TVBezelSeat? = nil, safeAreaTop: CGFloat = 0,
-                bottomObscured: CGFloat = 0, @ViewBuilder picture: @escaping (CGRect?) -> Picture) {
+                bottomObscured: CGFloat = 0, panels: TVBezelPanelConfiguration = .init(),
+                @ViewBuilder picture: @escaping (CGRect?) -> Picture) {
         self.bottomObscured = bottomObscured
         self.bezel = bezel
         self.pictureAspect = pictureAspect
         self.seat = seat
         self.safeAreaTop = safeAreaTop
+        self.panels = panels
         self.picture = picture
     }
 
     public var body: some View {
         GeometryReader { geometry in
+            let shelf = panels.capabilities.contains(Skin2Capabilities.picture("vmu.p1"))
             let layout = bezel.flatMap { TVBezelLayout(bezel: $0, container: geometry.size, pictureAspect: pictureAspect, seat: seat,
-                                                         safeAreaTop: safeAreaTop, bottomObscured: bottomObscured) }
+                                                         safeAreaTop: safeAreaTop, shelf: shelf, bottomObscured: bottomObscured) }
             ZStack {
                 Color.black
                 if let bezel, let layout {
@@ -159,6 +165,7 @@ public struct TVBezelStage<Picture: View>: View {
                     picture(layout.pictureFrame)
                         .position(x: layout.pictureFrame.midX, y: layout.pictureFrame.midY)
                     if layout.placement == .abovePicture { artwork(bezel, layout: layout) }
+                    TVBezelPanelsView(bezel: bezel, layout: layout, configuration: panels)
                 } else {
                     picture(nil)
                 }

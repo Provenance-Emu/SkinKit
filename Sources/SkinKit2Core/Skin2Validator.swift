@@ -148,12 +148,14 @@ public struct Skin2ValidationReport: Sendable {
             for (i, name) in doc.requires.enumerated() where Skin2Features.all.contains(name) && !used.contains(name) {
                 warn("/requires/\(i)", "requires lists \(name), which the skin does not use")
             }
-            if let traits = doc.bake?.traits {
+            if doc.display != nil, doc.bake != nil {
+                error("/bake", "a display skin is never baked as a controller")
+            } else if let traits = doc.bake?.traits {
                 for family in Skin2TraitSet.requiredFamilies where !traits.contains(family) {
                     error("/bake/traits", "bake.traits must include \(family): the base representations must be a complete classic skin")
                 }
             }
-            for (i, gt) in doc.gameTypes.enumerated() where Skin2Inputs.inputs(forGameType: gt) == nil {
+            for (i, gt) in doc.gameTypes.enumerated() where doc.display == nil && Skin2Inputs.inputs(forGameType: gt) == nil {
                 warn("/gameTypes/\(i)", "no input table for game type \"\(gt)\"; its inputs are not checked")
             }
             if let screens = doc.screens {
@@ -203,6 +205,7 @@ public struct Skin2ValidationReport: Sendable {
             var ids: [String: String] = [:]
             var seenScreen = false
             visit(doc.root, pointer: "/root", context: Context(), doc: doc, ids: &ids, seenScreen: &seenScreen, suffix: suffix)
+            if doc.display != nil, !seenScreen { error("/root", "a display skin needs a game screen") }
         }
 
         mutating func visit(_ n: Skin2Node, pointer p: String, context: Context, doc: Skin2Document,
@@ -245,10 +248,19 @@ public struct Skin2ValidationReport: Sendable {
                     ids[id] = p
                 }
             }
-            if n.type == .screen, !n.isAccessoryScreen { seenScreen = true }
+            if n.type == .screen, !n.isAccessoryScreen {
+                if doc.display != nil, context.panel != nil {
+                    error(p, "a TV game screen belongs outside accessory panels" + suffix)
+                }
+                seenScreen = true
+            }
 
             switch n.type {
-            case .control: checkControl(n, at: p, doc: doc, suffix: suffix)
+            case .control:
+                if doc.display != nil, context.panel == nil {
+                    error(p, "controls cannot appear in ordinary TV artwork" + suffix)
+                }
+                checkControl(n, at: p, doc: doc, suffix: suffix)
             case .screen:
                 if n.id == nil { error(p, "a screen needs an id\(suffix)") }
                 if n.isAccessoryScreen, let source = n.source {
@@ -549,7 +561,8 @@ public struct Skin2ValidationReport: Sendable {
                 situations.append(([], flags, label))
                 if !capabilities.isEmpty { situations.append((capabilities, flags, ", capabilities on" + label)) }
             }
-            for base in Skin2TraitSet.sets(for: doc) { for situation in situations {
+            let traits = doc.display == nil ? Skin2TraitSet.sets(for: doc) : Skin2TraitSet.displayCanvases
+            for base in traits { for situation in situations {
                 var environment = base.environment
                 environment.capabilities = situation.capabilities
                 environment.flags = situation.flags

@@ -49,7 +49,7 @@ let libraryTypeFor: (String) -> Product.Library.LibraryType? = { module in
 // modules it imports.
 let releasedModules = [
     "SkinKitCore", "SkinCatalogKit", "SkinKit2Core", "SkinKitRetroArch", "SkinKitManager", "SkinKit2Render",
-    "SkinKit2Bake", "SkinKitBezels", "SkinKitBezelsUI", "SkinKitUI",
+    "SkinKit2Bake", "SkinKitBezels", "SkinKitUI", "SkinKitBezelsUI",
 ]
 
 let zip: Target.Dependency = .product(name: "ZIPFoundation", package: "PVDependencies")
@@ -134,8 +134,8 @@ let sourceTargets: [Target] = [
         dependencies: ["SkinKit2Core", "SkinKit2Render"],
         resources: [.copy("Resources/TVBezels")]
     )),
-    module(.target(name: "SkinKitBezelsUI", dependencies: ["SkinKitBezels", "SkinKit2Core", "SkinKit2Render"])),
-    .testTarget(name: "SkinKitBezelsTests", dependencies: ["SkinKitBezels"]),
+    module(.target(name: "SkinKitBezelsUI", dependencies: ["SkinKitBezels", "SkinKit2Core", "SkinKit2Render", "SkinKitUI"])),
+    .testTarget(name: "SkinKitBezelsTests", dependencies: ["SkinKitBezels", "SkinKit2Core"]),
     .testTarget(name: "SkinKitBezelsUITests", dependencies: ["SkinKitBezelsUI", "SkinKitBezels"]),
 ]
 

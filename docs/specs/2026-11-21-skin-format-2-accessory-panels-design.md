@@ -276,6 +276,11 @@ The art is vector shapes only, drawn for this project. It does not copy the hous
 
 1. **This plan:** §1 to §8 in SkinKit (with `optional` and the over-screen split), the iFly mount (§9), documentation and TypeScript (§10), tests (§11).
 2. **The TV mount.** A `display` document gains panels; `SkinKitBezelsUI` draws `Skin2PartView` over the shader's output at the panel's resolved frame, for built-in and image TVs. Focus movement for controllers and Apple TV. Depends on live effects' `display` key.
+
+   A TV skin declares `"display": { "prefers": [] }` and places ordinary Format 2 panel groups in its root tree. A panel may anchor to earlier artwork, including the shelf screen. Both layers resolve on the same TV canvas before the host scales them into the artwork frame. The cabinet texture excludes the panel contents. The live overlay draws those contents above the game and uses the host's capabilities and picture store. A host can use the same overlay with an image bezel by supplying the companion display document in image coordinates.
+
+   The bundled Dorm TV includes a fixed `std.vmu` panel that needs `picture.vmu.p1`. It anchors to the existing portrait shelf, follows widescreen layout changes, and disappears when the shelf is unavailable. Hosts that supply their own VMU can continue to read `TVBezelLayout.shelfFrame`. A host adopting the live overlay should hide its floating picture only after `onProvidedChange` reports that source.
+
 3. **Arcade service panel.** `std.arcadeService`; `arcade.*` inputs wired in iFly (Naomi, Atomiswave) and Provenance (MAME) as proof that two apps share one panel. Needs Provenance to route its format 2 touches through `Skin2InputSink`.
 4. **Atari console switches.** The `switch` control kind with app-reported state, `console.*`, Stella in Provenance. The console model named in the handoff ("Atari 5800") is not a real model I can identify; the owner confirms which machine before any art.
 5. **iCube**, once its checkout and its supported actions are known.

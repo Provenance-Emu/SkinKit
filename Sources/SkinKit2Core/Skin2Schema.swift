@@ -296,6 +296,7 @@ import Foundation
                           "additionalProperties": ref("part")],
                 "variants": ["type": "object", "additionalProperties": ref("variant")],
                 "screens": strings,
+                "display": obj(["prefers": strings]),
                 "bake": obj(["traits": ["type": "array", "items": enumOf(Skin2TraitSet.familyNames)]]),
                 "root": any([ref("group"), ref("partInstance")]),
             ],

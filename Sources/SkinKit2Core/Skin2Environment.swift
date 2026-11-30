@@ -67,6 +67,12 @@ public struct Skin2TraitSet: Equatable, Hashable, Sendable {
         t(.tv, .standard, .landscape, 1920, 1080, 60, 80, 60, 80),
     ]
 
+    /// TV artwork can fill either a television or the portrait room around a phone viewport.
+    static let displayCanvases = [
+        t(.tv, .standard, .landscape, 1920, 1080, 60, 80, 60, 80),
+        t(.tv, .standard, .portrait, 1080, 1920, 0, 0, 0, 0),
+    ]
+
     public static let familyNames: [String] = {
         var seen: [String] = []
         for t in all where !seen.contains(t.family) { seen.append(t.family) }

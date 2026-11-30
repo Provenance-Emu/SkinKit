@@ -59,6 +59,7 @@ public struct Skin2SkinView: View {
     public var assetIdentity: AnyHashable?
 
     private let extendsIntoSafeArea: Bool
+    private let displayPanelsOnly: Bool
     /// Tests: controls drawn as held, as if a finger were on them.
     var heldForTesting: [String: Skin2ControlState] = [:]
     /// Tests: the cache to draw through, so they can read its counters; and the switch to draw without one.
@@ -87,6 +88,7 @@ public struct Skin2SkinView: View {
     @State private var tick = 0
 
     /// Set `extendsIntoSafeArea` to false when embedding the skin in a bounded view.
+    /// A display mount sets `displayPanelsOnly` to keep the cabinet and game screen in the host's own layers.
     public init(document: Skin2Document, device: Skin2Device = .iphone, displayType: Skin2DisplayType = .edgeToEdge,
                 flags: Set<String> = [], edits: [String: Skin2Edit] = [:], screenPlaceholders: Bool = false,
                 showHitFrames: Bool = false, selected: Set<String> = [], playsHaptics: Bool = true,
@@ -96,7 +98,8 @@ public struct Skin2SkinView: View {
                 onReleaseAll: @escaping () -> Void = {}, safeAreaOverride: Skin2Insets? = nil,
                 capabilities: Set<String> = [], pictures: Skin2PictureStore? = nil, skinIdentifier: String? = nil,
                 onProvidedChange: ((Skin2Provided) -> Void)? = nil, extendsIntoSafeArea: Bool = true,
-                assetIdentity: AnyHashable? = nil) {
+                assetIdentity: AnyHashable? = nil, displayPanelsOnly: Bool = false) {
+        self.displayPanelsOnly = displayPanelsOnly
         self.extendsIntoSafeArea = extendsIntoSafeArea
         self.assetIdentity = assetIdentity
         self.capabilities = capabilities
@@ -303,7 +306,8 @@ public struct Skin2SkinView: View {
         let env = Skin2Environment(size: Skin2Size(width: size.width, height: size.height),
                                    safeArea: Skin2Insets(top: insets.top, left: insets.leading, bottom: insets.bottom, right: insets.trailing),
                                    device: device, displayType: displayType, flags: allFlags, capabilities: capabilities)
-        return Skin2Resolver.resolve(document, in: env, edits: edits)
+        let resolution = Skin2Resolver.resolve(document, in: env, edits: edits)
+        return displayPanelsOnly ? resolution.displayPanelLayer() : resolution
     }
 
     // MARK: States
