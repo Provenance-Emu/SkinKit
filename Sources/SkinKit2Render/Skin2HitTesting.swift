@@ -14,6 +14,7 @@ public struct Skin2HitTester: Equatable, Sendable {
         public var travel: Double?
         /// Every input the control sends (`input` plus `inputs`; a d-pad's four directions).
         public var inputs: [String]
+        public var click: String?
         public var input: Skin2Input?
         /// The control's `haptic`, or nil for the default.
         public var haptic: Skin2Haptic?
@@ -28,7 +29,7 @@ public struct Skin2HitTester: Equatable, Sendable {
     public init(_ resolution: Skin2Resolution) {
         let all = resolution.controls.compactMap { r -> Control? in
             guard let id = r.node.id, let kind = r.node.kind, let hit = r.hitFrame else { return nil }
-            return Control(id: id, kind: kind, frame: r.frame, hitFrame: hit, travel: r.travel, inputs: r.node.inputNames, input: r.node.input,
+            return Control(id: id, kind: kind, frame: r.frame, hitFrame: hit, travel: r.travel, inputs: r.node.inputNames, click: r.node.click, input: r.node.input,
                                haptic: r.node.haptic,
                                togglesPanel: resolution.panels.first { $0.panel.name == r.panelName && $0.panel.handleID == id }?.panel.name)
         }

@@ -162,7 +162,7 @@ public struct Skin2SkinView: View {
                 #if os(iOS)
                 .overlay(
                     Skin2TouchSurface(tester: tester, onSnapshot: { apply($0, tester: tester, resolution: resolution) },
-                                      onReleaseAll: onReleaseAll)
+                                      onClick: onInput, onReleaseAll: onReleaseAll)
                 )
                 .overlay(handleAccessibility(resolution, tester: tester))
                 #endif
@@ -351,16 +351,19 @@ public struct Skin2SkinView: View {
 struct Skin2TouchSurface: UIViewRepresentable {
     var tester: Skin2HitTester
     var onSnapshot: (Skin2TouchSnapshot) -> Void
+    var onClick: (Skin2InputEvent) -> Void
     var onReleaseAll: () -> Void
 
     func makeUIView(context: Context) -> Skin2TouchUIView {
         let view = Skin2TouchUIView(tester: tester)
+        view.onClick = onClick
         view.onSnapshot = onSnapshot
         view.onReleaseAll = onReleaseAll
         return view
     }
 
     func updateUIView(_ view: Skin2TouchUIView, context: Context) {
+        view.onClick = onClick
         view.onSnapshot = onSnapshot
         view.onReleaseAll = onReleaseAll
         view.update(tester: tester)
@@ -369,6 +372,8 @@ struct Skin2TouchSurface: UIViewRepresentable {
 
 final class Skin2TouchUIView: UIView {
     var onSnapshot: (Skin2TouchSnapshot) -> Void = { _ in }
+    var onClick: (Skin2InputEvent) -> Void = { _ in }
+    private var clickReleases: [UUID: Task<Void, Never>] = [:]
     var onReleaseAll: () -> Void = {}
     private var tracker: Skin2TouchTracker<ObjectIdentifier>
     private var current = Skin2TouchSnapshot.empty
@@ -386,7 +391,7 @@ final class Skin2TouchUIView: UIView {
     func update(tester: Skin2HitTester) {
         guard tester != tracker.tester else { return }
         // A relayout from rotation or a resize moves every control: let go of the fingers.
-        if bounds.size != lastSize, !tracker.isEmpty { releaseAll(); return }
+        if bounds.size != lastSize, hasPendingInput { releaseAll(); return }
         // A held control the new layout no longer has (hidden by a flag, a document change) would get no
         // release event from the new tester: let go of every finger, which also releases the host's inputs.
         if current.holdsControls(missingFrom: tester) {
@@ -402,13 +407,15 @@ final class Skin2TouchUIView: UIView {
         super.layoutSubviews()
         if bounds.size != lastSize {
             lastSize = bounds.size
-            if !tracker.isEmpty { releaseAll() }
+            if hasPendingInput { releaseAll() }
         }
     }
 
+    private var hasPendingInput: Bool { !tracker.isEmpty || !clickReleases.isEmpty }
+
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        if window == nil, !tracker.isEmpty { releaseAll() }
+        if window == nil, hasPendingInput { releaseAll() }
     }
 
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
@@ -418,7 +425,7 @@ final class Skin2TouchUIView: UIView {
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         for t in touches {
             let p = t.location(in: self)
-            tracker.began(ObjectIdentifier(t), x: p.x, y: p.y, pressure: normalizedPressure(t))
+            tracker.began(ObjectIdentifier(t), x: p.x, y: p.y, pressure: normalizedPressure(t), timestamp: t.timestamp)
         }
         emit()
     }
@@ -431,7 +438,27 @@ final class Skin2TouchUIView: UIView {
         emit()
     }
 
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { end(touches) }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        let clicks = touches.compactMap { touch in
+            let p = touch.location(in: self)
+            return tracker.lifted(ObjectIdentifier(touch), x: p.x, y: p.y, timestamp: touch.timestamp)
+        }
+        emit()
+        for control in clicks {
+            let token = UUID()
+            var edge = Skin2InputEvent(control: control, state: Skin2ControlState(), inputs: [])
+            edge.stickClickPressed = true
+            onClick(edge)
+            // Keep the digital press observable to a core that polls once per frame.
+            edge.stickClickPressed = false
+            clickReleases[token] = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(50))
+                guard !Task.isCancelled, let self else { return }
+                self.clickReleases[token] = nil
+                self.onClick(edge)
+            }
+        }
+    }
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { end(touches) }
 
     private func normalizedPressure(_ touch: UITouch) -> Double? {
@@ -445,6 +472,8 @@ final class Skin2TouchUIView: UIView {
     }
 
     private func releaseAll() {
+        for task in clickReleases.values { task.cancel() }
+        clickReleases.removeAll()
         tracker.removeAll()
         emit()
         onReleaseAll()
