@@ -373,7 +373,7 @@ struct Skin2TouchSurface: UIViewRepresentable {
 final class Skin2TouchUIView: UIView {
     var onSnapshot: (Skin2TouchSnapshot) -> Void = { _ in }
     var onClick: (Skin2InputEvent) -> Void = { _ in }
-    private var clickReleases: [UUID: Task<Void, Never>] = [:]
+    private var clickReleases: [UUID: (timer: Task<Void, Never>, release: () -> Void)] = [:]
     var onReleaseAll: () -> Void = {}
     private var tracker: Skin2TouchTracker<ObjectIdentifier>
     private var current = Skin2TouchSnapshot.empty
@@ -444,21 +444,26 @@ final class Skin2TouchUIView: UIView {
             return tracker.lifted(ObjectIdentifier(touch), x: p.x, y: p.y, timestamp: touch.timestamp)
         }
         emit()
-        for control in clicks {
-            let token = UUID()
-            var edge = Skin2InputEvent(control: control, state: Skin2ControlState(), inputs: [])
-            edge.stickClickPressed = true
-            onClick(edge)
-            // Keep the digital press observable to a core that polls once per frame.
-            edge.stickClickPressed = false
-            clickReleases[token] = Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .milliseconds(50))
-                guard !Task.isCancelled, let self else { return }
-                self.clickReleases[token] = nil
-                self.onClick(edge)
-            }
-        }
+        for control in clicks { pulseClick(control) }
     }
+
+    func pulseClick(_ control: Skin2HitTester.Control) {
+        let token = UUID()
+        let send = onClick
+        var pressed = Skin2InputEvent(control: control, state: Skin2ControlState(), inputs: [])
+        pressed.stickClickPressed = true
+        var released = pressed
+        released.stickClickPressed = false
+        // Keep the press observable to polling cores. Send both edges to the original host,
+        // including when detaching a view ends the pulse early.
+        let timer = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(50))
+            self?.clickReleases.removeValue(forKey: token)?.release()
+        }
+        clickReleases[token] = (timer, { send(released) })
+        send(pressed)
+    }
+
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { end(touches) }
 
     private func normalizedPressure(_ touch: UITouch) -> Double? {
@@ -472,8 +477,12 @@ final class Skin2TouchUIView: UIView {
     }
 
     private func releaseAll() {
-        for task in clickReleases.values { task.cancel() }
+        let pending = clickReleases
         clickReleases.removeAll()
+        for click in pending.values {
+            click.timer.cancel()
+            click.release()
+        }
         tracker.removeAll()
         emit()
         onReleaseAll()
