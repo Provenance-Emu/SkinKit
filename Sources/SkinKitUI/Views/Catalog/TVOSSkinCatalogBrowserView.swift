@@ -130,8 +130,9 @@ public struct TVOSSkinCatalogBrowserView: View {
         Array(filteredFamilies.sorted { $0.totalDownloadCount > $1.totalDownloadCount }.prefix(12))
     }
 
-    private var newFamilies: [SkinFamily] {
-        Array(filteredFamilies.sorted { ($0.effectiveDate ?? .distantPast) > ($1.effectiveDate ?? .distantPast) }.prefix(12))
+    private var newDesigns: [SkinCatalogDesign] {
+        let recent = filteredFamilies.sorted { ($0.effectiveDate ?? .distantPast) > ($1.effectiveDate ?? .distantPast) }
+        return Array(SkinCatalogDesign.grouped(recent).prefix(12))
     }
 
     private var familiesBySystem: [(system: String, families: [SkinFamily])] {
@@ -226,12 +227,12 @@ public struct TVOSSkinCatalogBrowserView: View {
 
                 // Most viewed section
                 if !popularFamilies.isEmpty {
-                    sectionRow(title: "MOST VIEWED", families: popularFamilies)
+                    sectionRow(title: "MOST VIEWED", designs: popularFamilies.map(SkinCatalogDesign.family))
                 }
 
                 // New / Recently Updated section
-                if !newFamilies.isEmpty {
-                    sectionRow(title: "NEW & UPDATED", families: newFamilies)
+                if !newDesigns.isEmpty {
+                    sectionRow(title: "NEW & UPDATED", designs: newDesigns)
                 }
 
                 // Your skins: stats and badges, above the long by-system rows
@@ -241,7 +242,7 @@ public struct TVOSSkinCatalogBrowserView: View {
                 // By System sections
                 ForEach(familiesBySystem, id: \.system) { item in
                     if selectedSystem == nil || selectedSystemFilterCodes?.contains(item.system) == true {
-                        sectionRow(title: DeltaSkinSystemDirectory.current.displayNameForCatalogCode(item.system), families: item.families)
+                        sectionRow(title: DeltaSkinSystemDirectory.current.displayNameForCatalogCode(item.system), designs: item.families.map(SkinCatalogDesign.family))
                     }
                 }
             }
@@ -403,19 +404,26 @@ public struct TVOSSkinCatalogBrowserView: View {
 
     // MARK: - Horizontal section row
 
-    private func sectionRow(title: String, families: [SkinFamily]) -> some View {
+    private func sectionRow(title: String, designs: [SkinCatalogDesign]) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             sectionHeader(title)
                 .padding(.leading, 60)
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 24) {
-                    ForEach(families) { family in
-                        NavigationLink(destination: catalogDetailDestination(for: family)) {
-                            TVOSSkinCard(family: family, glowIntensity: glowIntensity)
+                    ForEach(designs) { design in
+                        switch design {
+                        case .line(let line, let layouts):
+                            SkinCatalogLineLink(line: line, layouts: layouts) { layout in
+                                catalogDetailDestination(for: layout)
+                            }
+                        case .family(let family):
+                            NavigationLink(destination: catalogDetailDestination(for: family)) {
+                                TVOSSkinCard(family: family, glowIntensity: glowIntensity)
+                            }
+                            .skinKitFocusButtonStyle(focusScale: 1.08, cornerRadius: 16)
+                            .contextMenu { creatorProfileMenu(for: family) }
                         }
-                        .skinKitFocusButtonStyle(focusScale: 1.08, cornerRadius: 16)
-                        .contextMenu { creatorProfileMenu(for: family) }
                     }
                 }
                 .padding(.horizontal, 60)

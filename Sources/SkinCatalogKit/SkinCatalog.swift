@@ -32,7 +32,7 @@ public struct SkinCatalog: Decodable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case version, lastUpdated, totalSkins, skins
+        case version, lastUpdated, totalSkins, skins, lines
     }
 
     public init(from decoder: Decoder) throws {
@@ -43,6 +43,15 @@ public struct SkinCatalog: Decodable, Sendable {
 
         let lossy = try container.decodeIfPresent([LossyEntry].self, forKey: .skins) ?? []
         skins = lossy.compactMap(\.entry)
+        let directory = (try? container.decode([LossyLine].self, forKey: .lines)) ?? []
+        var lines: [String: SkinCatalogLine] = [:]
+        for record in directory {
+            guard let line = record.line, !line.id.isEmpty, !line.name.isEmpty else { continue }
+            lines[line.id] = line
+        }
+        for index in skins.indices {
+            if let id = skins[index].lineId { skins[index].line = lines[id] }
+        }
         droppedEntryCount = lossy.count - skins.count
     }
 
@@ -55,6 +64,11 @@ public struct SkinCatalog: Decodable, Sendable {
         } catch {
             throw SkinCatalogError.decoding(error.localizedDescription)
         }
+    }
+
+    private struct LossyLine: Decodable {
+        let line: SkinCatalogLine?
+        init(from decoder: Decoder) throws { line = try? SkinCatalogLine(from: decoder) }
     }
 
     /// Swallows one entry's decode failure so the array as a whole survives.
