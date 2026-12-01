@@ -179,6 +179,21 @@ final class DeltaSkinManagerTests {
         #expect(try await identifiers(manager) == ["com.provenance.test.gba"])
     }
 
+    @Test("A normal skin with a colliding filename is reimported at its first installed path")
+    func reimportAfterFilenameCollision() async throws {
+        let manager = makeManager()
+        let first = try TestSupport.zippedFixture("GBA-Test", into: scratch)
+        try await manager.importSkin(from: first)
+        let renamedDirectory = scratch.appendingPathComponent("renamed")
+        try FileManager.default.createDirectory(at: renamedDirectory, withIntermediateDirectories: false)
+        let collision = try TestSupport.zippedFixture("N64-Test", into: renamedDirectory, as: first.lastPathComponent)
+        try await manager.importSkin(from: collision)
+        try await manager.importSkin(from: collision)
+        let files = try FileManager.default.contentsOfDirectory(at: skinsDirectory, includingPropertiesForKeys: nil)
+        #expect(files.filter { $0.pathExtension == "deltaskin" }.count == 2)
+        #expect(try await identifiers(manager) == ["com.provenance.test.gba", "com.provenance.test.n64"])
+    }
+
     @Test("Catalog metadata follows the package visible after a duplicate import")
     func catalogInstallUsesVisiblePackage() async throws {
         // The configured skin is listed first, just as a bundle skin would be.
@@ -192,6 +207,26 @@ final class DeltaSkinManagerTests {
         let installed = try await manager.installCatalogSkin(from: download, entry: entry)
         #expect(installed?.fileURL == visible)
         #expect(manager.overrideRegistry.readSidecar(for: visible)?.catalogEntryId == entry.id)
+    }
+
+    @Test("Deleting a concurrently imported catalog skin leaves neither package nor sidecar")
+    func concurrentCatalogDeleteLeavesNoOrphan() async throws {
+        let manager = makeManager()
+        let download = try TestSupport.zippedFixture("GBA-Test", into: scratch)
+        let destination = skinsDirectory.appendingPathComponent(download.lastPathComponent)
+        let entry = try TestSupport.entry(
+            id: "catalog-gba", name: "Catalog GBA Skin", systems: ["sg1000"],
+            url: "https://example.com/catalog-gba.deltaskin"
+        )
+        async let imported = manager.installCatalogSkin(from: download, entry: entry)
+        for _ in 0..<200 where !FileManager.default.fileExists(atPath: destination.path) {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try #require(FileManager.default.fileExists(atPath: destination.path))
+        try await manager.deleteSkin("com.provenance.test.gba")
+        _ = try await imported
+        #expect(!FileManager.default.fileExists(atPath: destination.path))
+        #expect(manager.overrideRegistry.readSidecar(for: destination) == nil)
     }
 
     @Test("Two files with one identifier list once")

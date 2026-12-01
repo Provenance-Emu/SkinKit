@@ -243,6 +243,17 @@ public actor SkinSystemOverrideRegistry {
         skinIdentifier: String?,
         index: SkinFamilyIndex? = nil
     ) async throws {
+        let codes = try persistSidecar(for: skinFileURL, entry: entry, skinIdentifier: skinIdentifier, index: index)
+        overridesByPath[Self.pathKey(for: skinFileURL)] = codes
+    }
+
+    @discardableResult
+    nonisolated func persistSidecar(
+        for skinFileURL: URL,
+        entry: SkinCatalogEntry,
+        skinIdentifier: String?,
+        index: SkinFamilyIndex?
+    ) throws -> Set<String> {
         let membership = SkinFamilyMembership(entry: entry, index: index)
         let sidecar = SkinCatalogSidecar(
             catalogEntryId: entry.id,
@@ -256,9 +267,7 @@ public actor SkinSystemOverrideRegistry {
         )
         try writeSidecar(sidecar, to: Self.sidecarURL(for: skinFileURL))
 
-        let codes = Self.normalize(sidecar.systems)
-        let pathKey = Self.pathKey(for: skinFileURL)
-        overridesByPath[pathKey] = codes
+        return Set(sidecar.systems)
     }
 
     /// Each skin's variant-family membership, keyed by skin identifier, for grouping a picker.
@@ -343,7 +352,7 @@ public actor SkinSystemOverrideRegistry {
     }
 
     /// Writes the sidecar atomically, creating intermediate directories if needed.
-    private func writeSidecar(_ sidecar: SkinCatalogSidecar, to url: URL) throws {
+    private nonisolated func writeSidecar(_ sidecar: SkinCatalogSidecar, to url: URL) throws {
         let directory = url.deletingLastPathComponent()
         if !FileManager.default.fileExists(atPath: directory.path) {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

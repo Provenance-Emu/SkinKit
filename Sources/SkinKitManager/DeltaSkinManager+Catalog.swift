@@ -19,19 +19,17 @@ public extension DeltaSkinManager {
         entry: SkinCatalogEntry,
         familyIndex: SkinFamilyIndex? = nil
     ) async throws -> (any DeltaSkinProtocol)? {
-        let skin = try await importSkinPackage(from: file)
-        do {
-            try await overrideRegistry.writeSidecar(
-                for: skin.fileURL,
-                entry: entry,
-                skinIdentifier: skin.identifier,
-                index: familyIndex
-            )
-            ILOG("SkinKitManager: Wrote catalog sidecar for '\(skin.name)' at \(SkinSystemOverrideRegistry.sidecarURL(for: skin.fileURL).lastPathComponent)")
-        } catch {
-            WLOG("SkinKitManager: Failed to write catalog sidecar for '\(entry.name)': \(error)")
+        let registry = overrideRegistry
+        return try await importSkinPackage(from: file) { skin in
+            do {
+                try registry.persistSidecar(
+                    for: skin.fileURL, entry: entry, skinIdentifier: skin.identifier, index: familyIndex
+                )
+                ILOG("SkinKitManager: Wrote catalog sidecar for '\(skin.name)' at \(SkinSystemOverrideRegistry.sidecarURL(for: skin.fileURL).lastPathComponent)")
+            } catch {
+                WLOG("SkinKitManager: Failed to write catalog sidecar for '\(entry.name)': \(error)")
+            }
         }
-        return skin
     }
 
     /// Downloads and installs every entry of a family download plan, one after another (one
