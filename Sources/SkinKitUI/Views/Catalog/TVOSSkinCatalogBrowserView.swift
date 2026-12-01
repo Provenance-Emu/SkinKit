@@ -299,7 +299,7 @@ public struct TVOSSkinCatalogBrowserView: View {
 
                 // Your skins: stats and badges, above the long by-system rows
                 if let store {
-                    SkinAchievementsCard(store: store, catalogGeneration: hostCatalogGeneration)
+                    SkinAchievementsCard(store: store, listing: storeListing, catalogGeneration: hostCatalogGeneration)
                         .padding(.horizontal, 60)
                 } else {
                     SkinAchievementsCard()

@@ -52,15 +52,17 @@ public struct SkinAchievementsCard: View {
     private let store: SkinCatalogStoreHost?
     @State private var hostInstalledIDs: Set<String> = []
 
-    private var catalogGeneration = 0
+    private var catalogGeneration: Int?
+    private var browserListing: SkinStoreListing?
 
     public init() { store = nil }
 
     /// Reads catalog entries and persisted installations from the app that hosts the store.
     public init(store: SkinCatalogStoreHost) { self.store = store }
 
-    init(store: SkinCatalogStoreHost, catalogGeneration: Int) {
+    init(store: SkinCatalogStoreHost, listing: SkinStoreListing?, catalogGeneration: Int) {
         self.init(store: store)
+        browserListing = listing
         self.catalogGeneration = catalogGeneration
     }
 
@@ -120,16 +122,25 @@ public struct SkinAchievementsCard: View {
         .accessibilityElement(children: .contain)
         .onStoreInstalledIDs(store) { hostInstalledIDs = $0 }
         .task(id: catalogGeneration) {
-            if let store, var scoped = try? await store.service.catalog() {
-                scoped.skins = SkinStoreListing(entries: scoped.skins, policy: store.policy, device: store.device).entries.map { entry in
-                    var facts = entry
-                    facts.systems = store.policy.systemCodes(for: entry).sorted()
-                    return facts
+            if let store {
+                let listing: SkinStoreListing?
+                if catalogGeneration != nil {
+                    listing = browserListing
+                } else if let fetched = try? await store.service.catalog() {
+                    listing = SkinStoreListing(entries: fetched.skins, policy: store.policy, device: store.device)
+                } else {
+                    listing = nil
                 }
                 guard !Task.isCancelled else { return }
-                catalog = scoped
+                catalog = listing.map { listing in
+                    SkinCatalog(skins: listing.entries.map { entry in
+                        var facts = entry
+                        facts.systems = store.policy.systemCodes(for: entry).sorted()
+                        return facts
+                    })
+                }
                 refresh()
-            } else if store == nil {
+            } else {
                 catalog = try? await SkinCatalogService.shared.visibleCatalog()
             }
         }
