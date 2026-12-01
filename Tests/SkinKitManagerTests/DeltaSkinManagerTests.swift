@@ -74,12 +74,73 @@ final class DeltaSkinManagerTests {
         #expect(try await identifiers(manager) == [])
     }
 
-    @Test("Importing the same file again replaces it")
+    @Test("Reimporting a skin at the same name replaces both a folder and an archive")
     func reimportReplaces() async throws {
         let manager = makeManager()
         let fixture = try TestSupport.fixtureURL("GBA-Test")
         try await manager.importSkin(from: fixture)
         try await manager.importSkin(from: fixture)
+        let archive = try TestSupport.zippedFixture("GBA-Test", into: scratch)
+        try await manager.importSkin(from: archive)
+        let installed = skinsDirectory.appendingPathComponent(archive.lastPathComponent)
+        #expect(try installed.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true)
+        #expect(try await identifiers(manager) == ["com.provenance.test.gba"])
+    }
+
+    @Test("Importing another export replaces the edited skin and preserves the original")
+    func reimportEditedSkinReplacesPreviousExports() async throws {
+        let manager = makeManager()
+        let fixture = try TestSupport.zippedFixture("Backbone-NES", into: scratch)
+        let original = try DeltaSkin(fileURL: fixture)
+        let editedIdentifier = original.identifier + ".edited"
+        let traits = DeltaSkinTraits(device: .iphone, displayType: .standard, orientation: .portrait)
+        let button = try #require(original.buttons(for: traits)?.first)
+        let edits = DeltaSkinLayoutEdits(editsDirectory: scratch.appendingPathComponent("edits"))
+
+        try await manager.importSkin(from: fixture)
+        let installedOriginal = skinsDirectory.appendingPathComponent(fixture.lastPathComponent)
+        let originalBytes = try Data(contentsOf: installedOriginal)
+
+        let first = try await DeltaSkinExporter.export(skin: original, layoutEdits: edits)
+        defer { try? FileManager.default.removeItem(at: first) }
+        // A recipient can rename the shared archive to an existing skin's filename.
+        let renamedDirectory = scratch.appendingPathComponent("renamed")
+        try FileManager.default.createDirectory(at: renamedDirectory, withIntermediateDirectories: false)
+        let renamed = renamedDirectory.appendingPathComponent(fixture.lastPathComponent)
+        try FileManager.default.copyItem(at: first, to: renamed)
+        try await manager.importSkin(from: renamed)
+        #expect(try await identifiers(manager) == [original.identifier, editedIdentifier])
+        #expect(try Data(contentsOf: installedOriginal) == originalBytes)
+        let old = try #require(try await manager.skin(withIdentifier: editedIdentifier))
+        #expect(old.buttons(for: traits)?.first?.frame == button.frame)
+
+        // A previous build could have left several edited archives with the same identifier.
+        let duplicate = skinsDirectory.appendingPathComponent("legacy-copy.deltaskin")
+        try FileManager.default.copyItem(at: first, to: duplicate)
+        let edit = DeltaSkinButtonEdit(dx: 9, dy: -4, scale: 1.25)
+        try edits.setEdit(edit, forButton: button.id, skinIdentifier: original.identifier, traitKey: traits.layoutEditKey)
+        let latest = try await DeltaSkinExporter.export(skin: original, layoutEdits: edits)
+        defer { try? FileManager.default.removeItem(at: latest) }
+        #expect(first.lastPathComponent != latest.lastPathComponent)
+        try await manager.importSkin(from: latest)
+
+        #expect(try await identifiers(manager) == [original.identifier, editedIdentifier])
+        let updated = try #require(try await manager.skin(withIdentifier: editedIdentifier))
+        #expect(updated.buttons(for: traits)?.first?.frame == edit.applying(to: button.frame))
+        #expect(try Data(contentsOf: installedOriginal) == originalBytes)
+        let files = try FileManager.default.contentsOfDirectory(at: skinsDirectory, includingPropertiesForKeys: nil)
+        #expect(files.filter { $0.pathExtension == "deltaskin" }.count == 2)
+    }
+
+    @Test("An invalid replacement leaves the installed archive readable")
+    func invalidReplacementPreservesInstalledSkin() async throws {
+        let manager = makeManager()
+        let fixture = try TestSupport.zippedFixture("GBA-Test", into: scratch)
+        try await manager.importSkin(from: fixture)
+        try Data("not a zip".utf8).write(to: fixture)
+        await #expect(throws: (any Error).self) {
+            try await manager.importSkin(from: fixture)
+        }
         #expect(try await identifiers(manager) == ["com.provenance.test.gba"])
     }
 

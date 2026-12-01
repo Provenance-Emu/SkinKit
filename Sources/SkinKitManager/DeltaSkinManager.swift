@@ -625,42 +625,93 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
         ILOG("skins: Starting skin import from: \(url.path)")
         defer { DeltaSkin.clearRepresentationCache() }
 
-        let scannedSkins: [any DeltaSkinProtocol] = try await queue.asyncResult { [self] in
-            // Get destination in the skins directory
+        let (scannedSkins, generation) = try await queue.asyncResult { [self] in
             let skinsDir = try self.skinsDirectory
-            let destinationURL = skinsDir.appendingPathComponent(url.lastPathComponent)
-            ILOG("skins: Import destination: \(destinationURL.path)")
-
-            // Remove existing file if needed
-            if FileManager.default.fileExists(atPath: destinationURL.path) {
-                ILOG("skins: Removing existing skin at: \(destinationURL.path)")
-                try FileManager.default.removeItem(at: destinationURL)
-            }
-
-            // Copy to skins directory
-            ILOG("skins: Copying skin to: \(destinationURL.path)")
-            try FileManager.default.copyItem(at: url, to: destinationURL)
-
-            do {
-                _ = try self.loadSkinFromURLWithoutAdding(destinationURL)
-            } catch {
-                ELOG("skins: Imported file failed validation (not a readable Delta skin): \(destinationURL.lastPathComponent) — \(error)")
-                try? FileManager.default.removeItem(at: destinationURL)
-                throw error
-            }
-
-            ILOG("skins: Skin import validated and completed successfully")
-
-            // Scan to reload all skins
+            try installSkin(from: url, in: skinsDir)
             try self.scanForSkins()
-            return self.lastScannedSkins
+            return (self.lastScannedSkins, self.scanGeneration)
         }
 
         // Apply to loadedSkins synchronously on MainActor so callers see the
         // new skin immediately (no fire-and-forget race).
         await MainActor.run {
+            guard generation > self.lastAppliedGeneration else { return }
+            self.lastAppliedGeneration = generation
             self.loadedSkins = scannedSkins
             self.skinsAreLoaded = true
+        }
+    }
+
+    private func installSkin(from source: URL, in directory: URL) throws {
+        let files = FileManager.default
+        let staging = directory.appendingPathComponent(".import-\(UUID().uuidString)", isDirectory: true)
+        try files.createDirectory(at: staging, withIntermediateDirectories: false)
+        var canRemoveStaging = true
+        defer {
+            if canRemoveStaging { try? files.removeItem(at: staging) }
+        }
+
+        let staged = staging.appendingPathComponent(source.lastPathComponent)
+        try files.copyItem(at: source, to: staged)
+        let incoming = try loadSkinFromURLWithoutAdding(staged)
+        let destination = directory.appendingPathComponent(source.lastPathComponent)
+
+        let stagedType = try staged.resourceValues(forKeys: [.isRegularFileKey, .isDirectoryKey])
+        let existing: [URL]
+        if incoming.identifier.hasSuffix(DeltaSkinExporter.editedIdentifierSuffix), stagedType.isRegularFile == true {
+            existing = try files.contentsOfDirectory(
+                at: directory, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles]
+            ).filter { candidate in
+                isProbableSkinPackageInDirectory(candidate)
+                    && (try? candidate.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true
+                    && (try? DeltaSkin(fileURL: candidate))?.identifier == incoming.identifier
+            }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+        } else if files.fileExists(atPath: destination.path),
+                  (try? DeltaSkin(fileURL: destination))?.identifier == incoming.identifier {
+            existing = [destination]
+        } else {
+            existing = []
+        }
+
+        guard let installed = existing.first else {
+            // The shared archive may have been renamed to match a different installed skin.
+            var available = destination
+            var suffix = 2
+            while files.fileExists(atPath: available.path) {
+                available = directory.appendingPathComponent(
+                    "\(destination.deletingPathExtension().lastPathComponent)-\(suffix).\(destination.pathExtension)"
+                )
+                suffix += 1
+            }
+            try files.moveItem(at: staged, to: available)
+            return
+        }
+
+        // Retire legacy duplicates only when replacement succeeds. A directory-to-archive swap
+        // also needs to move the original aside because the items have different types.
+        let isSameType = try installed.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == stagedType.isDirectory
+        var backups: [(original: URL, backup: URL)] = []
+        do {
+            for prior in existing.dropFirst(isSameType ? 1 : 0) {
+                let backup = staging.appendingPathComponent(UUID().uuidString)
+                try files.moveItem(at: prior, to: backup)
+                backups.append((prior, backup))
+            }
+            if isSameType {
+                _ = try files.replaceItemAt(installed, withItemAt: staged)
+            } else {
+                try files.moveItem(at: staged, to: installed)
+            }
+        } catch {
+            for (original, backup) in backups {
+                do {
+                    try files.moveItem(at: backup, to: original)
+                } catch {
+                    canRemoveStaging = false
+                    ELOG("skins: Could not restore \(original.lastPathComponent) from \(backup.path): \(error)")
+                }
+            }
+            throw error
         }
     }
 

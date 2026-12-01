@@ -31,6 +31,7 @@ import SkinKitCore
 /// The original skin file is never modified. A new `-edited.deltaskin` file is
 /// written to the temporary directory and returned for sharing.
 public struct DeltaSkinExporter {
+    static let editedIdentifierSuffix = ".edited"
 
     /// Create a new .deltaskin file with `modifiedFrames` applied.
     ///
@@ -58,7 +59,7 @@ public struct DeltaSkinExporter {
     ) async throws -> URL {
         let document = layoutEdits.document(for: skin.identifier)
         var json = skin.jsonRepresentation
-        json["identifier"] = "\(skin.identifier).edited"
+        json["identifier"] = skin.identifier + editedIdentifierSuffix
         json["name"] = "\(skin.name) (edited)"
         for key in ["representations", "altRepresentations"] {
             if let tree = json[key] as? [String: Any] {
