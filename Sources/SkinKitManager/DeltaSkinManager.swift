@@ -687,11 +687,25 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
         let siblingIndex = catalogEntryId.map { _ in
             SkinSystemOverrideRegistry.SidecarSiblingIndex(directory: directory, contents: contents)
         }
+        let installedSource = contents.first { candidate in
+            isProbableSkinPackageInDirectory(candidate)
+                && Self.importNamesMatch(candidate.lastPathComponent, requestedName, caseSensitive: caseSensitive)
+                && Self.importNamesMatch(candidate.resolvingSymlinksInPath().path, sourcePath, caseSensitive: caseSensitive)
+        }
+        if let installedSource {
+            let linkedEntry = siblingIndex.flatMap {
+                overrideRegistry.readSidecar(
+                    for: installedSource, skinIdentifier: incoming.identifier, knownSiblings: $0.siblings(of: installedSource)
+                )?.catalogEntryId
+            }
+            // An exact self-import must not enter the origin-name replacement set for other files.
+            if linkedEntry == nil || linkedEntry == catalogEntryId { return (installedSource, []) }
+        }
+
         let existing = contents.compactMap { candidate -> (url: URL, catalogMatch: Bool)? in
             guard isProbableSkinPackageInDirectory(candidate) else { return nil }
             let sourceName = Self.importOrigin(for: candidate)?.requestedName ?? candidate.lastPathComponent
-            let exactSource = Self.importNamesMatch(candidate.resolvingSymlinksInPath().path, sourcePath, caseSensitive: caseSensitive)
-            let sameName = exactSource || Self.importNamesMatch(sourceName, requestedName, caseSensitive: caseSensitive)
+            let sameName = Self.importNamesMatch(sourceName, requestedName, caseSensitive: caseSensitive)
             let sidecar = siblingIndex.flatMap {
                 overrideRegistry.readSidecar(for: candidate, skinIdentifier: nil, knownSiblings: $0.siblings(of: candidate))
             }
@@ -762,8 +776,9 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
         let updated = URL(fileURLWithPath: installed.path, isDirectory: stagedType.isDirectory == true)
         let retired = existing.dropFirst()
         let retainedSidecar = SkinSystemOverrideRegistry.sidecarURL(for: installed)
-        let retainedOrigin = Self.importOrigin(for: installed)
         try overrideRegistry.withSidecarAccess {
+            let retainedOrigin = Self.importOrigin(for: installed)
+            let movesOriginal = !isSameType || retainedOrigin != nil
             let retiredSidecars = Set(retired.flatMap { package -> [URL] in
                 let metadata = overrideRegistry.readSidecar(for: package)
                 if let owner = metadata?.skinIdentifier, owner != incoming.identifier,
@@ -776,21 +791,34 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
                 }
             })
             let retiredOrigins = retired.map(Self.importOriginURL(for:))
-            let priorFiles = Array(existing.dropFirst(isSameType ? 1 : 0)) + Array(retiredSidecars)
+            let priorFiles = Array(existing.dropFirst(movesOriginal ? 0 : 1)) + Array(retiredSidecars)
                 + retiredOrigins.filter { files.fileExists(atPath: $0.path) }
             var backups: [(original: URL, backup: URL)] = []
+            var movedReplacement = false
             do {
                 for prior in priorFiles {
                     let backup = staging.appendingPathComponent(UUID().uuidString)
                     try files.moveItem(at: prior, to: backup)
                     backups.append((prior, backup))
                 }
-                if isSameType {
-                    _ = try files.replaceItemAt(updated, withItemAt: staged)
-                } else {
+                if movesOriginal {
                     try files.moveItem(at: staged, to: updated)
+                    movedReplacement = true
+                } else {
+                    _ = try files.replaceItemAt(updated, withItemAt: staged)
+                }
+                if let retainedOrigin {
+                    try Self.writeImportOrigin(retainedOrigin.requestedName, identityOf: updated, to: Self.importOriginURL(for: updated))
                 }
             } catch {
+                if movedReplacement {
+                    do {
+                        try files.moveItem(at: updated, to: staged)
+                    } catch {
+                        canRemoveStaging = false
+                        ELOG("skins: Could not move failed replacement at \(updated.path) out of the way: \(error)")
+                    }
+                }
                 for (original, backup) in backups {
                     do {
                         try files.moveItem(at: backup, to: original)
@@ -800,14 +828,6 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
                     }
                 }
                 throw error
-            }
-        }
-        if let retainedOrigin {
-            let markerURL = Self.importOriginURL(for: updated)
-            do {
-                try Self.writeImportOrigin(retainedOrigin.requestedName, identityOf: updated, to: markerURL)
-            } catch {
-                WLOG("skins: Could not refresh import origin for \(updated.lastPathComponent): \(error)")
             }
         }
         return (updated, Array(retired))

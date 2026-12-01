@@ -312,10 +312,53 @@ final class DeltaSkinManagerTests {
         try await reopened.importSkin(from: unsuffixed)
         try await reopened.importSkin(from: authored)
         let packages = try await reopened.availablePackages()
-        #expect(packages.map { $0.fileURL.lastPathComponent } == ["skin-2-2.deltaskin", "skin-2.deltaskin", "skin.deltaskin"])
+        let expectedFiles = ["skin-2-2.deltaskin", "skin-2.deltaskin", "skin.deltaskin"]
+        #expect(packages.map { $0.fileURL.lastPathComponent } == expectedFiles)
+        let installed = try #require(packages.first { $0.fileURL.lastPathComponent == "skin-2.deltaskin" })
+        let authoredCopy = try #require(packages.first { $0.fileURL.lastPathComponent == "skin-2-2.deltaskin" })
+        let authoredBytes = try Data(contentsOf: authoredCopy.fileURL)
+        try await reopened.importSkin(from: installed.fileURL)
+        let afterSelfImport = try await reopened.availablePackages()
+        #expect(afterSelfImport.map { $0.fileURL.lastPathComponent } == expectedFiles)
+        #expect(try Data(contentsOf: authoredCopy.fileURL) == authoredBytes)
         #expect(try await reopened.skin(withIdentifier: "com.provenance.test.gba")?.fileURL.lastPathComponent == "skin-2-2.deltaskin")
         let coldStart = makeManager()
         #expect(try await coldStart.skin(withIdentifier: "com.provenance.test.gba")?.fileURL.lastPathComponent == "skin-2-2.deltaskin")
+    }
+
+    @Test("A failed collision marker refresh restores the previous package and allows retry")
+    func collisionMarkerWriteFailureRollsBackReplacement() async throws {
+        let blocker = try TestSupport.zippedFixture("N64-Test", into: scratch, as: "skin.deltaskin")
+        let downloads = scratch.appendingPathComponent("downloads", isDirectory: true)
+        try FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: false)
+        let original = downloads.appendingPathComponent("skin.deltaskin", isDirectory: true)
+        try FileManager.default.copyItem(at: TestSupport.fixtureURL("GBA-Test"), to: original)
+        let manager = makeManager()
+        try await manager.importSkin(from: blocker)
+        try await manager.importSkin(from: original)
+
+        let installed = skinsDirectory.appendingPathComponent("skin-2.deltaskin", isDirectory: true)
+        let installedInfo = installed.appendingPathComponent("info.json")
+        let originalBytes = try Data(contentsOf: installedInfo)
+        let incomingInfo = original.appendingPathComponent("info.json")
+        var edited = try #require(JSONSerialization.jsonObject(with: originalBytes) as? [String: Any])
+        edited["name"] = "Updated package after retry"
+        try JSONSerialization.data(withJSONObject: edited).write(to: incomingInfo, options: .atomic)
+
+        let markers = skinsDirectory.appendingPathComponent(".skin-import-origins", isDirectory: true)
+        let marker = markers.appendingPathComponent(installed.lastPathComponent)
+        let markerBytes = try Data(contentsOf: marker)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: markers.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: markers.path) }
+
+        await #expect(throws: (any Error).self) { try await manager.importSkin(from: original) }
+        #expect(try Data(contentsOf: installedInfo) == originalBytes)
+        #expect(try Data(contentsOf: marker) == markerBytes)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: markers.path)
+        try await makeManager().importSkin(from: original)
+        #expect(try DeltaSkin(fileURL: installed).name == "Updated package after retry")
+        #expect(try await manager.availablePackages(forceRescan: true).count == 2)
     }
 
     @Test("A collision-marked directory still reimports after a child file changes")

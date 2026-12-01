@@ -920,13 +920,13 @@ public struct SkinCatalogBrowserView: View {
     }
 
     private func refreshCatalog() async {
-        await skinManager.reloadSkins()
         if let store {
             await MainActor.run { isRefreshing = true }
             await loadStoreCatalog(store, forceRefresh: true)
             await MainActor.run { isRefreshing = false }
             return
         }
+        await skinManager.reloadSkins()
         await MainActor.run { isRefreshing = true }
         do {
             _ = try await SkinCatalogService.shared.catalog(forceRefresh: true)
