@@ -225,8 +225,8 @@ final class DeltaSkinManagerTests {
         #expect(try await manager.availablePackages().count == 2)
     }
 
-    @Test("A renamed edited share keeps its own package and can be edited again")
-    func renamedEditorForkPreservesOriginalRevision() async throws {
+    @Test("A renamed edited share keeps its own package and can be edited again", arguments: ["deltaskin", "manicskin"])
+    func renamedEditorForkPreservesOriginalRevision(packageExtension: String) async throws {
         let manager = makeManager()
         let source = try DeltaSkin(fileURL: TestSupport.zippedFixture("Backbone-NES", into: scratch))
         let traits = DeltaSkinTraits(device: .iphone, displayType: .standard, orientation: .landscape)
@@ -234,7 +234,7 @@ final class DeltaSkinManagerTests {
         let firstFrame = frame.offsetBy(dx: 2, dy: 2)
         let first = try await DeltaSkinExporter.export(skin: source, traits: traits, modifiedFrames: [0: firstFrame])
         defer { try? FileManager.default.removeItem(at: first.deletingLastPathComponent()) }
-        let forkName = "deliberate-fork.deltaskin"
+        let forkName = "deliberate-fork.\(packageExtension)"
         let forkSource = scratch.appendingPathComponent(forkName)
         try FileManager.default.copyItem(at: first, to: forkSource)
         try await manager.importSkin(from: first)
