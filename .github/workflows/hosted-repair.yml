@@ -29,9 +29,9 @@ concurrency:
 
 jobs:
   repair:
-    uses: Provenance-Emu/.github/.github/workflows/repair-ci.yml@2f38e297ef176bf72bd5296f68ef61192c654d8e
+    uses: Provenance-Emu/.github/.github/workflows/repair-ci.yml@78080de5b88481267dcc4e829da1f32509ae2938
     with:
-      toolkit_ref: 2f38e297ef176bf72bd5296f68ef61192c654d8e
+      toolkit_ref: 78080de5b88481267dcc4e829da1f32509ae2938
       repository: ${{ inputs.repository }}
       pr: ${{ inputs.pr }}
       dry_run: ${{ inputs.dry_run || false }}
