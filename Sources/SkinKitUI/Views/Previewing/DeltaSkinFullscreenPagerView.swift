@@ -31,44 +31,22 @@ public struct DeltaSkinFullscreenPagerView: View {
         self.initialTraits = traits
         self.screenAspectRatio = screenAspectRatio
 
-        // Find supported traits for initial state
-        var validTraits = traits
-        let firstSkin = skins[0]
+        _currentTraits = State(initialValue: skins.first.flatMap { Self.supportedTraits(for: $0, preferred: traits) } ?? traits)
+    }
 
-        // First try the provided traits
-        if !firstSkin.supports(traits) {
-            // Try all display types with current orientation
-            for displayType in DeltaSkinDisplayType.allCases {
-                let testTraits = DeltaSkinTraits(
-                    device: traits.device,
-                    displayType: displayType,
-                    orientation: traits.orientation
-                )
-                if firstSkin.supports(testTraits) {
-                    validTraits = testTraits
-                    break
-                }
-            }
-
-            // If still not found, try all combinations
-            if !firstSkin.supports(validTraits) {
-                for displayType in DeltaSkinDisplayType.allCases {
-                    for orientation in DeltaSkinOrientation.allCases {
-                        let testTraits = DeltaSkinTraits(
-                            device: traits.device,
-                            displayType: displayType,
-                            orientation: orientation
-                        )
-                        if firstSkin.supports(testTraits) {
-                            validTraits = testTraits
-                            break
-                        }
-                    }
+    private static func supportedTraits(for skin: any DeltaSkinRenderable, preferred: DeltaSkinTraits) -> DeltaSkinTraits? {
+        let devices = [preferred.device] + DeltaSkinDevice.allCases.filter { $0 != preferred.device }
+        let orientations = [preferred.orientation] + DeltaSkinOrientation.allCases.filter { $0 != preferred.orientation }
+        let displays = [preferred.displayType] + DeltaSkinDisplayType.allCases.filter { $0 != preferred.displayType }
+        for device in devices {
+            for orientation in orientations {
+                for display in displays {
+                    let traits = DeltaSkinTraits(device: device, displayType: display, orientation: orientation)
+                    if skin.supports(traits) { return traits }
                 }
             }
         }
-
-        _currentTraits = State(initialValue: validTraits)
+        return nil
     }
 
     private func updateTraitsForCurrentOrientation(windowSize: CGSize? = nil) {
@@ -88,37 +66,10 @@ public struct DeltaSkinFullscreenPagerView: View {
         let desiredOrientation: DeltaSkinOrientation = deviceOrientation.isLandscape ? .landscape : .portrait
         #endif
 
-        // First try with current display type
-        let newTraits = DeltaSkinTraits(
-            device: currentTraits.device,
-            displayType: currentTraits.displayType,
-            orientation: desiredOrientation
-        )
-
-        if currentSkin.supports(newTraits) {
-            currentTraits = newTraits
-            return
+        let preferred = DeltaSkinTraits(device: currentTraits.device, displayType: currentTraits.displayType, orientation: desiredOrientation)
+        if let traits = Self.supportedTraits(for: currentSkin, preferred: preferred), currentTraits != traits {
+            currentTraits = traits
         }
-
-        // Break up the display type check into simpler steps
-        for displayType in DeltaSkinDisplayType.allCases {
-            // Create traits for this display type
-            let alternateTraits = DeltaSkinTraits(
-                device: currentTraits.device,
-                displayType: displayType,
-                orientation: desiredOrientation
-            )
-
-            // Check if supported
-            let isSupported = currentSkin.supports(alternateTraits)
-            if isSupported {
-                currentTraits = alternateTraits
-                return
-            }
-        }
-
-        // If no display type supports the desired orientation,
-        // keep current traits (effectively locking rotation)
     }
 
     public var body: some View {
