@@ -290,7 +290,7 @@ The live features belong in `optional` unless the skin is truly unusable without
 "display": { "prefers": ["com.provenance.c64", "com.provenance.dos"] }
 ```
 
-A document with `display` is a display skin: art around one or more screens, for the `tv` canvas. The validator skips the checks that only make sense for controllers (the required bake families, control sizes, inputs against game types), requires at least one screen, and rejects controls. It is never baked. `prefers` lists the systems it is the natural screen for; it ranks, it never restricts, and any display skin may be used with any system. On a reader that lacks one of its `requires`, the host does not offer it. How display skins are bundled and listed on emuskins is the later design named under Non-goals; this key is the part of it the built-in TVs need now.
+A document with `display` is a display skin: art around one or more screens, for the `tv` canvas. The validator skips the checks that only make sense for controllers (the required bake families, control sizes, inputs against game types), requires at least one game screen, and permits working buttons inside accessory panel groups. Outside those groups, TV artwork is passive. It is never baked. `prefers` lists the systems it is the natural screen for; it ranks, it never restricts, and any display skin may be used with any system. On a reader that lacks one of its `requires`, the host does not offer it. How display skins are bundled and listed on emuskins is the later design named under Non-goals; this key is the part of it the built-in TVs need now.
 
 `formatVersion` stays `"2.0"`. No reader of 2.0 has shipped, so these are additions to 2.0 before it is published, not a 2.1.
 
