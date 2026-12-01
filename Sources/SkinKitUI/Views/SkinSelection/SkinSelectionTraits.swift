@@ -6,7 +6,7 @@ import UIKit
 enum SkinSelectionTraits {
     static var devices: [DeltaSkinDevice] {
         #if os(visionOS)
-        return [.ipad, .iphone]
+        return DeltaSkinDevice.selectionDevices(native: .ipad)
         #elseif os(tvOS)
         return [.ipad]
         #else

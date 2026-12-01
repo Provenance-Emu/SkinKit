@@ -35,7 +35,7 @@ public struct DeltaSkinFullscreenPagerView: View {
     }
 
     private static func supportedTraits(for skin: any DeltaSkinRenderable, preferred: DeltaSkinTraits) -> DeltaSkinTraits? {
-        let devices = [preferred.device] + DeltaSkinDevice.allCases.filter { $0 != preferred.device }
+        let devices = DeltaSkinDevice.selectionDevices(native: preferred.device)
         let orientations = [preferred.orientation] + DeltaSkinOrientation.allCases.filter { $0 != preferred.orientation }
         let displays = [preferred.displayType] + DeltaSkinDisplayType.allCases.filter { $0 != preferred.displayType }
         for orientation in orientations {
@@ -50,6 +50,7 @@ public struct DeltaSkinFullscreenPagerView: View {
     }
 
     private func updateTraitsForCurrentOrientation(windowSize: CGSize? = nil) {
+        guard skins.indices.contains(currentPage) else { return }
         let currentSkin = skins[currentPage]
         #if os(visionOS)
         guard let windowSize else { return }
@@ -60,13 +61,13 @@ public struct DeltaSkinFullscreenPagerView: View {
         let deviceOrientation = UIDevice.current.orientation
 
         // Only handle valid orientations
-        guard deviceOrientation.isPortrait || deviceOrientation.isLandscape else { return }
-
-        // Convert UIDeviceOrientation to DeltaSkinOrientation
-        let desiredOrientation: DeltaSkinOrientation = deviceOrientation.isLandscape ? .landscape : .portrait
+        let desiredOrientation: DeltaSkinOrientation
+        if deviceOrientation.isPortrait { desiredOrientation = .portrait }
+        else if deviceOrientation.isLandscape { desiredOrientation = .landscape }
+        else { desiredOrientation = currentTraits.orientation }
         #endif
 
-        let preferred = DeltaSkinTraits(device: currentTraits.device, displayType: currentTraits.displayType, orientation: desiredOrientation)
+        let preferred = DeltaSkinTraits(device: initialTraits.device, displayType: currentTraits.displayType, orientation: desiredOrientation)
         if let traits = Self.supportedTraits(for: currentSkin, preferred: preferred), currentTraits != traits {
             currentTraits = traits
         }
@@ -80,10 +81,10 @@ public struct DeltaSkinFullscreenPagerView: View {
                     controlBar(geometry: geometry)
                 }
             }
-            #if os(visionOS)
             .onChange(of: currentPage) { _, _ in
                 updateTraitsForCurrentOrientation(windowSize: geometry.size)
             }
+            #if os(visionOS)
             .onChange(of: geometry.size, initial: true) { _, size in
                 updateTraitsForCurrentOrientation(windowSize: size)
             }

@@ -468,24 +468,13 @@ public final class DeltaSkinSelectionManager: ObservableObject {
             return nil
         }
 
-        // Check if skin supports the current orientation
-        let device = fallbackDevice()
-
-        let displayTypes: [DeltaSkinDisplayType] = [.standard, .edgeToEdge]
-        let deltaOrientation = orientation.deltaSkinOrientation
-
-        // Check if skin supports this orientation
-        for displayType in displayTypes {
-            let traits = DeltaSkinTraits(
-                device: device,
-                displayType: displayType,
-                orientation: deltaOrientation
-            )
-            if skin.supports(traits) {
-                // Skin supports the orientation, return it
-                return skinId
+        let devices = DeltaSkinDevice.selectionDevices(native: fallbackDevice())
+        let traits = devices.flatMap { device in
+            [DeltaSkinDisplayType.standard, .edgeToEdge].map {
+                DeltaSkinTraits(device: device, displayType: $0, orientation: orientation.deltaSkinOrientation)
             }
         }
+        if traits.contains(where: { skin.supports($0) }) { return skinId }
 
         // Skin doesn't support the orientation, find a fallback
         ILOG("skins: Effective skin '\(skin.name)' doesn't support \(orientation.rawValue), finding fallback")
@@ -501,17 +490,9 @@ public final class DeltaSkinSelectionManager: ObservableObject {
                 continue
             }
 
-            // Check if fallback skin supports this orientation
-            for displayType in displayTypes {
-                let traits = DeltaSkinTraits(
-                    device: device,
-                    displayType: displayType,
-                    orientation: deltaOrientation
-                )
-                if fallbackSkin.supports(traits) {
-                    ILOG("skins: Found fallback skin '\(fallbackSkin.name)' for \(orientation.rawValue)")
-                    return fallbackSkin.identifier
-                }
+            if traits.contains(where: { fallbackSkin.supports($0) }) {
+                ILOG("skins: Found fallback skin '\(fallbackSkin.name)' for \(orientation.rawValue)")
+                return fallbackSkin.identifier
             }
         }
 
