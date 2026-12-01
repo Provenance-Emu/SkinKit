@@ -98,6 +98,40 @@ final class DeltaSkinManagerTests {
         #expect(try await identifiers(manager) == ["com.provenance.test.gba"])
     }
 
+    @Test("Two fullscreen button editor exports replace one edited package and preserve its original")
+    func reimportReplacesFullscreenEditorRevision() async throws {
+        let manager = makeManager()
+        let source = try TestSupport.zippedFixture("Backbone-NES", into: scratch)
+        let original = try DeltaSkin(fileURL: source)
+        let traits = DeltaSkinTraits(device: .iphone, displayType: .standard, orientation: .landscape)
+        let frame = try #require(original.buttons(for: traits)?.first?.frame)
+        let firstFrame = frame.offsetBy(dx: 1, dy: 2)
+        let revisedFrame = frame.offsetBy(dx: 5, dy: 7)
+        let editedID = original.identifier + ".edited"
+        try await manager.importSkin(from: source)
+        let installedOriginal = skinsDirectory.appendingPathComponent(source.lastPathComponent)
+        let originalBytes = try Data(contentsOf: installedOriginal)
+
+        // This overload is used by DeltaSkinEditorViewModel's fullscreen export.
+        let firstArchive = try await DeltaSkinExporter.export(skin: original, traits: traits, modifiedFrames: [0: firstFrame])
+        defer { try? FileManager.default.removeItem(at: firstArchive) }
+        let revisedArchive = try await DeltaSkinExporter.export(skin: original, traits: traits, modifiedFrames: [0: revisedFrame])
+        defer { try? FileManager.default.removeItem(at: revisedArchive) }
+        #expect(firstArchive.lastPathComponent != revisedArchive.lastPathComponent)
+
+        try await manager.importSkin(from: firstArchive)
+        let first = try #require(try await manager.skin(withIdentifier: editedID))
+        #expect(first.buttons(for: traits)?.first?.frame == firstFrame)
+        #expect(first.jsonRepresentation["skinKitEditedFrom"] as? String == original.identifier)
+        try await manager.importSkin(from: revisedArchive)
+
+        let revised = try #require(try await manager.skin(withIdentifier: editedID))
+        #expect(revised.fileURL == first.fileURL)
+        #expect(revised.buttons(for: traits)?.first?.frame == revisedFrame)
+        #expect(try await manager.availablePackages().count == 2)
+        #expect(try Data(contentsOf: installedOriginal) == originalBytes)
+    }
+
     @Test("Importing another export replaces the edited skin and preserves the original")
     func reimportEditedSkinReplacesPreviousExports() async throws {
         let manager = makeManager()

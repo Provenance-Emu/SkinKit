@@ -41,7 +41,7 @@ public struct DeltaSkinExporter {
         return !source.isEmpty && skin.identifier == source + editedIdentifierSuffix
     }
 
-    /// Create a new .deltaskin file with `modifiedFrames` applied.
+    /// Export a separate edited skin with `modifiedFrames` applied to the selected traits.
     ///
     /// - Parameters:
     ///   - skin: Source skin (only `fileURL` and `jsonRepresentation` are used).
@@ -53,8 +53,7 @@ public struct DeltaSkinExporter {
         traits: DeltaSkinTraits,
         modifiedFrames: [Int: CGRect]
     ) async throws -> URL {
-        // Build patched JSON
-        var jsonDict = skin.jsonRepresentation
+        var jsonDict = editedJSON(for: skin)
         try patchItems(&jsonDict, traits: traits, modifiedFrames: modifiedFrames)
         return try writeArchive(from: skin.fileURL, with: jsonDict)
     }
@@ -66,10 +65,7 @@ public struct DeltaSkinExporter {
         layoutEdits: DeltaSkinLayoutEdits
     ) async throws -> URL {
         let document = layoutEdits.document(for: skin.identifier)
-        var json = skin.jsonRepresentation
-        json["identifier"] = skin.identifier + editedIdentifierSuffix
-        json[editedSourceKey] = skin.identifier
-        json["name"] = "\(skin.name) (edited)"
+        var json = editedJSON(for: skin)
         for key in ["representations", "altRepresentations"] {
             if let tree = json[key] as? [String: Any] {
                 json[key] = applying(document, to: tree)
@@ -85,6 +81,14 @@ public struct DeltaSkinExporter {
     }
 
     // MARK: - Private helpers
+
+    private static func editedJSON(for skin: any DeltaSkinProtocol) -> [String: Any] {
+        var json = skin.jsonRepresentation
+        json["identifier"] = skin.identifier + editedIdentifierSuffix
+        json[editedSourceKey] = skin.identifier
+        json["name"] = "\(skin.name) (edited)"
+        return json
+    }
 
     private static func applying(
         _ document: DeltaSkinLayoutEditsDocument,
