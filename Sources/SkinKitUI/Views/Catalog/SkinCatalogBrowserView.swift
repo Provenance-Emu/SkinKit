@@ -61,9 +61,9 @@ public struct SkinCatalogBrowserView: View {
 
     // MARK: - State
 
-    /// What the store lists from the loaded catalog. `nil` without a store, and until it loads.
     @State private var hostCatalogGeneration = 0
     @State private var hostInstalledIDs: Set<String> = []
+    /// What the store lists from the loaded catalog. `nil` without a store, and until it loads.
     @State private var storeListing: SkinStoreListing?
     /// The selected category chip (a shelf id); `nil` is "All".
     @State private var selectedCategory: String?
