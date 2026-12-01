@@ -225,6 +225,40 @@ final class DeltaSkinManagerTests {
         #expect(try await coldStart.skin(withIdentifier: "com.provenance.test.gba")?.fileURL.lastPathComponent == "skin-2-2.deltaskin")
     }
 
+    @Test("A stale collision marker cannot claim a package replaced outside the app", arguments: [false, true])
+    func staleOriginDoesNotClaimReplacementPackage(asDirectory: Bool) async throws {
+        let blocker = try TestSupport.zippedFixture("N64-Test", into: scratch, as: "skin.deltaskin")
+        let downloads = scratch.appendingPathComponent("downloads", isDirectory: true)
+        try FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: false)
+        let original: URL
+        if asDirectory {
+            original = downloads.appendingPathComponent("skin.deltaskin", isDirectory: true)
+            try FileManager.default.copyItem(at: TestSupport.fixtureURL("GBA-Test"), to: original)
+        } else {
+            original = try TestSupport.zippedFixture("GBA-Test", into: downloads, as: "skin.deltaskin")
+        }
+        let manager = makeManager()
+        try await manager.importSkin(from: blocker)
+        try await manager.importSkin(from: original)
+
+        let replaced = skinsDirectory.appendingPathComponent("skin-2.deltaskin", isDirectory: asDirectory)
+        let movedAway = scratch.appendingPathComponent("moved-away.deltaskin", isDirectory: asDirectory)
+        try FileManager.default.moveItem(at: replaced, to: movedAway)
+        try FileManager.default.copyItem(at: original, to: replaced)
+        let originalIdentity = try FileManager.default.attributesOfItem(atPath: replaced.path)[.systemFileNumber] as? NSNumber
+
+        try await makeManager().importSkin(from: original)
+        try await makeManager().importSkin(from: original)
+        let reopened = makeManager()
+        try await reopened.importSkin(from: original)
+
+        let retainedIdentity = try FileManager.default.attributesOfItem(atPath: replaced.path)[.systemFileNumber] as? NSNumber
+        #expect(retainedIdentity == originalIdentity)
+        #expect(FileManager.default.fileExists(atPath: movedAway.path))
+        let packages = try await reopened.availablePackages()
+        #expect(packages.map { $0.fileURL.lastPathComponent } == ["skin-2.deltaskin", "skin-3.deltaskin", "skin.deltaskin"])
+    }
+
     @Test("Ordinary imports retain separately named packages that happen to share an identifier")
     func unrelatedPackagesWithSameIdentifierStayOnDisk() async throws {
         let manager = makeManager()
