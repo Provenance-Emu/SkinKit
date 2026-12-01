@@ -308,8 +308,7 @@ public actor SkinSystemOverrideRegistry {
     /// (omitting skins with no override).  Avoids per-skin actor hops in tight
     /// filter loops like `DeltaSkinManager.skins(for:)`.
     ///
-    /// The catalog is asked for once, and only when some skin has neither a cached override nor a
-    /// sidecar (bundled skins and skins imported from Files never have one).
+    /// The catalog is asked for once when a skin has no usable cached or sidecar systems.
     public func overrideCodesByIdentifier(for skins: [any DeltaSkinProtocol]) async -> [String: Set<String>] {
         var result: [String: Set<String>] = [:]
         var withoutStoredCodes: [any DeltaSkinProtocol] = []
@@ -527,7 +526,8 @@ public actor SkinSystemOverrideRegistry {
     /// The normalized `systems` of the catalog entry that matches `skin`, cached when there are any.
     /// Empty when no entry matches or the entry lists no usable system.
     private func catalogDerivedCodes(for skin: any DeltaSkinProtocol, in index: CatalogMatchIndex) -> Set<String> {
-        guard let systems = index.systems(matching: skin) else { return [] }
+        let linkedEntryId = readSidecar(for: skin.fileURL, skinIdentifier: skin.identifier)?.catalogEntryId
+        guard let systems = index.systems(matching: skin, linkedEntryId: linkedEntryId) else { return [] }
         let codes = Self.normalize(systems)
         if !codes.isEmpty {
             overridesByPath[Self.pathKey(for: skin.fileURL)] = codes
@@ -607,9 +607,12 @@ struct CatalogMatchIndex {
         entryByName = byName
     }
 
-    /// The `systems` of the first catalog entry that matches `skin` by identifier, file stem
-    /// (preferred install name or download name) or name. `nil` when none does.
-    func systems(matching skin: any DeltaSkinProtocol) -> [String]? {
+    /// A linked package uses only its catalog entry. Without a link, use the first
+    /// match by identifier, preferred or download stem, or name.
+    func systems(matching skin: any DeltaSkinProtocol, linkedEntryId: String? = nil) -> [String]? {
+        if let linkedEntryId {
+            return entryByIdentifier[linkedEntryId].map { systemsByEntry[$0] }
+        }
         let stem = Self.stem(of: skin.fileURL)
         let position = [
             entryByIdentifier[skin.identifier],
