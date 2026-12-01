@@ -1,6 +1,7 @@
 import Foundation
 import CoreGraphics
 import CoreImage
+import CryptoKit
 import ZIPFoundation
 
 /// Represents a decoded DeltaSkin file
@@ -16,7 +17,7 @@ public struct DeltaSkin: DeltaSkinProtocol {
 
     /// The raw dictionary from info.json
     private let rawDictionary: [String: Any]
-    private let infoIdentity: Int
+    private let infoIdentity: String
 
     /// The options `info.json` was read under; part of the representation cache key.
     private let decodingOptions: DecodingOptions
@@ -61,7 +62,7 @@ public struct DeltaSkin: DeltaSkinProtocol {
         }
 
         (self.info, self.rawDictionary) = try Info.decodeWithRawDictionary(infoData, options: options)
-        let infoRevision = infoData.hashValue
+        let infoRevision = SHA256.hash(data: infoData).description
         self.infoIdentity = infoRevision
         let attributes = (try? FileManager.default.attributesOfItem(atPath: fileURL.path)) ?? [:]
         let inode = (attributes[.systemFileNumber] as? NSNumber)?.stringValue ?? ""
