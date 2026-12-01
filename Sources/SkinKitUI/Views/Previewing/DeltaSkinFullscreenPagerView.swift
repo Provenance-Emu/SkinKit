@@ -130,6 +130,9 @@ public struct DeltaSkinFullscreenPagerView: View {
                 }
             }
             #if os(visionOS)
+            .onChange(of: currentPage) { _, _ in
+                updateTraitsForCurrentOrientation(windowSize: geometry.size)
+            }
             .onChange(of: geometry.size, initial: true) { _, size in
                 updateTraitsForCurrentOrientation(windowSize: size)
             }
