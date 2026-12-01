@@ -431,6 +431,7 @@ public struct TVOSSkinCatalogBrowserView: View {
                             SkinCatalogLineLink(line: line, layouts: layouts) { layout in
                                 catalogDetailDestination(for: layout)
                             }
+                            .skinKitFocusButtonStyle(focusScale: 1.08, cornerRadius: 16)
                         case .family(let family):
                             NavigationLink(destination: catalogDetailDestination(for: family)) {
                                 TVOSSkinCard(family: family, glowIntensity: glowIntensity)

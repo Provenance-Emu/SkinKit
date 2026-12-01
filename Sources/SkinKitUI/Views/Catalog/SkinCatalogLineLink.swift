@@ -6,12 +6,20 @@ import SwiftUI
 struct SkinCatalogLineLink<Destination: View>: View {
     let line: SkinCatalogLine
     let layouts: [SkinFamily]
+    var isInstalled: (SkinFamily) -> Bool = { _ in false }
     @ViewBuilder var destination: (SkinFamily) -> Destination
 
     var body: some View {
         NavigationLink {
             List(layouts) { layout in
-                NavigationLink(layout.name) { destination(layout) }
+                NavigationLink {
+                    destination(layout)
+                } label: {
+                    HStack {
+                        Text(layout.name)
+                        if isInstalled(layout) { installedMark }
+                    }
+                }
             }
             .navigationTitle(line.name)
         } label: {
@@ -21,11 +29,27 @@ struct SkinCatalogLineLink<Destination: View>: View {
                 } placeholder: {
                     Image(systemName: "square.stack")
                 }
-                    .frame(height: 120)
+                #if os(tvOS)
+                .frame(width: 280, height: 180)
+                #else
+                .frame(height: 120)
+                #endif
+                .overlay(alignment: .topTrailing) {
+                    if layouts.contains(where: isInstalled) { installedMark }
+                }
                 Text(line.name).font(.headline)
-                Text("\(layouts.count) layouts").font(.caption)
+                if let credit = layouts.first?.creditLine {
+                    Text(credit).font(.caption)
+                }
+                (layouts.count == 1 ? Text(catalog: "1 layout") : Text(catalog: "\(layouts.count) layouts"))
+                    .font(.caption)
             }
         }
+    }
+
+    private var installedMark: some View {
+        Image(systemName: "checkmark.circle.fill")
+            .accessibilityLabel(Text(catalog: "Installed"))
     }
 }
 #endif
