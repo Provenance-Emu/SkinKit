@@ -154,9 +154,7 @@ public struct TVBezelStage<Picture: View>: View {
     public var body: some View {
         TVBezelPanelLoader(bezel: bezel, preferred: panels.content) { content in
             GeometryReader { geometry in
-                let shelf = content?.hasVMU == true && panels.capabilities.contains(Skin2Capabilities.picture("vmu.p1"))
-                let layout = bezel.flatMap { TVBezelLayout(bezel: $0, container: geometry.size, pictureAspect: pictureAspect, seat: seat,
-                                                             safeAreaTop: safeAreaTop, shelf: shelf, bottomObscured: bottomObscured) }
+                let layout = bezel.flatMap { stageLayout(for: $0, in: geometry.size, content: content) }
                 ZStack {
                     Color.black
                     if let bezel, let layout {
@@ -177,6 +175,18 @@ public struct TVBezelStage<Picture: View>: View {
                 #endif
             }
         }
+    }
+
+    private func stageLayout(for bezel: TVBezel, in container: CGSize, content: TVBezelPanelContent?) -> TVBezelLayout? {
+        func layout(shelf: Bool) -> TVBezelLayout? {
+            TVBezelLayout(bezel: bezel, container: container, pictureAspect: pictureAspect, seat: seat,
+                          safeAreaTop: safeAreaTop, shelf: shelf, bottomObscured: bottomObscured)
+        }
+        if let content, content.canMount, panels.capabilities.contains(Skin2Capabilities.picture("vmu.p1")),
+           let candidate = layout(shelf: true), content.providesVMUShelf(in: candidate, capabilities: panels.capabilities) {
+            return candidate
+        }
+        return layout(shelf: false)
     }
 
     private func artwork(_ bezel: TVBezel, layout: TVBezelLayout) -> some View {

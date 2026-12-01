@@ -1,5 +1,6 @@
 import Foundation
 import SkinKit2Core
+import SkinKitBezels
 import Testing
 @testable import SkinKitBezelsUI
 
@@ -25,13 +26,26 @@ struct TVBezelPanelContentTests {
         #expect(!TVBezelPanelContent(document: try document(display: "", features: #""panels""#)).canMount)
     }
 
-    @Test("Only a mountable live VMU can request a built-in TV's shelf")
+    @Test("A TV shelf requires a usable VMU at the candidate layout")
     func checksLiveVMU() throws {
-        let lcd = #"{"type":"screen","id":"lcd","source":"vmu.p1"}"#
-        let panel = #"{"type":"group","panel":{"name":"vmu"},"children":[\#(lcd)]}"#
-        #expect(TVBezelPanelContent(document: try document(features: #""panels""#, children: panel)).hasVMU)
-        #expect(!TVBezelPanelContent(document: try document(features: #""effects.ci""#, children: panel)).hasVMU)
-        #expect(!TVBezelPanelContent(document: try document(features: #""panels""#, children: lcd)).hasVMU)
+        let bezel = try #require(TVBezelCatalog.bezel(id: "dorm-tv"))
+        let layout = try #require(TVBezelLayout(bezel: bezel, container: .init(width: 430, height: 932),
+                                               pictureAspect: .init(width: 4, height: 3), seat: .back, shelf: true))
+        let lcd = #"{"type":"screen","id":"lcd","source":"vmu.p1","layout":{"frame":[100,100,300,200]}}"#
+        let panel = #"{"type":"group","panel":{"name":"vmu","needs":["input.arcade.coin1"]},"visible":{"flag":"tv.shelf"},"children":[\#(lcd)]}"#
+        let content = TVBezelPanelContent(document: try document(features: #""panels""#, children: panel))
+        let insufficient: Set<String> = ["picture.vmu.p1"]
+        let available = insufficient.union(["input.arcade.coin1"])
+        let bundled = TVBezelPanelContent(document: try TVBezelArtwork.document(for: bezel))
+        #expect(bundled.providesVMUShelf(in: layout, capabilities: insufficient))
+        #expect(!content.providesVMUShelf(in: layout, capabilities: insufficient))
+        #expect(content.providesVMUShelf(in: layout, capabilities: available))
+
+        let hidden = panel.replacingOccurrences(of: "tv.shelf", with: "never")
+        let hiddenContent = TVBezelPanelContent(document: try document(features: #""panels""#, children: hidden))
+        #expect(!hiddenContent.providesVMUShelf(in: layout, capabilities: available))
+        let artwork = TVBezelPanelContent(document: try document(features: #""panels""#, children: lcd))
+        #expect(!artwork.providesVMUShelf(in: layout, capabilities: available))
     }
 
     @Test("A replacement custom provider gets its own asset cache identity")
