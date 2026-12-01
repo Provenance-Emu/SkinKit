@@ -99,16 +99,28 @@ public struct DeltaSkinExporter {
         return json
     }
 
-    static func sourcePackageFingerprint(for url: URL) -> String {
-        let source = url.resolvingSymlinksInPath()
-        let components = source.pathComponents
+    static func sourcePackageFingerprint(
+        for url: URL,
+        documentsDirectory: URL? = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+    ) -> String {
+        let path = url.resolvingSymlinksInPath().path
+
+        func relativePath(in directory: URL) -> String? {
+            let root = directory.resolvingSymlinksInPath().path
+            let prefix = root.hasSuffix("/") ? root : root + "/"
+            guard path.hasPrefix(prefix) else { return nil }
+            return String(path.dropFirst(prefix.count))
+        }
+
+        let application = Bundle.main.bundleIdentifier ?? Bundle.main.bundleURL.lastPathComponent
         let key: String
-        if let bundle = components.lastIndex(where: { $0.hasSuffix(".app") }) {
-            key = "bundle:" + components[bundle...].joined(separator: "/")
-        } else if let docs = components.lastIndex(of: "Documents") {
-            key = "documents:" + components[components.index(after: docs)...].joined(separator: "/")
+        if let documentsDirectory, let relative = relativePath(in: documentsDirectory) {
+            key = "documents:\(application)/\(relative)"
+        } else if let relative = relativePath(in: Bundle.main.bundleURL) {
+            key = "bundle:\(application)/\(relative)"
         } else {
-            key = "file:" + source.path
+            // Do not collapse unrelated external libraries that just use the same folder names.
+            key = "file:" + path
         }
         return SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
     }

@@ -225,20 +225,25 @@ public actor SkinSystemOverrideRegistry {
         init(directory: URL, contents: [URL]? = nil) {
             let volume = try? directory.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
             let caseSensitive = volume?.volumeSupportsCaseSensitiveNames ?? true
-            let allowed = DeltaSkinManager.Configuration.defaultSkinExtensions.union(["zip"])
             let packages = contents ?? (try? FileManager.default.contentsOfDirectory(
                 at: directory, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
             )) ?? []
             self.caseSensitive = caseSensitive
-            self.byStem = Dictionary(grouping: packages.filter { allowed.contains($0.pathExtension.lowercased()) }) {
-                Self.stem(of: $0, caseSensitive: caseSensitive)
+            let possiblePackages = packages.filter {
+                !$0.pathExtension.isEmpty && $0.pathExtension.lowercased() != SkinSystemOverrideRegistry.sidecarPathExtension
             }
+            self.byStem = Dictionary(grouping: possiblePackages) { Self.stem(of: $0, caseSensitive: caseSensitive) }
         }
 
         func siblings(of package: URL) -> [URL] {
             let stem = Self.stem(of: package, caseSensitive: caseSensitive)
-            return (byStem[stem] ?? []).filter {
-                !DeltaSkinManager.importNamesMatch($0.lastPathComponent, package.lastPathComponent, caseSensitive: caseSensitive)
+            return (byStem[stem] ?? []).filter { sibling in
+                guard !DeltaSkinManager.importNamesMatch(sibling.lastPathComponent, package.lastPathComponent,
+                                                        caseSensitive: caseSensitive) else { return false }
+                // A standalone registry has no manager configuration. Recognize custom package
+                // extensions by their contents, and only open peers that share the requested stem.
+                let standard = DeltaSkinManager.Configuration.defaultSkinExtensions.union(["zip"])
+                return standard.contains(sibling.pathExtension.lowercased()) || (try? DeltaSkin(fileURL: sibling)) != nil
             }
         }
 
