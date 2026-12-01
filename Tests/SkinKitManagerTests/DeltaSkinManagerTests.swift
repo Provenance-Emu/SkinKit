@@ -308,6 +308,33 @@ final class DeltaSkinManagerTests {
         #expect(try await coldStart.skin(withIdentifier: "com.provenance.test.gba")?.fileURL.lastPathComponent == "skin-2-2.deltaskin")
     }
 
+    @Test("A collision-marked directory still reimports after a child file changes")
+    func collisionDirectoryMarkerSurvivesChildChange() async throws {
+        let blocker = try TestSupport.zippedFixture("N64-Test", into: scratch, as: "skin.deltaskin")
+        let downloads = scratch.appendingPathComponent("downloads", isDirectory: true)
+        try FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: false)
+        let original = downloads.appendingPathComponent("skin.deltaskin", isDirectory: true)
+        try FileManager.default.copyItem(at: TestSupport.fixtureURL("GBA-Test"), to: original)
+        let manager = makeManager()
+        try await manager.importSkin(from: blocker)
+        try await manager.importSkin(from: original)
+
+        let installed = skinsDirectory.appendingPathComponent("skin-2.deltaskin", isDirectory: true)
+        let infoURL = installed.appendingPathComponent("info.json")
+        let originalInfo = try Data(contentsOf: infoURL)
+        var editedInfo = try #require(JSONSerialization.jsonObject(with: originalInfo) as? [String: Any])
+        editedInfo["name"] = "Directory skin edited in place"
+        try JSONSerialization.data(withJSONObject: editedInfo).write(to: infoURL, options: .atomic)
+        let changedTime = Date(timeIntervalSinceNow: -60)
+        try FileManager.default.setAttributes([.modificationDate: changedTime], ofItemAtPath: installed.path)
+
+        let reopened = makeManager()
+        try await reopened.importSkin(from: original)
+        #expect(try Data(contentsOf: infoURL) == originalInfo)
+        let packages = try await reopened.availablePackages()
+        #expect(packages.map { $0.fileURL.lastPathComponent } == ["skin-2.deltaskin", "skin.deltaskin"])
+    }
+
     @Test("A stale collision marker cannot claim a package replaced outside the app", arguments: [false, true])
     func staleOriginDoesNotClaimReplacementPackage(asDirectory: Bool) async throws {
         let blocker = try TestSupport.zippedFixture("N64-Test", into: scratch, as: "skin.deltaskin")

@@ -816,10 +816,11 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
         let identity: PackageIdentity
     }
 
-    private struct PackageIdentity: Codable, Equatable {
+    private struct PackageIdentity: Codable {
         let inode: UInt64
         let creationDate: Date
         let modificationDate: Date
+        let isDirectory: Bool?
 
         init(fileURL: URL) throws {
             let attributes = try FileManager.default.attributesOfItem(atPath: fileURL.path)
@@ -831,6 +832,13 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
             self.inode = inode.uint64Value
             self.creationDate = creationDate
             self.modificationDate = modificationDate
+            self.isDirectory = attributes[.type] as? FileAttributeType == .typeDirectory
+        }
+
+        func matches(_ current: PackageIdentity) -> Bool {
+            // Rewriting a child changes a directory’s mtime without replacing the directory.
+            inode == current.inode && creationDate == current.creationDate
+                && (current.isDirectory == true || modificationDate == current.modificationDate)
         }
     }
 
@@ -839,7 +847,7 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
         guard let data = try? Data(contentsOf: importOriginURL(for: package)),
               let origin = try? JSONDecoder().decode(ImportOrigin.self, from: data),
               let identity = try? PackageIdentity(fileURL: package),
-              origin.identity == identity else { return nil }
+              origin.identity.matches(identity) else { return nil }
         return origin
     }
 
