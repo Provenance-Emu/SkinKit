@@ -110,6 +110,15 @@ extension UIKitSerial {
             #expect(UIImage(pdfData: garbage) == nil)
         }
 
+        @Test("Early PDF markers in non-PDF data return nil", arguments: [
+            "%PDF-garbage\n%%EOF", "%PDF-1.7\ntruncated"
+        ])
+        func earlyPDFMarkerReturnsNil(_ text: String) {
+            var garbage = Data([0, 0, 0, 0])
+            garbage.append(contentsOf: text.utf8)
+            #expect(UIImage(pdfData: garbage) == nil)
+        }
+
         @Test("A non-zero media box origin still draws visible pixels")
         func nonZeroMediaBoxOriginIsVisible() throws {
             let data = NSMutableData()

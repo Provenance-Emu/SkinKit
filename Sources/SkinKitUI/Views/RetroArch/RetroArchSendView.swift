@@ -1,4 +1,5 @@
 #if canImport(UIKit) && !os(tvOS)
+import SkinKit2Render
 import SkinKitCore
 import SkinKitManager
 import SkinKitRetroArch
@@ -380,8 +381,7 @@ enum RetroArchRasterizer {
     private static func draw(_ data: Data, ext: String, into target: CGRect, context: CGContext) -> Bool {
         switch ext {
         case "pdf":
-            guard let provider = CGDataProvider(data: data as CFData),
-                  let document = CGPDFDocument(provider),
+            guard let document = PDFDocumentLoader.document(from: data),
                   let page = document.page(at: 1) else { return false }
             let box = page.getBoxRect(.mediaBox)
             guard box.width > 0, box.height > 0 else { return false }
