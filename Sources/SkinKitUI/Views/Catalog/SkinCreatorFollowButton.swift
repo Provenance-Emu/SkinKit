@@ -15,6 +15,7 @@ struct SkinCreatorFollowButton: View {
     let slug: String
     /// For the accessibility label ("Follow Starving Artist").
     var displayName: String?
+    var unresolvedAuthor: String? = nil
 
     @ObservedObject private var store = CreatorFollowStore.shared
 
@@ -25,7 +26,7 @@ struct SkinCreatorFollowButton: View {
             if isFollowing {
                 store.unfollow(slug)
             } else {
-                store.follow(slug)
+                store.follow(slug, unresolvedAuthor: unresolvedAuthor)
             }
         } label: {
             label
@@ -85,6 +86,7 @@ enum SkinFollowShelf {
         policy: SkinStorePolicy?,
         loadedSkins: [any DeltaSkinProtocol]
     ) -> SkinFollowFeed {
+        if let creators { store.resolveAuthors(using: creators) }
         let following = store.followedSlugs
         guard !following.isEmpty else { return SkinFollowFeed(items: []) }
         let directory = creators ?? .empty

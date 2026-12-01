@@ -20,7 +20,7 @@ final class SkinCreatorProfileModel: ObservableObject {
     }
 
     @Published private(set) var creator: SkinCreator
-    @Published private(set) var canFollow: Bool
+    @Published private(set) var unresolvedAuthor: String?
     @Published private(set) var families: [SkinFamily] = []
     /// Family facts over the whole catalog, so install labels match the store's.
     @Published private(set) var familyIndex: SkinFamilyIndex?
@@ -39,7 +39,7 @@ final class SkinCreatorProfileModel: ObservableObject {
         service: SkinCatalogService = .shared
     ) {
         self.credit = credit
-        self.canFollow = credit.entry.creatorSlug != nil || credit.creator.isClaimed
+        self.unresolvedAuthor = credit.entry.creatorSlug == nil && !credit.creator.isClaimed ? credit.entry.author : nil
         self.creator = credit.creator
         self.directory = directory
         self.service = service
@@ -49,7 +49,7 @@ final class SkinCreatorProfileModel: ObservableObject {
     /// Fixture data for previews: nothing is fetched.
     init(creator: SkinCreator, families: [SkinFamily], familyIndex: SkinFamilyIndex?) {
         self.credit = nil
-        self.canFollow = true
+        self.unresolvedAuthor = nil
         self.creator = creator
         self.families = families
         self.familyIndex = familyIndex
@@ -73,7 +73,8 @@ final class SkinCreatorProfileModel: ObservableObject {
         }
         if let directoryIndex, let credit {
             creator = directoryIndex.resolve(credit)
-            canFollow = true
+            CreatorFollowStore.shared.resolveAuthors(using: directoryIndex)
+            unresolvedAuthor = nil
         }
         let index = directoryIndex ?? .empty
 
@@ -255,8 +256,8 @@ public struct SkinCreatorProfileView: View {
     /// The Follow toggle (follow creators spec §3), with the empty-state line until the user follows.
     private var followSlot: some View {
         HStack(spacing: 12) {
-            SkinCreatorFollowButton(slug: model.creator.slug, displayName: model.creator.displayName)
-                .disabled(!model.canFollow)
+            SkinCreatorFollowButton(slug: model.creator.slug, displayName: model.creator.displayName,
+                                    unresolvedAuthor: model.unresolvedAuthor)
             if !followStore.isFollowing(model.creator.slug) {
                 Text("Follow to see new skins here")
                     .font(.system(size: 12))
@@ -279,9 +280,14 @@ public struct SkinCreatorProfileView: View {
                     sectionHeader("BADGES")
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: avatarSize * 2), alignment: .leading)], alignment: .leading) {
                         ForEach(badges) { badge in
-                            Label(badge.title, systemImage: badge.symbol ?? SkinBadgeCatalog.genericSymbol)
-                                .font(.subheadline)
-                                .accessibilityHint(Text(badge.detail ?? ""))
+                            VStack(alignment: .leading, spacing: 4) {
+                                Label(badge.title, systemImage: badge.symbol ?? SkinBadgeCatalog.genericSymbol)
+                                    .font(.subheadline)
+                                if let detail = badge.detail, !detail.isEmpty {
+                                    Text(detail).font(.caption)
+                                }
+                            }
+                            .accessibilityElement(children: .combine)
                         }
                     }
                 }

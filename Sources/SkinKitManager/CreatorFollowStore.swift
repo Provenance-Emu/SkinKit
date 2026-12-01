@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import SkinCatalogKit
 
 /// One creator the user follows, or used to follow.
 ///
@@ -7,6 +8,8 @@ import Foundation
 /// offline during the unfollow can't bring the follow back when it syncs.
 public struct CreatorFollow: Codable, Sendable, Hashable {
     /// The creator slug (`SkinCreator.slug`).
+    /// Original catalog author for a follow made before alias resolution.
+    public var unresolvedAuthor: String?
     public var slug: String
     public var followedAt: Date
     /// Present means "not following".
@@ -23,7 +26,7 @@ public struct CreatorFollow: Codable, Sendable, Hashable {
     /// Stored as `{"slug": ..., "followedAt": <ms since 1970>, "unfollowedAt": <ms>}`; the last is
     /// absent while following.
     private enum CodingKeys: String, CodingKey {
-        case slug, followedAt, unfollowedAt
+        case slug, followedAt, unfollowedAt, unresolvedAuthor
     }
 
     public init(from decoder: Decoder) throws {
@@ -33,10 +36,12 @@ public struct CreatorFollow: Codable, Sendable, Hashable {
             followedAt: Self.date(milliseconds: try container.decode(Int64.self, forKey: .followedAt)),
             unfollowedAt: try container.decodeIfPresent(Int64.self, forKey: .unfollowedAt).map(Self.date(milliseconds:))
         )
+        unresolvedAuthor = try container.decodeIfPresent(String.self, forKey: .unresolvedAuthor)
     }
 
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeIfPresent(unresolvedAuthor, forKey: .unresolvedAuthor)
         try container.encode(slug, forKey: .slug)
         try container.encode(Self.milliseconds(followedAt), forKey: .followedAt)
         try container.encodeIfPresent(unfollowedAt.map(Self.milliseconds), forKey: .unfollowedAt)
@@ -71,6 +76,9 @@ public struct CreatorFollow: Codable, Sendable, Hashable {
         if a.lastChange != b.lastChange { return a.lastChange > b.lastChange ? a : b }
         if a.isFollowing != b.isFollowing { return a.isFollowing ? b : a }
         if a.followedAt != b.followedAt { return a.followedAt > b.followedAt ? a : b }
+        if a.unresolvedAuthor != b.unresolvedAuthor {
+            return (a.unresolvedAuthor ?? "") < (b.unresolvedAuthor ?? "") ? a : b
+        }
         return a
     }
 }
@@ -154,10 +162,36 @@ public final class CreatorFollowStore: ObservableObject {
     /// Follows `slug`. A no-op if already followed. After an unfollow it sets a newer `followedAt`
     /// and clears the tombstone, keeping the record.
     public func follow(_ slug: String) {
+        follow(slug, unresolvedAuthor: nil)
+    }
+
+    public func follow(_ slug: String, unresolvedAuthor: String?) {
         guard Self.isValid(slug), !isFollowing(slug) else { return }
-        let record = CreatorFollow(slug: slug, followedAt: nextStamp(after: follows[slug]))
+        var record = CreatorFollow(slug: slug, followedAt: nextStamp(after: follows[slug]))
+        record.unresolvedAuthor = unresolvedAuthor
         follows[slug] = record
         persistAndPush()
+    }
+
+    /// Move offline decisions to a directory alias without superseding newer synced decisions.
+    public func resolveAuthors(using index: SkinCreatorIndex) {
+        var updated = follows
+        for (slug, original) in follows {
+            guard let author = original.unresolvedAuthor, let canonical = index.slug(forAuthor: author),
+                  canonical != slug else { continue }
+            var resolved = original
+            resolved.slug = canonical
+            resolved.unresolvedAuthor = nil
+            updated[canonical] = updated[canonical].map { CreatorFollow.winner($0, resolved) } ?? resolved
+            var retired = original
+            retired.unfollowedAt = original.lastChange
+            retired.unresolvedAuthor = nil
+            updated[slug] = retired
+        }
+        if updated != follows {
+            follows = updated
+            persistAndPush()
+        }
     }
 
     /// Unfollows `slug`, leaving a tombstone. A no-op if not followed.

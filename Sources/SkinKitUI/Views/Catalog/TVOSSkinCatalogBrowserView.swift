@@ -92,15 +92,17 @@ public struct TVOSSkinCatalogBrowserView: View {
             } label: {
                 Label("View \(credit.creator.displayName)'s profile", systemImage: "person.crop.circle")
             }
-            if let slug = credit.entry.creatorSlug ?? creatorIndex?.slug(for: credit.entry) {
-                if followStore.isFollowing(slug) {
-                    Button { followStore.unfollow(slug) } label: {
-                        Label("Unfollow \(credit.creator.displayName)", systemImage: "person.badge.minus")
-                    }
-                } else {
-                    Button { followStore.follow(slug) } label: {
-                        Label("Follow \(credit.creator.displayName)", systemImage: "person.badge.plus")
-                    }
+            let slug = credit.creator.slug
+            if followStore.isFollowing(slug) {
+                Button { followStore.unfollow(slug) } label: {
+                    Label("Unfollow \(credit.creator.displayName)", systemImage: "person.badge.minus")
+                }
+            } else {
+                Button {
+                    let unresolved = creatorIndex == nil && credit.entry.creatorSlug == nil ? credit.entry.author : nil
+                    followStore.follow(slug, unresolvedAuthor: unresolved)
+                } label: {
+                    Label("Follow \(credit.creator.displayName)", systemImage: "person.badge.plus")
                 }
             }
         }
@@ -212,6 +214,7 @@ public struct TVOSSkinCatalogBrowserView: View {
         )
         .task {
             creatorIndex = try? await SkinCreatorDirectory.shared.index()
+            if let creatorIndex { followStore.resolveAuthors(using: creatorIndex) }
         }
         .task(id: followShelfKey) {
             await refreshFollowShelf()

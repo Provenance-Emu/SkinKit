@@ -95,7 +95,12 @@ public struct SkinCreatorIndex: Decodable, Sendable {
         if let slug = entry.creatorSlug {
             return slug
         }
-        guard let raw = entry.author else { return nil }
+        return slug(forAuthor: entry.author)
+    }
+
+    /// Resolve an author-only credit, including one saved before the directory was available.
+    public func slug(forAuthor raw: String?) -> String? {
+        guard let raw else { return nil }
         let author = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !author.isEmpty else { return nil }
         if let slug = slugsByAlias[raw] ?? slugsByAlias[author] {

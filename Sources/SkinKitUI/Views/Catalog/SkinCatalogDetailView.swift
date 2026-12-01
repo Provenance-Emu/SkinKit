@@ -167,6 +167,7 @@ public struct SkinCatalogDetailView: View {
             // Creator profiles install into Provenance's library, so a store keeps plain credits.
             guard store == nil else { return }
             creatorIndex = try? await SkinCreatorDirectory.shared.index()
+            if let creatorIndex { CreatorFollowStore.shared.resolveAuthors(using: creatorIndex) }
         }
         #if !os(tvOS)
         // Offer Send to RetroArch once the skin is installed (also right after the download finishes).
@@ -363,7 +364,8 @@ public struct SkinCatalogDetailView: View {
     @ViewBuilder
     private var followButton: some View {
         if store == nil, let creator = (creatorIndex ?? SkinCreatorIndex.empty).creator(for: entry) {
-            SkinCreatorFollowButton(slug: creator.slug, displayName: creator.displayName)
+            SkinCreatorFollowButton(slug: creator.slug, displayName: creator.displayName,
+                                    unresolvedAuthor: creatorIndex == nil && entry.creatorSlug == nil ? entry.author : nil)
                 .padding(.leading, 6)
         }
     }
