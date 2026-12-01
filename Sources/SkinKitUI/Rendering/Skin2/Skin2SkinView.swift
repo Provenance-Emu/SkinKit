@@ -91,6 +91,7 @@ public struct Skin2SkinView: View {
 
     /// Set `extendsIntoSafeArea` to false when embedding the skin in a bounded view.
     /// A display mount sets `displayPanelsOnly` to keep the cabinet and game screen in the host's own layers.
+    /// Its `mountedScale` converts the source canvas to the host's mounted points for provision reporting.
     public init(document: Skin2Document, device: Skin2Device = .iphone, displayType: Skin2DisplayType = .edgeToEdge,
                 flags: Set<String> = [], edits: [String: Skin2Edit] = [:], screenPlaceholders: Bool = false,
                 showHitFrames: Bool = false, selected: Set<String> = [], playsHaptics: Bool = true,
@@ -169,7 +170,8 @@ public struct Skin2SkinView: View {
                 let resolution = resolve(size: inner.size, insets: insets)
                 let tester = Skin2HitTester(resolution)
                 let key = LayoutKey(size: inner.size, insets: [insets.top, insets.leading, insets.bottom, insets.trailing],
-                                    device: device, displayType: displayType, flags: allFlags, capabilities: capabilities)
+                                    orientation: displayPanelsOnly ? (size.height > size.width ? .portrait : .landscape) : nil,
+                                   device: device, displayType: displayType, flags: allFlags, capabilities: capabilities)
                 let provided = resolution.provided.keeping(pictures: delivered)
                 TimelineView(.animation(minimumInterval: nil, paused: !isAnimating)) { timeline in
                     let now = timeline.date.timeIntervalSinceReferenceDate
@@ -290,6 +292,17 @@ public struct Skin2SkinView: View {
     /// Opens or closes a shelf. The new layout arrives on the next pass; the touch layer lets go of any control
     /// the new layout no longer has, which releases the app's inputs.
     private func toggle(_ panel: String, from resolution: Skin2Resolution) {
+        if displayPanelsOnly, let current = resolution.panels.first(where: { $0.panel.name == panel }) {
+            var destination = resolution.environment
+            if current.isOpen {
+                destination.flags.remove(current.panel.openFlag)
+            } else {
+                destination.flags.insert(current.panel.openFlag)
+            }
+            let next = Skin2Resolver.resolveDisplayPanels(document, in: destination, edits: edits, mountedScale: mountedScale)
+            // An independently rendered cabinet must stay aligned after toggling the shelf.
+            guard !next.panels.isEmpty else { return }
+        }
         if !reduceMotion {
             transition = Transition(from: resolution, start: Self.now)
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.shelfDuration + 0.02) {
@@ -332,6 +345,7 @@ public struct Skin2SkinView: View {
     func resolve(size: CGSize, insets: EdgeInsets) -> Skin2Resolution {
         let env = Skin2Environment(size: Skin2Size(width: size.width, height: size.height),
                                    safeArea: Skin2Insets(top: insets.top, left: insets.leading, bottom: insets.bottom, right: insets.trailing),
+                                   orientation: displayPanelsOnly ? (size.height > size.width ? .portrait : .landscape) : nil,
                                    device: device, displayType: displayType, flags: allFlags, capabilities: capabilities)
         if displayPanelsOnly {
             return Skin2Resolver.resolveDisplayPanels(document, in: env, edits: edits, mountedScale: mountedScale)

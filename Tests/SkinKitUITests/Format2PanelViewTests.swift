@@ -94,6 +94,29 @@ struct Format2PanelViewTests {
         window.isHidden = true
     }
 
+    #if os(iOS) || os(tvOS)
+    @Test("Focused controls update the drawn state before forwarding press and release")
+    func focusControlUpdatesDrawnStateBeforeInput() throws {
+        let document = try Self.document()
+        let resolution = Skin2Resolver.resolve(document, in: Skin2Environment(size: .init(width: 390, height: 844)))
+        let control = try #require(Skin2HitTester(resolution).controls.first { $0.id == "a" })
+        let button = Skin2PanelFocusButton()
+        var drawnState = Skin2ControlState()
+        var events: [Bool] = []
+        button.configure(control: control, label: "A", onInput: { event in
+            #expect(event.state == drawnState)
+            events.append(event.state.isPressed)
+        }, onStateChange: { id, state in
+            #expect(id == "a")
+            drawnState = state
+        }, onToggle: { _ in Issue.record("A game button must not toggle a shelf") })
+
+        #expect(button.accessibilityActivate())
+        #expect(events == [true, false])
+        #expect(!drawnState.isPressed)
+    }
+    #endif
+
     // MARK: Hosted view
 
     final class Log { var provided: [Skin2Provided] = [] }

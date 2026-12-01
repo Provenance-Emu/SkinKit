@@ -69,7 +69,7 @@ public struct TVBezelPanelsView: View {
                 Skin2SkinView(
                     document: content.document, device: .tv, displayType: .standard, flags: flags,
                     asset: content.asset, onInput: configuration.onInput, onReleaseAll: configuration.onReleaseAll,
-                    safeAreaOverride: Skin2Insets(top: layout.canvasTopInset, left: 0, bottom: 0, right: 0),
+                    safeAreaOverride: Skin2Insets(top: max(0, layout.canvasTopInset), left: 0, bottom: 0, right: 0),
                     capabilities: configuration.capabilities, pictures: configuration.pictures,
                     skinIdentifier: content.document.identifier, onProvidedChange: configuration.onProvidedChange,
                     extendsIntoSafeArea: false, assetIdentity: content.assetIdentity, displayPanelsOnly: true,
