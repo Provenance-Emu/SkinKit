@@ -95,11 +95,20 @@ extension UIKitSerial {
             #expect(image == nil)
         }
 
-        @Test("PDF data with a preamble still renders")
-        func pdfWithPreambleRenders() throws {
-            var prefixedPDF = Data("Skin artwork\n".utf8)
+        @Test("PDF data with a preamble still renders", arguments: [13, 1019, 1023])
+        func pdfWithPreambleRenders(preambleLength: Int) throws {
+            var prefixedPDF = Data(repeating: 0x20, count: preambleLength - 1)
+            prefixedPDF.append(0x0A)
             prefixedPDF.append(pdfData)
             let image = try #require(UIImage(pdfData: prefixedPDF))
+            #expect(image.hasVisibleContent)
+        }
+
+        @Test("PDF data with trailing bytes still renders")
+        func pdfWithTrailingBytesRenders() throws {
+            var paddedPDF = pdfData
+            paddedPDF.append(Data(repeating: 0x20, count: 4096))
+            let image = try #require(UIImage(pdfData: paddedPDF))
             #expect(image.hasVisibleContent)
         }
 

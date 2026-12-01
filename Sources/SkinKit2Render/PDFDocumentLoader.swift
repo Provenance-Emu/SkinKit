@@ -4,15 +4,16 @@ import Foundation
 package enum PDFDocumentLoader {
     private static let header = Data("%PDF-".utf8)
     private static let endOfFile = Data("%%EOF".utf8)
-    private static let markerSearchLength = 1024
+    private static let headerStartWindow = 1024
 
     package static func document(from data: Data) -> CGPDFDocument? {
-        // Allow a short preamble and trailing bytes, as Acrobat does.
-        let leadingBytes = data.prefix(markerSearchLength)
+        // The marker may start anywhere in the window, even if it ends outside it.
+        let leadingBytes = data.prefix(headerStartWindow + header.count - 1)
+        // Search backward from the usual position without capping trailing data accepted by Core Graphics.
         guard let marker = leadingBytes.range(of: header),
-              let versionEnd = leadingBytes.index(marker.upperBound, offsetBy: 4, limitedBy: leadingBytes.endIndex),
-              isVersionLineEnding(leadingBytes[marker.upperBound..<versionEnd]),
-              data.suffix(markerSearchLength).range(of: endOfFile) != nil,
+              let versionEnd = data.index(marker.upperBound, offsetBy: 4, limitedBy: data.endIndex),
+              isVersionLineEnding(data[marker.upperBound..<versionEnd]),
+              data.range(of: endOfFile, options: .backwards) != nil,
               let provider = CGDataProvider(data: data as CFData) else { return nil }
         return CGPDFDocument(provider)
     }
