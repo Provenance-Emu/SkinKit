@@ -14,6 +14,14 @@ on:
         description: List candidates without running Codex
         type: boolean
         default: false
+      run_agent:
+        description: Run Codex with an eligible API credential
+        type: boolean
+        default: false
+      retry:
+        description: Revisit prior agent artifacts for the selected repository
+        type: boolean
+        default: false
 
 permissions:
   actions: read
@@ -29,11 +37,13 @@ concurrency:
 
 jobs:
   repair:
-    uses: Provenance-Emu/.github/.github/workflows/repair-ci.yml@c1248ce5753af0b41e9d5316b43787b145a401bd
+    uses: Provenance-Emu/.github/.github/workflows/repair-ci.yml@fd2b80319a6b5b2f4523608fb90f078e2d8d1ea6
     with:
-      toolkit_ref: c1248ce5753af0b41e9d5316b43787b145a401bd
+      toolkit_ref: fd2b80319a6b5b2f4523608fb90f078e2d8d1ea6
       repository: ${{ inputs.repository }}
       pr: ${{ inputs.pr }}
       dry_run: ${{ inputs.dry_run || false }}
+      scan_only: ${{ github.event_name != 'workflow_dispatch' || !inputs.run_agent }}
+      retry: ${{ github.event_name == 'workflow_dispatch' && inputs.run_agent && inputs.retry }}
     secrets:
       openai_api_key: ${{ secrets.OPENAI_API_KEY }}
