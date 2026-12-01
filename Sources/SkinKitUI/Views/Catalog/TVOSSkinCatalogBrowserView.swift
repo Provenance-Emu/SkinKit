@@ -129,9 +129,14 @@ public struct TVOSSkinCatalogBrowserView: View {
         return DeltaSkinSystemDirectory.current.relatedCatalogSystemCodes(selectedSystem)
     }
 
+    /// The variants a host can install from this category. A family can span retargeting policies.
+    private var familyScope: [SkinCatalogEntry] {
+        storeListing?.entries(inSection: selectedSystem) ?? catalog
+    }
+
     /// Catalog entries after applying the optional selected-system filter.
     private var filteredCatalog: [SkinCatalogEntry] {
-        var base = storeListing?.entries(inSection: selectedSystem) ?? catalog
+        var base = familyScope
         if followingOnly {
             let following = followStore.followedSlugs
             let directory = creatorIndex ?? .empty
@@ -147,7 +152,7 @@ public struct TVOSSkinCatalogBrowserView: View {
     /// Complete families with at least one member passing the system filter. Shelves are cut by
     /// family, after grouping, so a card never arrives missing members.
     private var filteredFamilies: [SkinFamily] {
-        familyIndex.families(containing: filteredCatalog, in: catalog)
+        familyIndex.families(containing: filteredCatalog, in: familyScope)
     }
 
     private var popularFamilies: [SkinFamily] {
@@ -177,6 +182,12 @@ public struct TVOSSkinCatalogBrowserView: View {
     private var searchResults: [SkinCatalogEntry] {
         let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !q.isEmpty else { return [] }
+        if let storeListing {
+            let matches = storeListing.entries(inSection: selectedSystem, matching: q)
+            guard followingOnly else { return matches }
+            let visibleIDs = Set(filteredCatalog.map(\.id))
+            return matches.filter { visibleIDs.contains($0.id) }
+        }
         return filteredCatalog.filter {
             $0.name.lowercased().contains(q)
             || ($0.author?.lowercased().contains(q) ?? false)
@@ -226,7 +237,7 @@ public struct TVOSSkinCatalogBrowserView: View {
                 .disabled(hostIsRefreshing)
             }
         }
-        .searchable(text: $searchText, prompt: "Search by name, author, or tag")
+        .searchable(text: $searchText, prompt: store == nil ? "Search by name, author, or tag" : "Search by name, author, tag, or source")
         .onAppear {
             withAnimation(.easeInOut(duration: 1.5).repeatForever(autoreverses: true)) {
                 glowIntensity = 0.8
@@ -293,7 +304,7 @@ public struct TVOSSkinCatalogBrowserView: View {
                     ForEach(listing.categories) { category in
                         if selectedSystem == nil || selectedSystem == category.id {
                             let members = filteredCatalog.filter { listing.sectionId(for: $0) == category.id }
-                            let families = familyIndex.families(containing: members, in: catalog)
+                            let families = familyIndex.families(containing: members, in: listing.entries(inSection: category.id))
                             if !families.isEmpty {
                                 sectionRow(title: store.categoryTitle(category.section), designs: families.map(SkinCatalogDesign.family))
                             }
@@ -532,7 +543,7 @@ public struct TVOSSkinCatalogBrowserView: View {
                         columns: [GridItem(.adaptive(minimum: 280, maximum: 320), spacing: 30)],
                         spacing: 30
                     ) {
-                        ForEach(familyIndex.families(containing: searchResults, in: catalog)) { family in
+                        ForEach(familyIndex.families(containing: searchResults, in: familyScope)) { family in
                             NavigationLink(destination: catalogDetailDestination(for: family)) {
                                 TVOSSkinCard(family: family, glowIntensity: glowIntensity)
                             }

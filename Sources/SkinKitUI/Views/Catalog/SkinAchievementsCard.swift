@@ -46,6 +46,7 @@ public struct SkinAchievementsCard: View {
 
     @State private var catalog: SkinCatalog?
     @State private var creators: SkinCreatorIndex?
+    @State private var stats = SkinUserStats()
     @State private var themeChanges = 0
 
     private let store: SkinCatalogStoreHost?
@@ -112,7 +113,12 @@ public struct SkinAchievementsCard: View {
         .accessibilityElement(children: .contain)
         .onStoreInstalledIDs(store) { hostInstalledIDs = $0 }
         .task {
-            catalog = try? await (store?.service ?? .shared).visibleCatalog()
+            if let store, var scoped = try? await store.service.catalog() {
+                scoped.skins = SkinStoreListing(entries: scoped.skins, policy: store.policy, device: store.device).entries
+                catalog = scoped
+            } else if store == nil {
+                catalog = try? await SkinCatalogService.shared.visibleCatalog()
+            }
         }
         .task {
             creators = try? await SkinCreatorDirectory.shared.index()
@@ -135,13 +141,13 @@ public struct SkinAchievementsCard: View {
             follows: follows
         )
         tracker.refresh(inputs)
+        stats = tracker.stats
     }
 
     // MARK: Stats
 
     private var statsGrid: some View {
-        let stats = tracker.stats
-        return LazyVGrid(columns: [GridItem(.adaptive(minimum: statWidth), spacing: 10)], alignment: .leading, spacing: 10) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: statWidth), spacing: 10)], alignment: .leading, spacing: 10) {
             stat(stats.installed, "Installed")
             stat(stats.systemsTried, "Systems tried")
             stat(stats.creatorsFollowed, "Following")

@@ -558,7 +558,8 @@ private struct SkinCreatorFamilyCard: View {
                 // single file, packed variants or not) has this one button.
                 if !family.isMultiFile {
                     if let store {
-                        SkinStoreDetailActionSection(entry: family.primary, store: store, installer: store.installer)
+                        SkinStoreMemberAction(member: family.primary, label: family.primary.name,
+                                              installer: store.installer)
                     } else {
                         SkinFamilyMemberAction(family: family, member: family.primary, model: model)
                     }
@@ -569,6 +570,7 @@ private struct SkinCreatorFamilyCard: View {
                 if let store {
                     SkinStoreVariantsSection(family: family, current: family.primary, store: store,
                                              installer: store.installer, destination: { AnyView(detail(for: $0)) })
+                        .padding(.horizontal, -20)
                 } else {
                     SkinFamilyVariantsSection(
                         family: family,

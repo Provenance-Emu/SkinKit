@@ -314,7 +314,8 @@ struct SkinStoreVariantsSection: View {
             }
             .buttonStyle(.plain)
 
-            memberAction(member)
+            SkinStoreMemberAction(member: member, label: family.label(for: member),
+                                  installer: installer, plan: plan)
         }
         .padding(10)
         .background(
@@ -327,9 +328,38 @@ struct SkinStoreVariantsSection: View {
         )
     }
 
+    private func packedVariants(_ entry: SkinCatalogEntry) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if family.isMultiFile {
+                Text(catalog: "\(family.label(for: entry)) also includes:")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.5))
+            }
+            ForEach(entry.variants) { variant in
+                HStack(spacing: 8) {
+                    Image(systemName: SkinFamilyVariantsSection.icon(for: variant.kind))
+                        .frame(width: 18)
+                        .foregroundStyle(SkinKitTheme.current.horizontalGradient)
+                    Text(variant.label)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(.white.opacity(0.85))
+                }
+            }
+            Text(catalog: "One download brings all of these.")
+                .font(.system(size: 11))
+                .foregroundColor(.white.opacity(0.45))
+        }
+    }
+}
+/// An individual install control usable in either a variant row or a creator profile.
+struct SkinStoreMemberAction: View {
+    let member: SkinCatalogEntry
+    let label: String
+    @ObservedObject var installer: SkinStoreInstaller
+    var plan: SkinDownloadPlan? = nil
+
     @ViewBuilder
-    private func memberAction(_ member: SkinCatalogEntry) -> some View {
-        let label = family.label(for: member)
+    var body: some View {
         switch installer.state(for: member) {
         case .idle:
             Button {
@@ -344,7 +374,7 @@ struct SkinStoreVariantsSection: View {
         case let .downloading(progress):
             Button {
                 // "Install all" owns a plan task; a single install owns a member task.
-                installer.cancelInstall(plan)
+                if let plan { installer.cancelInstall(plan) }
                 installer.cancelInstall(member)
             } label: {
                 if progress > 0 {
@@ -378,29 +408,6 @@ struct SkinStoreVariantsSection: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text(catalog: "Retry \(label)"))
-        }
-    }
-
-    private func packedVariants(_ entry: SkinCatalogEntry) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if family.isMultiFile {
-                Text(catalog: "\(family.label(for: entry)) also includes:")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(.white.opacity(0.5))
-            }
-            ForEach(entry.variants) { variant in
-                HStack(spacing: 8) {
-                    Image(systemName: SkinFamilyVariantsSection.icon(for: variant.kind))
-                        .frame(width: 18)
-                        .foregroundStyle(SkinKitTheme.current.horizontalGradient)
-                    Text(variant.label)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(.white.opacity(0.85))
-                }
-            }
-            Text(catalog: "One download brings all of these.")
-                .font(.system(size: 11))
-                .foregroundColor(.white.opacity(0.45))
         }
     }
 }
