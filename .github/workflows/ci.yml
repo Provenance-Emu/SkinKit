@@ -15,7 +15,7 @@ concurrency:
 
 # The Xcode the apps (Provenance, iFly, iCube) build with.
 env:
-  DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+  DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
 
 jobs:
   agent-tests:
@@ -30,7 +30,7 @@ jobs:
 
   host:
     name: swift test (macOS host)
-    runs-on: macos-26
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
       - run: swift --version
@@ -47,7 +47,7 @@ jobs:
 
   simulator:
     name: test (${{ matrix.platform }})
-    runs-on: macos-26
+    runs-on: xcode-27
     strategy:
       fail-fast: false
       matrix:
