@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import SkinKit2Render
 import UIKit
 
 extension UIImage {
@@ -13,8 +14,7 @@ extension UIImage {
     ///     When `nil` the native PDF page size is used, capped at 4096 physical pixels to stay within
     ///     safe GPU texture limits.
     convenience init?(pdfData: Data, preserveTransparency: Bool = true, size: CGSize? = nil) {
-        guard let provider = CGDataProvider(data: pdfData as CFData),
-              let pdf = CGPDFDocument(provider),
+        guard let pdf = PDFDocumentLoader.document(from: pdfData),
               let page = pdf.page(at: 1) else {
             return nil
         }

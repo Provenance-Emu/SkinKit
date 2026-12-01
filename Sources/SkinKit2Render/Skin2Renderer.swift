@@ -1000,7 +1000,7 @@ struct Painter {
 
     /// The first page of a PDF at 3 pixels per PDF point.
     static func rasterizePDF(_ data: Data) -> CGImage? {
-        guard let provider = CGDataProvider(data: data as CFData), let doc = CGPDFDocument(provider), let page = doc.page(at: 1) else { return nil }
+        guard let document = PDFDocumentLoader.document(from: data), let page = document.page(at: 1) else { return nil }
         let box = page.getBoxRect(.mediaBox)
         let scale: CGFloat = 3
         let w = Int(box.width * scale), h = Int(box.height * scale)
