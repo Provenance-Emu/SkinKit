@@ -326,6 +326,72 @@ final class DeltaSkinManagerTests {
         #expect(try await coldStart.skin(withIdentifier: "com.provenance.test.gba")?.fileURL.lastPathComponent == "skin-2-2.deltaskin")
     }
 
+    @Test("Import markers are limited to real directories and regular files", arguments: [false, true])
+    func importRejectsLinkedMarkers(linkDirectory: Bool) async throws {
+        let manager = makeManager()
+        let blocker = try TestSupport.zippedFixture("GBA-Test", into: scratch, as: "skin.deltaskin")
+        try await manager.importSkin(from: blocker)
+        let files = FileManager.default
+        let markers = skinsDirectory.appendingPathComponent(".skin-import-origins", isDirectory: true)
+        let unrelated = scratch.appendingPathComponent("unrelated", isDirectory: true)
+        try files.createDirectory(at: unrelated, withIntermediateDirectories: false)
+        let markerName = "skin-2.deltaskin"
+        let sentinel = unrelated.appendingPathComponent(markerName)
+        let contents = Data("Unrelated fixture".utf8)
+        try contents.write(to: sentinel)
+        let deletionSentinel = unrelated.appendingPathComponent(blocker.lastPathComponent)
+        try contents.write(to: deletionSentinel)
+        if linkDirectory {
+            try files.createSymbolicLink(at: markers, withDestinationURL: unrelated)
+        } else {
+            try files.createDirectory(at: markers, withIntermediateDirectories: false)
+            try files.createSymbolicLink(at: markers.appendingPathComponent(markerName), withDestinationURL: sentinel)
+            try files.createSymbolicLink(at: markers.appendingPathComponent(blocker.lastPathComponent), withDestinationURL: deletionSentinel)
+        }
+
+        let downloads = scratch.appendingPathComponent("downloads", isDirectory: true)
+        try files.createDirectory(at: downloads, withIntermediateDirectories: false)
+        let collision = try TestSupport.zippedFixture("N64-Test", into: downloads, as: "skin.deltaskin")
+        await #expect(throws: (any Error).self) { try await manager.importSkin(from: collision) }
+        #expect(try Data(contentsOf: sentinel) == contents)
+        #expect(try await manager.availablePackages().count == 1)
+        try await manager.deleteSkin(at: skinsDirectory.appendingPathComponent(blocker.lastPathComponent))
+        #expect(try Data(contentsOf: deletionSentinel) == contents)
+    }
+
+    @Test("Equal-length layout revisions with a shared info prefix resolve independently")
+    func samePrefixLayoutRevisionsHaveDistinctCacheIdentity() async throws {
+        let original = try DeltaSkin(fileURL: TestSupport.zippedFixture("Backbone-NES", into: scratch))
+        let traits = DeltaSkinTraits(device: .iphone, displayType: .standard, orientation: .landscape)
+        let frame = try #require(original.buttons(for: traits)?.first?.frame)
+        func revision(x: CGFloat) async throws -> Data {
+            var updatedFrame = frame
+            updatedFrame.origin.x = x
+            let archive = try await DeltaSkinExporter.export(skin: original, traits: traits, modifiedFrames: [0: updatedFrame])
+            defer { try? FileManager.default.removeItem(at: archive.deletingLastPathComponent()) }
+            var info = try DeltaSkin(fileURL: archive).jsonRepresentation
+            info["aaaPadding"] = String(repeating: "x", count: 4096)
+            return try JSONSerialization.data(withJSONObject: info, options: .sortedKeys)
+        }
+
+        let firstData = try await revision(x: 11)
+        let secondData = try await revision(x: 22)
+        #expect(firstData.count == secondData.count)
+        #expect(firstData.prefix(4096) == secondData.prefix(4096))
+        #expect(firstData != secondData)
+
+        let package = scratch.appendingPathComponent("revised.deltaskin", isDirectory: true)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: false)
+        let info = package.appendingPathComponent("info.json")
+        try firstData.write(to: info, options: .atomic)
+        let first = try DeltaSkin(fileURL: package)
+        #expect(first.buttons(for: traits)?.first?.frame.origin.x == 11)
+        try secondData.write(to: info, options: .atomic)
+        let second = try DeltaSkin(fileURL: package)
+        #expect(second.buttons(for: traits)?.first?.frame.origin.x == 22)
+        #expect(first.buttons(for: traits)?.first?.frame.origin.x == 11)
+    }
+
     @Test("A failed collision marker refresh restores the previous package and allows retry")
     func collisionMarkerWriteFailureRollsBackReplacement() async throws {
         let blocker = try TestSupport.zippedFixture("N64-Test", into: scratch, as: "skin.deltaskin")
