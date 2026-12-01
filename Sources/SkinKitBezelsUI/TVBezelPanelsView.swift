@@ -11,6 +11,9 @@ public struct TVBezelPanelConfiguration {
     public var content: TVBezelPanelContent?
     public var capabilities: Set<String>
     public var pictures: Skin2PictureStore?
+    /// On iOS, opt into the panel's native input focus while the host routes hardware controls to the UI.
+    /// tvOS always provides focus for display panel controls.
+    public var focusControls: Bool
     public var onInput: (Skin2InputEvent) -> Void
     public var onReleaseAll: () -> Void
     /// Hide the host's fallback only while this report includes its delivered picture or live input.
@@ -19,10 +22,11 @@ public struct TVBezelPanelConfiguration {
     /// Leave `content` nil to use the built-in TV's document.
     public init(content: TVBezelPanelContent? = nil, capabilities: Set<String> = [], pictures: Skin2PictureStore? = nil,
                 onInput: @escaping (Skin2InputEvent) -> Void = { _ in }, onReleaseAll: @escaping () -> Void = {},
-                onProvidedChange: ((Skin2Provided) -> Void)? = nil) {
+                onProvidedChange: ((Skin2Provided) -> Void)? = nil, focusControls: Bool = false) {
         self.content = content
         self.capabilities = capabilities
         self.pictures = pictures
+        self.focusControls = focusControls
         self.onInput = onInput
         self.onReleaseAll = onReleaseAll
         self.onProvidedChange = onProvidedChange
@@ -66,7 +70,8 @@ public struct TVBezelPanelsView: View {
                     safeAreaOverride: Skin2Insets(top: layout.canvasTopInset, left: 0, bottom: 0, right: 0),
                     capabilities: configuration.capabilities, pictures: configuration.pictures,
                     skinIdentifier: content.document.identifier, onProvidedChange: configuration.onProvidedChange,
-                    extendsIntoSafeArea: false, assetIdentity: content.assetIdentity, displayPanelsOnly: true
+                    extendsIntoSafeArea: false, assetIdentity: content.assetIdentity, displayPanelsOnly: true,
+                    focusPanelControls: configuration.focusControls
                 )
                 .id(MountID(identifier: content.document.identifier, isOverride: configuration.content != nil))
                 .frame(width: canvas.width, height: canvas.height)

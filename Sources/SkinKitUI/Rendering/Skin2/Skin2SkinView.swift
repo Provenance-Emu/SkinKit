@@ -60,6 +60,7 @@ public struct Skin2SkinView: View {
 
     private let extendsIntoSafeArea: Bool
     private let displayPanelsOnly: Bool
+    private let usesPanelFocus: Bool
     /// Tests: controls drawn as held, as if a finger were on them.
     var heldForTesting: [String: Skin2ControlState] = [:]
     /// Tests: the cache to draw through, so they can read its counters; and the switch to draw without one.
@@ -98,7 +99,14 @@ public struct Skin2SkinView: View {
                 onReleaseAll: @escaping () -> Void = {}, safeAreaOverride: Skin2Insets? = nil,
                 capabilities: Set<String> = [], pictures: Skin2PictureStore? = nil, skinIdentifier: String? = nil,
                 onProvidedChange: ((Skin2Provided) -> Void)? = nil, extendsIntoSafeArea: Bool = true,
-                assetIdentity: AnyHashable? = nil, displayPanelsOnly: Bool = false) {
+                assetIdentity: AnyHashable? = nil, displayPanelsOnly: Bool = false,
+                focusPanelControls: Bool = false) {
+        #if os(tvOS)
+        let panelFocus = displayPanelsOnly
+        #else
+        let panelFocus = displayPanelsOnly && focusPanelControls
+        #endif
+        usesPanelFocus = panelFocus
         self.displayPanelsOnly = displayPanelsOnly
         self.extendsIntoSafeArea = extendsIntoSafeArea
         self.assetIdentity = assetIdentity
@@ -109,7 +117,10 @@ public struct Skin2SkinView: View {
         // Seeded from the store, so a view that replaces another (a rotation that rebuilds it) reports the picture
         // in its first report and the app's own copy does not flash.
         _delivered = State(initialValue: pictures?.delivered ?? [])
-        _panelState = StateObject(wrappedValue: Skin2PanelState(document: document, skinIdentifier: skinIdentifier))
+        _panelState = StateObject(wrappedValue: Skin2PanelState(
+            document: document, skinIdentifier: skinIdentifier,
+            canToggle: panelFocus || Skin2PanelState.platformCanToggle
+        ))
         self.safeAreaOverride = safeAreaOverride
         self.document = document
         self.device = device
@@ -162,13 +173,17 @@ public struct Skin2SkinView: View {
                     let blend = blendedLayout(resolution, at: now)
                     layers(blend ?? resolution, states: drawnStates(at: now), cached: blend == nil)
                 }
-                #if os(iOS)
-                .overlay(
-                    Skin2TouchSurface(tester: tester, onSnapshot: { apply($0, tester: tester, resolution: resolution) },
-                                      onReleaseAll: onReleaseAll)
-                )
-                .overlay(handleAccessibility(resolution, tester: tester))
-                #endif
+                .overlay {
+                    if usesPanelFocus {
+                        Skin2PanelFocusOverlay(tester: tester, resolution: resolution, onInput: onInput) { toggle($0, from: resolution) }
+                    } else {
+                        #if os(iOS)
+                        Skin2TouchSurface(tester: tester, onSnapshot: { apply($0, tester: tester, resolution: resolution) },
+                                          onReleaseAll: onReleaseAll)
+                            .overlay(handleAccessibility(resolution, tester: tester))
+                        #endif
+                    }
+                }
                 .task(id: key) { onLayout?(resolution) }
                 .task(id: provided) {
                     // A task cancelled before it ran belongs to a view that is already gone.
