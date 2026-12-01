@@ -356,7 +356,8 @@ public struct TVOSSkinCatalogBrowserView: View {
                 HStack(spacing: 24) {
                     ForEach(followFeed.items.prefix(12)) { item in
                         NavigationLink(destination: catalogDetailDestination(for: item.family).onAppear { markShelfSeen() }) {
-                            TVOSSkinCard(family: item.family, glowIntensity: glowIntensity)
+                            TVOSSkinCard(family: item.family, glowIntensity: glowIntensity,
+                                         installed: store?.isInstalled(item.family) ?? false)
                                 .overlay(alignment: .topLeading) {
                                     if item.isUnseen {
                                         Circle()
