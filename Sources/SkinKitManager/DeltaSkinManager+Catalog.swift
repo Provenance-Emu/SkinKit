@@ -20,7 +20,7 @@ public extension DeltaSkinManager {
         familyIndex: SkinFamilyIndex? = nil
     ) async throws -> (any DeltaSkinProtocol)? {
         let registry = overrideRegistry
-        return try await importSkinPackage(from: file) { skin in
+        return try await importSkinPackage(from: file, catalogEntryId: entry.id) { skin in
             do {
                 try registry.persistSidecar(
                     for: skin.fileURL, entry: entry, skinIdentifier: skin.identifier, index: familyIndex

@@ -619,6 +619,7 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
 
     func importSkinPackage(
         from url: URL,
+        catalogEntryId: String? = nil,
         updateCatalogMetadata: (@Sendable (any DeltaSkinProtocol) -> Void)? = nil
     ) async throws -> any DeltaSkinProtocol {
         ILOG("skins: Starting skin import from: \(url.path)")
@@ -626,7 +627,7 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
 
         let (visible, changedMetadataPaths, scannedSkins, generation) = try await queue.asyncResult { [self] in
             let skinsDir = try self.skinsDirectory
-            let (installedURL, retired) = try installSkin(from: url, in: skinsDir)
+            let (installedURL, retired) = try installSkin(from: url, in: skinsDir, catalogEntryId: catalogEntryId)
             let installed = try loadSkinFromURLWithoutAdding(installedURL)
             try self.scanForSkins()
             let visible = lastScannedSkins.first { $0.identifier == installed.identifier } ?? installed
@@ -644,7 +645,7 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
         return visible
     }
 
-    private func installSkin(from source: URL, in directory: URL) throws -> (URL, [URL]) {
+    private func installSkin(from source: URL, in directory: URL, catalogEntryId: String?) throws -> (URL, [URL]) {
         let files = FileManager.default
         let staging = directory.appendingPathComponent(".import-\(UUID().uuidString)", isDirectory: true)
         try files.createDirectory(at: staging, withIntermediateDirectories: false)
@@ -662,8 +663,12 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
         let existing = try files.contentsOfDirectory(
             at: directory, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
         ).filter { candidate in
-            isProbableSkinPackageInDirectory(candidate)
-                && (try? DeltaSkin(fileURL: candidate))?.identifier == incoming.identifier
+            guard isProbableSkinPackageInDirectory(candidate),
+                  let previous = try? DeltaSkin(fileURL: candidate) else { return false }
+            if previous.identifier == incoming.identifier { return true }
+            guard let catalogEntryId, let metadata = overrideRegistry.readSidecar(for: candidate),
+                  metadata.catalogEntryId == catalogEntryId else { return false }
+            return metadata.skinIdentifier == nil || metadata.skinIdentifier == previous.identifier
         }.sorted { $0.lastPathComponent < $1.lastPathComponent }
 
         guard let installed = existing.first else {
@@ -686,38 +691,42 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
         let updated = URL(fileURLWithPath: installed.path, isDirectory: stagedType.isDirectory == true)
         let retired = existing.dropFirst()
         let retainedSidecar = SkinSystemOverrideRegistry.sidecarURL(for: installed)
-        let retiredSidecars = Set(retired.compactMap { package -> URL? in
-            let sidecar = SkinSystemOverrideRegistry.sidecarURL(for: package)
-            guard sidecar.path.caseInsensitiveCompare(retainedSidecar.path) != .orderedSame,
-                  files.fileExists(atPath: sidecar.path) else { return nil }
-            if let owner = overrideRegistry.readSidecar(for: package)?.skinIdentifier, owner != incoming.identifier {
-                return nil
-            }
-            return sidecar
-        })
-        let priorFiles = Array(existing.dropFirst(isSameType ? 1 : 0)) + Array(retiredSidecars)
-        var backups: [(original: URL, backup: URL)] = []
-        do {
-            for prior in priorFiles {
-                let backup = staging.appendingPathComponent(UUID().uuidString)
-                try files.moveItem(at: prior, to: backup)
-                backups.append((prior, backup))
-            }
-            if isSameType {
-                _ = try files.replaceItemAt(updated, withItemAt: staged)
-            } else {
-                try files.moveItem(at: staged, to: updated)
-            }
-        } catch {
-            for (original, backup) in backups {
-                do {
-                    try files.moveItem(at: backup, to: original)
-                } catch {
-                    canRemoveStaging = false
-                    ELOG("skins: Could not restore \(original.lastPathComponent) from \(backup.path): \(error)")
+        try overrideRegistry.withSidecarAccess {
+            let retiredSidecars = Set(retired.compactMap { package -> URL? in
+                let sidecar = SkinSystemOverrideRegistry.sidecarURL(for: package)
+                guard sidecar.path.caseInsensitiveCompare(retainedSidecar.path) != .orderedSame,
+                      files.fileExists(atPath: sidecar.path) else { return nil }
+                let metadata = overrideRegistry.readSidecar(for: package)
+                if let owner = metadata?.skinIdentifier, owner != incoming.identifier,
+                   catalogEntryId == nil || metadata?.catalogEntryId != catalogEntryId {
+                    return nil
                 }
+                return sidecar
+            })
+            let priorFiles = Array(existing.dropFirst(isSameType ? 1 : 0)) + Array(retiredSidecars)
+            var backups: [(original: URL, backup: URL)] = []
+            do {
+                for prior in priorFiles {
+                    let backup = staging.appendingPathComponent(UUID().uuidString)
+                    try files.moveItem(at: prior, to: backup)
+                    backups.append((prior, backup))
+                }
+                if isSameType {
+                    _ = try files.replaceItemAt(updated, withItemAt: staged)
+                } else {
+                    try files.moveItem(at: staged, to: updated)
+                }
+            } catch {
+                for (original, backup) in backups {
+                    do {
+                        try files.moveItem(at: backup, to: original)
+                    } catch {
+                        canRemoveStaging = false
+                        ELOG("skins: Could not restore \(original.lastPathComponent) from \(backup.path): \(error)")
+                    }
+                }
+                throw error
             }
-            throw error
         }
         return (updated, Array(retired))
     }
@@ -748,10 +757,12 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
 
             // Delete the file
             DLOG("Deleting skin at: \(skin.fileURL.path)")
-            try FileManager.default.removeItem(at: skin.fileURL)
             // Keep disk changes on the same queue as catalog installation.
             let sidecar = SkinSystemOverrideRegistry.sidecarURL(for: skin.fileURL)
-            try? FileManager.default.removeItem(at: sidecar)
+            try overrideRegistry.withSidecarAccess {
+                try FileManager.default.removeItem(at: skin.fileURL)
+                try? FileManager.default.removeItem(at: sidecar)
+            }
             deletedSkinURL = skin.fileURL
 
             // Rescan on this queue so lastScannedSkins is authoritative.

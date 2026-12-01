@@ -144,6 +144,11 @@ public actor SkinSystemOverrideRegistry {
     public static let noCatalog: CatalogProvider = { nil }
 
     private let catalogProvider: CatalogProvider
+    private nonisolated let sidecarLock = NSLock()
+
+    nonisolated func withSidecarAccess<Result>(_ body: () throws -> Result) rethrows -> Result {
+        try sidecarLock.withLock(body)
+    }
 
     /// Public initializer so tests and tooling can spin up a fresh registry
     /// without polluting the singleton's caches.
@@ -265,7 +270,9 @@ public actor SkinSystemOverrideRegistry {
             groupOrder: membership.groupOrder,
             variantLabel: membership.variantLabel
         )
-        try writeSidecar(sidecar, to: Self.sidecarURL(for: skinFileURL))
+        try withSidecarAccess {
+            try writeSidecar(sidecar, to: Self.sidecarURL(for: skinFileURL))
+        }
 
         return Set(sidecar.systems)
     }
@@ -298,13 +305,17 @@ public actor SkinSystemOverrideRegistry {
             if index == nil {
                 index = catalog.familyIndex
             }
-            guard let migrated = sidecar.migrated(using: catalog, index: index) else { continue }
-            do {
-                try writeSidecar(migrated, to: Self.sidecarURL(for: skin.fileURL))
-            } catch {
-                WLOG("SkinSystemOverrideRegistry: Could not migrate sidecar for '\(skin.name)': \(error)")
+            let current = withSidecarAccess { () -> SkinCatalogSidecar? in
+                guard let current = readSidecar(for: skin.fileURL) else { return nil }
+                guard let migrated = current.migrated(using: catalog, index: index) else { return current }
+                do {
+                    try writeSidecar(migrated, to: Self.sidecarURL(for: skin.fileURL))
+                } catch {
+                    WLOG("SkinSystemOverrideRegistry: Could not migrate sidecar for '\(skin.name)': \(error)")
+                }
+                return migrated
             }
-            if let membership = migrated.familyMembership, !membership.isStandalone {
+            if let membership = current?.familyMembership, !membership.isStandalone {
                 result[skin.identifier] = membership
             }
         }
@@ -315,7 +326,9 @@ public actor SkinSystemOverrideRegistry {
     /// associated with the skin.  Safe to call even when no sidecar exists.
     public func removeSidecar(for skinFileURL: URL, skinIdentifier _: String?) async {
         let url = Self.sidecarURL(for: skinFileURL)
-        try? FileManager.default.removeItem(at: url)
+        withSidecarAccess {
+            _ = try? FileManager.default.removeItem(at: url)
+        }
         forgetOverrides(for: skinFileURL)
     }
 

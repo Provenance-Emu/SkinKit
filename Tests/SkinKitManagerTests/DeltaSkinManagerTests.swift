@@ -209,6 +209,26 @@ final class DeltaSkinManagerTests {
         #expect(manager.overrideRegistry.readSidecar(for: visible)?.catalogEntryId == entry.id)
     }
 
+    @Test("A catalog update can replace its own skin when the archive identifier changes")
+    func catalogInstallReplacesPreviousIdentifier() async throws {
+        let manager = makeManager()
+        let entry = try TestSupport.entry(
+            id: "updated-catalog-entry", name: "Updated Catalog Entry", systems: ["sg1000"],
+            url: "https://example.com/updated-catalog-entry.deltaskin"
+        )
+        let downloads = scratch.appendingPathComponent("update")
+        try FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: false)
+        let fileName = entry.preferredLocalDownloadFileName()
+        let first = try TestSupport.zippedFixture("GBA-Test", into: scratch, as: fileName)
+        let updated = try TestSupport.zippedFixture("N64-Test", into: downloads, as: fileName)
+        let firstInstall = try await manager.installCatalogSkin(from: first, entry: entry)
+        let updatedInstall = try await manager.installCatalogSkin(from: updated, entry: entry)
+        #expect(firstInstall?.fileURL == updatedInstall?.fileURL)
+        #expect(try await identifiers(manager) == ["com.provenance.test.n64"])
+        let installed = try #require(updatedInstall)
+        #expect(manager.overrideRegistry.readSidecar(for: installed.fileURL)?.skinIdentifier == installed.identifier)
+    }
+
     @Test("Deleting a concurrently imported catalog skin leaves neither package nor sidecar")
     func concurrentCatalogDeleteLeavesNoOrphan() async throws {
         let manager = makeManager()
