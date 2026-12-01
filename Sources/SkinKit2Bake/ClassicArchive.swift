@@ -16,7 +16,10 @@ extension Skin2Baker {
                 if values.isSymbolicLink == true {
                     entries.skipDescendants()
                 } else if values.isRegularFile == true {
-                    let name = String(url.path.dropFirst(root.path.count + 1))
+                    // Directory enumeration may return a different absolute spelling of the
+                    // source path. Only the components below the assets directory belong in the ZIP.
+                    let relative = url.pathComponents.suffix(entries.level).joined(separator: "/")
+                    let name = "assets/" + relative
                     assets[name] = try Data(contentsOf: url)
                 }
             }

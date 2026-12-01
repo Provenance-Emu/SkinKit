@@ -111,3 +111,39 @@ func bundledOverlayHitOverlap() throws {
     #expect(items.first?.extendedEdges?.right == 12)
     #expect(DeltaSkinGameType.fromAnyString("com.provenance.neogeocd") == .neogeo)
 }
+
+@Test("A directory alias keeps the skin's relative asset names")
+func aliasedAssetDirectory() throws {
+    let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: temporary) }
+    let alias = temporary.appendingPathComponent("short")
+    let original = fixtures.appendingPathComponent("paint")
+    try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: original)
+    let result = try Skin2Baker.bake(sourceURL: alias.appendingPathComponent("skin.json"))
+    let expected = try Data(contentsOf: original.appendingPathComponent("assets/checker.png"))
+    #expect(!result.isEmpty)
+    for bundle in result {
+        #expect(bundle.files["assets/checker.png"] == expected)
+    }
+}
+
+#if os(macOS)
+@Test("The /tmp alias keeps asset names when enumeration uses /private/tmp")
+func privateTemporaryDirectoryAssetPaths() throws {
+    // Use /tmp explicitly because Foundation's default temporaryDirectory is under /var/folders.
+    let temporary = URL(fileURLWithPath: "/tmp", isDirectory: true)
+        .appendingPathComponent(UUID().uuidString, isDirectory: true)
+    let original = fixtures.appendingPathComponent("paint")
+    let fm = FileManager.default
+    try fm.copyItem(at: original, to: temporary)
+    defer { try? fm.removeItem(at: temporary) }
+
+    let result = try Skin2Baker.bake(sourceURL: temporary.appendingPathComponent("skin.json"))
+    let expected = try Data(contentsOf: original.appendingPathComponent("assets/checker.png"))
+    #expect(!result.isEmpty)
+    for bundle in result {
+        #expect(bundle.files["assets/checker.png"] == expected)
+    }
+}
+#endif
