@@ -95,7 +95,12 @@ public struct SkinCreatorIndex: Decodable, Sendable {
         if let slug = entry.creatorSlug {
             return slug
         }
-        guard let raw = entry.author else { return nil }
+        return slug(forAuthor: entry.author)
+    }
+
+    /// Resolve an author-only credit, including one saved before the directory was available.
+    public func slug(forAuthor raw: String?) -> String? {
+        guard let raw else { return nil }
         let author = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !author.isEmpty else { return nil }
         if let slug = slugsByAlias[raw] ?? slugsByAlias[author] {
@@ -103,6 +108,14 @@ public struct SkinCreatorIndex: Decodable, Sendable {
         }
         let local = SkinCreatorSlug.make(from: author)
         return local.isEmpty ? nil : local
+    }
+
+    /// An author-only credit whose local slug may later resolve to a directory alias.
+    public func unresolvedAuthor(for entry: SkinCatalogEntry) -> String? {
+        guard entry.creatorSlug == nil, let author = entry.author,
+              slugsByAlias[author] == nil,
+              slugsByAlias[author.trimmingCharacters(in: .whitespacesAndNewlines)] == nil else { return nil }
+        return author
     }
 
     /// The creator an entry belongs to, always a record the profile sheet can show.

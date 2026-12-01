@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import SkinCatalogKit
 @testable import SkinKitManager
 
 /// A settable clock the stores read.
@@ -58,6 +59,44 @@ struct CreatorFollowStoreTests {
     func keys() {
         #expect(CreatorFollowStore.followsKey == "com.provenance.skinkit.creatorFollows.v1")
         #expect(CreatorFollowStore.shelfSeenKey == "com.provenance.skinkit.creatorFollows.shelfSeen.v1")
+    }
+
+    @Test("A persisted offline follow resolves its alias and respects a later canonical unfollow")
+    func resolveOfflineAuthor() {
+        let device = Device(cloud: nil)
+        defer { device.cleanup() }
+        let index = SkinCreatorIndex(creators: [.init(slug: "artist", aliases: ["Old Name"])])
+        device.store.follow("old-name", unresolvedAuthor: "Old Name")
+        let store = device.relaunched()
+        store.resolveAuthors(using: index)
+        #expect(store.followedSlugs == ["artist"])
+        #expect(store.follows["old-name"]?.unfollowedAt != nil)
+        store.follow("old-name", unresolvedAuthor: "Old Name")
+        device.clock.advance(60)
+        store.unfollow("artist")
+        store.resolveAuthors(using: index)
+        #expect(store.followedSlugs.isEmpty)
+    }
+
+    @Test("Overlapping alias migrations preserve both identities across sync", arguments: [true, false])
+    func overlappingAliases(firstIsNewer: Bool) {
+        let device = Device(cloud: nil)
+        defer { device.cleanup() }
+        let store = device.store
+        let index = SkinCreatorIndex(creators: [.init(slug: "second", aliases: ["First"]),
+                                                .init(slug: "third", aliases: ["Second"])])
+        let authors = firstIsNewer ? ["Second", "First"] : ["First", "Second"]
+        for author in authors {
+            store.follow(author.lowercased(), unresolvedAuthor: author)
+            device.clock.advance(60)
+        }
+        store.resolveAuthors(using: .empty)
+        let staleReplica = store.follows
+        store.resolveAuthors(using: index)
+        #expect(store.followedSlugs == ["second", "third"])
+        #expect(store.follows["second"]?.unresolvedAuthor == nil)
+        #expect(CreatorFollowStore.merge(store.follows, staleReplica) == store.follows)
+        #expect(CreatorFollowStore.merge(staleReplica, store.follows) == store.follows)
     }
 
     @Test("Follow and unfollow")

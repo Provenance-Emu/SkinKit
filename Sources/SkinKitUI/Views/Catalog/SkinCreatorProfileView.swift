@@ -20,6 +20,7 @@ final class SkinCreatorProfileModel: ObservableObject {
     }
 
     @Published private(set) var creator: SkinCreator
+    @Published private(set) var unresolvedAuthor: String?
     @Published private(set) var families: [SkinFamily] = []
     /// Family facts over the whole catalog, so install labels match the store's.
     @Published private(set) var familyIndex: SkinFamilyIndex?
@@ -38,6 +39,7 @@ final class SkinCreatorProfileModel: ObservableObject {
         service: SkinCatalogService = .shared
     ) {
         self.credit = credit
+        self.unresolvedAuthor = credit.entry.creatorSlug == nil && !credit.creator.isClaimed ? credit.entry.author : nil
         self.creator = credit.creator
         self.directory = directory
         self.service = service
@@ -47,6 +49,7 @@ final class SkinCreatorProfileModel: ObservableObject {
     /// Fixture data for previews: nothing is fetched.
     init(creator: SkinCreator, families: [SkinFamily], familyIndex: SkinFamilyIndex?) {
         self.credit = nil
+        self.unresolvedAuthor = nil
         self.creator = creator
         self.families = families
         self.familyIndex = familyIndex
@@ -64,17 +67,16 @@ final class SkinCreatorProfileModel: ObservableObject {
         guard !isPreloaded else { return }
         phase = .loading
 
-        var index = SkinCreatorIndex.empty
-        if let fetched = try? await directory.index() {
-            index = fetched
-        } else if let cached = await directory.cachedIndex() {
-            index = cached
+        var directoryIndex = try? await directory.index()
+        if directoryIndex == nil {
+            directoryIndex = await directory.cachedIndex()
         }
-        if let credit {
-            creator = index.resolve(credit)
-        } else if let known = index.creator(for: creator.slug) {
-            creator = known
+        if let directoryIndex, let credit {
+            creator = directoryIndex.resolve(credit)
+            CreatorFollowStore.shared.resolveAuthors(using: directoryIndex)
+            unresolvedAuthor = directoryIndex.unresolvedAuthor(for: credit.entry)
         }
+        let index = directoryIndex ?? .empty
 
         do {
             let catalog = try await service.catalog()
@@ -154,7 +156,7 @@ public struct SkinCreatorProfileView: View {
                         followSlot
                         bioSection
                         linksSection
-                        badgesSlot
+                        creatorBadges
                         skinsSection
                     }
                     .padding(.bottom, 32)
@@ -254,7 +256,8 @@ public struct SkinCreatorProfileView: View {
     /// The Follow toggle (follow creators spec §3), with the empty-state line until the user follows.
     private var followSlot: some View {
         HStack(spacing: 12) {
-            SkinCreatorFollowButton(slug: model.creator.slug, displayName: model.creator.displayName)
+            SkinCreatorFollowButton(slug: model.creator.slug, displayName: model.creator.displayName,
+                                    unresolvedAuthor: model.unresolvedAuthor)
             if !followStore.isFollowing(model.creator.slug) {
                 Text("Follow to see new skins here")
                     .font(.system(size: 12))
@@ -265,11 +268,36 @@ public struct SkinCreatorProfileView: View {
         .padding(.horizontal, horizontalInset)
     }
 
-    /// Where the creator's badges row goes (gamification design, SkinKit#69 and #70). `creator.badges`
-    /// and `creator.stats` are already decoded. Empty until that lands.
     @ViewBuilder
-    private var badgesSlot: some View {
-        EmptyView()
+    private var creatorBadges: some View {
+        let creator = model.creator
+        let badges = SkinBadgeCatalog.bundled.displayBadges(for: creator).filter {
+            creator.isClaimed || $0.id == "creator.first-release" || $0.stem == "creator.systems"
+        }
+        if !badges.isEmpty || !creator.isClaimed {
+            VStack(alignment: .leading, spacing: 10) {
+                if !badges.isEmpty {
+                    sectionHeader("BADGES")
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: avatarSize * 2), alignment: .leading)], alignment: .leading) {
+                        ForEach(badges) { badge in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Label(badge.title, systemImage: badge.symbol ?? SkinBadgeCatalog.genericSymbol)
+                                    .font(.subheadline)
+                                if let detail = badge.detail, !detail.isEmpty {
+                                    Text(detail).font(.caption)
+                                }
+                            }
+                            .accessibilityElement(children: .combine)
+                        }
+                    }
+                }
+                if !creator.isClaimed {
+                    Text("Claim your profile to see all badges.")
+                        .font(.caption)
+                }
+            }
+            .padding(.horizontal, horizontalInset)
+        }
     }
 
     // MARK: - Bio, socials and links

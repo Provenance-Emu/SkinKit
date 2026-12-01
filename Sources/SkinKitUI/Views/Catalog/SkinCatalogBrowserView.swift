@@ -235,6 +235,7 @@ public struct SkinCatalogBrowserView: View {
             // Creator profiles and follows install into Provenance's library: not in a store.
             guard store == nil else { return }
             creatorIndex = try? await SkinCreatorDirectory.shared.index()
+            if let creatorIndex { followStore.resolveAuthors(using: creatorIndex) }
         }
         .task(id: followShelfKey) {
             guard store == nil else { return }
@@ -917,7 +918,12 @@ public struct SkinCatalogBrowserView: View {
             _ = try await SkinCatalogService.shared.catalog(forceRefresh: true)
             // The directory is refreshed with the catalog.
             let refreshedCreators = try? await SkinCreatorDirectory.shared.index(forceRefresh: true)
-            await MainActor.run { creatorIndex = refreshedCreators ?? creatorIndex }
+            await MainActor.run {
+                if let refreshedCreators {
+                    creatorIndex = refreshedCreators
+                    followStore.resolveAuthors(using: refreshedCreators)
+                }
+            }
             let systems = try await SkinCatalogService.shared.availableSystems()
             await MainActor.run {
                 availableSystems = systems
