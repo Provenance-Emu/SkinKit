@@ -79,4 +79,18 @@ struct DisplaySkinTests {
         #expect(resolution.controls.map(\.id) == ["pad"])
         #expect(resolution.provided.inputs.isEmpty)
     }
+
+    @Test("Display panels can send classic inputs from another system")
+    func acceptsInputsAcrossSystems() {
+        let source = skinJSON(children: #"""
+        {"type":"screen","id":"tube"},
+        {"type":"group","id":"service","panel":{"name":"service"},
+         "children":[{"type":"control","id":"button","kind":"button","input":"c",
+                      "layout":{"frame":[100,100,80,80]}}]}
+        """#, extra: #""display":{}"#, gameTypes: #"["com.rileytestut.delta.game.snes"]"#, requires: #"["panels"]"#)
+        #expect(Skin2Validator.validate(data: Data(source.utf8)).isValid)
+
+        let unknownInput = source.replacingOccurrences(of: #""input":"c""#, with: #""input":"arcade.unknown""#)
+        #expect(Skin2Validator.validate(data: Data(unknownInput.utf8)).errors.contains { $0.message.contains("not a semantic input") })
+    }
 }

@@ -421,6 +421,8 @@ public struct Skin2ValidationReport: Sendable {
             guard let kind = n.kind else { return }
             if n.id == nil { error(p, "a control needs an id\(suffix)") }
             let names = n.inputNames
+            // Display skins can surround the game picture of any host system.
+            let gameTypes = doc.display == nil ? doc.gameTypes : []
             if case .directions? = n.input, kind != .dpad {
                 error(p + "/input", "only a d-pad takes {up, down, left, right}\(suffix)")
             }
@@ -455,7 +457,7 @@ public struct Skin2ValidationReport: Sendable {
                     error(p, "\"\(name)\" is not an app action (\(Skin2Inputs.actions.sorted().joined(separator: ", ")))\(suffix)")
                 }
             case .button, .trigger, .dpad, .thumbstick:
-                for gt in doc.gameTypes {
+                for gt in gameTypes {
                     guard let system = Skin2Inputs.inputs(forGameType: gt) else { continue }
                     for name in names where !system.contains(name) && !Skin2Inputs.common.contains(name) && !Skin2Inputs.actions.contains(name)
                         && !Skin2SemanticInputs.isSemantic(name) {
@@ -471,7 +473,7 @@ public struct Skin2ValidationReport: Sendable {
                 } else {
                     if click.isEmpty { error(p + "/click", "click names an input, like l3 or r3\(suffix)") }
                     if names.contains(click) { error(p + "/click", "click \"\(click)\" is also one of the stick's axes\(suffix)") }
-                    for gt in doc.gameTypes {
+                    for gt in gameTypes {
                         guard let system = Skin2Inputs.inputs(forGameType: gt) else { continue }
                         if !click.isEmpty, !system.contains(click), !Skin2Inputs.common.contains(click), !Skin2Inputs.actions.contains(click) {
                             error(p + "/click", "\"\(click)\" is not an input of game type \(gt)\(suffix)")
