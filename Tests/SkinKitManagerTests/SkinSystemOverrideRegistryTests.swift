@@ -87,6 +87,29 @@ struct SkinSystemOverrideRegistryTests {
         #expect(SkinSystemOverrideRegistry.shared.readSidecar(for: skinURL) == nil)
     }
 
+    @Test("A legacy migration cannot overwrite an overlapping catalog install")
+    func migrationPreservesNewInstallationMetadata() async throws {
+        let dir = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("sample.deltaskin")
+        let skin = StubSkin(identifier: "sample", name: "Sample", gameType: .gba, fileURL: url)
+        let oldEntry = try TestSupport.entry(id: "old-entry", name: "Old", systems: ["gba"], url: "https://example.com/old.deltaskin")
+        let newEntry = try TestSupport.entry(id: "new-entry", name: "New", systems: ["nes"], url: "https://example.com/new.deltaskin")
+        let catalog = SkinCatalog(skins: [oldEntry])
+        let registry = SkinSystemOverrideRegistry()
+        let old = SkinCatalogSidecar(
+            version: 1, catalogEntryId: oldEntry.id, skinIdentifier: skin.identifier,
+            name: skin.name, systems: ["gba"], gameTypeIdentifier: nil
+        )
+        try JSONEncoder().encode(old).write(to: SkinSystemOverrideRegistry.sidecarURL(for: url))
+        async let migration = registry.familyMemberships(for: [skin], catalog: catalog)
+        try registry.persistSidecar(for: url, entry: newEntry, skinIdentifier: skin.identifier, index: nil)
+        _ = await migration
+        let current = try #require(registry.readSidecar(for: url))
+        #expect(current.catalogEntryId == newEntry.id)
+        #expect(current.systems == ["nes"])
+    }
+
     // MARK: - Write / Remove Lifecycle
 
     @Test("writeSidecar persists json and warms in-memory cache")
@@ -224,6 +247,34 @@ struct SkinSystemOverrideRegistryTests {
     }
 
     // MARK: - New: the injected catalog fallback
+
+    @Test("Catalog results cache under a linked folder's real path")
+    func catalogFallbackCachesLinkedParent() async throws {
+        let root = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let directory = root.appendingPathComponent("skins", isDirectory: true)
+        let linked = root.appendingPathComponent("linked", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        try FileManager.default.createSymbolicLink(at: linked, withDestinationURL: directory)
+        let entry = try TestSupport.entry(
+            id: "linked-skin", name: "Linked Skin", systems: ["sg1000"],
+            url: "https://example.com/linked-skin.deltaskin"
+        )
+        let catalog = SkinCatalog(skins: [entry])
+        let counter = CallCounter()
+        let registry = SkinSystemOverrideRegistry(catalogProvider: {
+            await counter.increment()
+            return catalog
+        })
+        for folder in [linked, directory] {
+            let skin = StubSkin(
+                identifier: entry.id, name: entry.name, gameType: .gba,
+                fileURL: folder.appendingPathComponent("linked-skin.deltaskin")
+            )
+            #expect(await registry.systemCodes(for: skin) == ["sg1000"])
+        }
+        #expect(await counter.count == 1)
+    }
 
     @Test("Falls back to the injected catalog when there is no sidecar")
     func catalogFallback() async throws {

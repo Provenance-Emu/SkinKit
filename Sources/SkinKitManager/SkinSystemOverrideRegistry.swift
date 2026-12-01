@@ -144,6 +144,11 @@ public actor SkinSystemOverrideRegistry {
     public static let noCatalog: CatalogProvider = { nil }
 
     private let catalogProvider: CatalogProvider
+    private nonisolated let sidecarLock = NSLock()
+
+    nonisolated func withSidecarAccess<Result>(_ body: () throws -> Result) rethrows -> Result {
+        try sidecarLock.withLock(body)
+    }
 
     /// Public initializer so tests and tooling can spin up a fresh registry
     /// without polluting the singleton's caches.
@@ -156,7 +161,7 @@ public actor SkinSystemOverrideRegistry {
 
     // MARK: - Caches
 
-    /// skin.fileURL.standardizedFileURL.path -> override codes.
+    /// Installed package path to override codes.
     ///
     /// Path is the key because installed skins can share or omit an identifier.
     private var overridesByPath: [String: Set<String>] = [:]
@@ -218,7 +223,7 @@ public actor SkinSystemOverrideRegistry {
     /// The codes already known for `skin` without a catalog: the in-memory cache, then its sidecar.
     /// `nil` when neither has any.
     private func storedCodes(for skin: any DeltaSkinProtocol) -> Set<String>? {
-        let pathKey = skin.fileURL.standardizedFileURL.path
+        let pathKey = Self.pathKey(for: skin.fileURL)
         if let cached = overridesByPath[pathKey], !cached.isEmpty {
             return cached
         }
@@ -243,6 +248,17 @@ public actor SkinSystemOverrideRegistry {
         skinIdentifier: String?,
         index: SkinFamilyIndex? = nil
     ) async throws {
+        let codes = try persistSidecar(for: skinFileURL, entry: entry, skinIdentifier: skinIdentifier, index: index)
+        overridesByPath[Self.pathKey(for: skinFileURL)] = codes
+    }
+
+    @discardableResult
+    nonisolated func persistSidecar(
+        for skinFileURL: URL,
+        entry: SkinCatalogEntry,
+        skinIdentifier: String?,
+        index: SkinFamilyIndex?
+    ) throws -> Set<String> {
         let membership = SkinFamilyMembership(entry: entry, index: index)
         let sidecar = SkinCatalogSidecar(
             catalogEntryId: entry.id,
@@ -254,11 +270,11 @@ public actor SkinSystemOverrideRegistry {
             groupOrder: membership.groupOrder,
             variantLabel: membership.variantLabel
         )
-        try writeSidecar(sidecar, to: Self.sidecarURL(for: skinFileURL))
+        try withSidecarAccess {
+            try writeSidecar(sidecar, to: Self.sidecarURL(for: skinFileURL))
+        }
 
-        let codes = Self.normalize(sidecar.systems)
-        let pathKey = skinFileURL.standardizedFileURL.path
-        overridesByPath[pathKey] = codes
+        return Set(sidecar.systems)
     }
 
     /// Each skin's variant-family membership, keyed by skin identifier, for grouping a picker.
@@ -289,13 +305,17 @@ public actor SkinSystemOverrideRegistry {
             if index == nil {
                 index = catalog.familyIndex
             }
-            guard let migrated = sidecar.migrated(using: catalog, index: index) else { continue }
-            do {
-                try writeSidecar(migrated, to: Self.sidecarURL(for: skin.fileURL))
-            } catch {
-                WLOG("SkinSystemOverrideRegistry: Could not migrate sidecar for '\(skin.name)': \(error)")
+            let current = withSidecarAccess { () -> SkinCatalogSidecar? in
+                guard let current = readSidecar(for: skin.fileURL) else { return nil }
+                guard let migrated = current.migrated(using: catalog, index: index) else { return current }
+                do {
+                    try writeSidecar(migrated, to: Self.sidecarURL(for: skin.fileURL))
+                } catch {
+                    WLOG("SkinSystemOverrideRegistry: Could not migrate sidecar for '\(skin.name)': \(error)")
+                }
+                return migrated
             }
-            if let membership = migrated.familyMembership, !membership.isStandalone {
+            if let membership = current?.familyMembership, !membership.isStandalone {
                 result[skin.identifier] = membership
             }
         }
@@ -306,9 +326,20 @@ public actor SkinSystemOverrideRegistry {
     /// associated with the skin.  Safe to call even when no sidecar exists.
     public func removeSidecar(for skinFileURL: URL, skinIdentifier _: String?) async {
         let url = Self.sidecarURL(for: skinFileURL)
-        try? FileManager.default.removeItem(at: url)
-        let pathKey = skinFileURL.standardizedFileURL.path
-        overridesByPath.removeValue(forKey: pathKey)
+        withSidecarAccess {
+            _ = try? FileManager.default.removeItem(at: url)
+        }
+        forgetOverrides(for: skinFileURL)
+    }
+
+    func forgetOverrides(for skinFileURL: URL) {
+        overridesByPath.removeValue(forKey: Self.pathKey(for: skinFileURL))
+    }
+
+    private static func pathKey(for url: URL) -> String {
+        // Resolve aliases in the parent even after the package itself has been removed.
+        url.deletingLastPathComponent().resolvingSymlinksInPath()
+            .appendingPathComponent(url.lastPathComponent).standardizedFileURL.path
     }
 
     /// Drops every cached override.  Tests and tooling use this to start fresh.
@@ -334,7 +365,7 @@ public actor SkinSystemOverrideRegistry {
     }
 
     /// Writes the sidecar atomically, creating intermediate directories if needed.
-    private func writeSidecar(_ sidecar: SkinCatalogSidecar, to url: URL) throws {
+    private nonisolated func writeSidecar(_ sidecar: SkinCatalogSidecar, to url: URL) throws {
         let directory = url.deletingLastPathComponent()
         if !FileManager.default.fileExists(atPath: directory.path) {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -364,7 +395,7 @@ public actor SkinSystemOverrideRegistry {
         guard let systems = index.systems(matching: skin) else { return [] }
         let codes = Self.normalize(systems)
         if !codes.isEmpty {
-            overridesByPath[skin.fileURL.standardizedFileURL.path] = codes
+            overridesByPath[Self.pathKey(for: skin.fileURL)] = codes
         }
         return codes
     }

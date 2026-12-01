@@ -442,16 +442,16 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
         // Compare against the MainActor-confined `lastAppliedGeneration` to avoid
         // reading queue-confined `scanGeneration` from a different actor context.
         Task { @MainActor in
-            guard generation > self.lastAppliedGeneration else {
-                ILOG("skins: Skipping stale MainActor update (generation \(generation) already superseded)")
-                return
-            }
-            self.lastAppliedGeneration = generation
-            ILOG("skins: Updating loadedSkins with \(scannedSkins.count) skins on main thread")
-            self.loadedSkins = scannedSkins
-            self.skinsAreLoaded = true
-            ILOG("skins: loadedSkins updated on main thread")
+            self.publishScannedSkins(scannedSkins, generation: generation)
         }
+    }
+
+    @MainActor
+    func publishScannedSkins(_ skins: [any DeltaSkinProtocol], generation: Int) {
+        guard generation > lastAppliedGeneration else { return }
+        lastAppliedGeneration = generation
+        loadedSkins = skins
+        skinsAreLoaded = true
     }
 
     /// Load a skin from URL without adding to loadedSkins (for use during scan)
@@ -495,10 +495,7 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
         // Use MainActor-confined `lastAppliedGeneration` for the stale-update guard
         // to avoid cross-thread reads of queue-confined `scanGeneration`.
         Task { @MainActor in
-            guard generation > self.lastAppliedGeneration else { return }
-            self.lastAppliedGeneration = generation
-            self.loadedSkins = snapshot
-            self.skinsAreLoaded = true
+            self.publishScannedSkins(snapshot, generation: generation)
         }
         return skin
     }
@@ -598,20 +595,15 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
     public func reloadSkins() async {
         ILOG("skins: reloadSkins() called")
         do {
-            let scannedSkins: [any DeltaSkinProtocol] = try await queue.asyncResult {
+            let (scannedSkins, generation) = try await queue.asyncResult {
                 // Force rescan
                 ILOG("skins: Forcing rescan of skins")
                 self.hasScanned = false
                 try self.scanForSkins()
-                return self.lastScannedSkins
+                return (self.lastScannedSkins, self.scanGeneration)
             }
-            // Apply results on MainActor synchronously so callers can rely
-            // on loadedSkins being up-to-date when reloadSkins() returns.
-            await MainActor.run {
-                self.loadedSkins = scannedSkins
-                self.skinsAreLoaded = true
-                self.objectWillChange.send()
-            }
+            publishScannedSkins(scannedSkins, generation: generation)
+            objectWillChange.send()
             ILOG("skins: reloadSkins() completed successfully with \(scannedSkins.count) skins")
         } catch {
             ELOG("skins: Failed to reload skins: \(error)")
@@ -622,46 +614,121 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
     /// After this method returns, `loadedSkins` is guaranteed to contain the
     /// newly imported skin (the MainActor update is awaited, not fire-and-forget).
     public func importSkin(from url: URL) async throws {
+        _ = try await importSkinPackage(from: url)
+    }
+
+    func importSkinPackage(
+        from url: URL,
+        catalogEntryId: String? = nil,
+        updateCatalogMetadata: (@Sendable (any DeltaSkinProtocol) -> Void)? = nil
+    ) async throws -> any DeltaSkinProtocol {
         ILOG("skins: Starting skin import from: \(url.path)")
         defer { DeltaSkin.clearRepresentationCache() }
 
-        let scannedSkins: [any DeltaSkinProtocol] = try await queue.asyncResult { [self] in
-            // Get destination in the skins directory
+        let (visible, changedMetadataPaths, scannedSkins, generation) = try await queue.asyncResult { [self] in
             let skinsDir = try self.skinsDirectory
-            let destinationURL = skinsDir.appendingPathComponent(url.lastPathComponent)
-            ILOG("skins: Import destination: \(destinationURL.path)")
-
-            // Remove existing file if needed
-            if FileManager.default.fileExists(atPath: destinationURL.path) {
-                ILOG("skins: Removing existing skin at: \(destinationURL.path)")
-                try FileManager.default.removeItem(at: destinationURL)
-            }
-
-            // Copy to skins directory
-            ILOG("skins: Copying skin to: \(destinationURL.path)")
-            try FileManager.default.copyItem(at: url, to: destinationURL)
-
-            do {
-                _ = try self.loadSkinFromURLWithoutAdding(destinationURL)
-            } catch {
-                ELOG("skins: Imported file failed validation (not a readable Delta skin): \(destinationURL.lastPathComponent) — \(error)")
-                try? FileManager.default.removeItem(at: destinationURL)
-                throw error
-            }
-
-            ILOG("skins: Skin import validated and completed successfully")
-
-            // Scan to reload all skins
+            let (installedURL, retired) = try installSkin(from: url, in: skinsDir, catalogEntryId: catalogEntryId)
+            let installed = try loadSkinFromURLWithoutAdding(installedURL)
             try self.scanForSkins()
-            return self.lastScannedSkins
+            let visible = lastScannedSkins.first { $0.identifier == installed.identifier } ?? installed
+            updateCatalogMetadata?(visible)
+            let changedMetadataPaths = updateCatalogMetadata == nil ? retired : retired + [visible.fileURL]
+            return (visible, changedMetadataPaths, self.lastScannedSkins, self.scanGeneration)
+        }
+        for url in changedMetadataPaths {
+            await overrideRegistry.forgetOverrides(for: url)
         }
 
         // Apply to loadedSkins synchronously on MainActor so callers see the
         // new skin immediately (no fire-and-forget race).
-        await MainActor.run {
-            self.loadedSkins = scannedSkins
-            self.skinsAreLoaded = true
+        await publishScannedSkins(scannedSkins, generation: generation)
+        return visible
+    }
+
+    private func installSkin(from source: URL, in directory: URL, catalogEntryId: String?) throws -> (URL, [URL]) {
+        let files = FileManager.default
+        let staging = directory.appendingPathComponent(".import-\(UUID().uuidString)", isDirectory: true)
+        try files.createDirectory(at: staging, withIntermediateDirectories: false)
+        var canRemoveStaging = true
+        defer {
+            if canRemoveStaging { try? files.removeItem(at: staging) }
         }
+
+        let staged = staging.appendingPathComponent(source.lastPathComponent)
+        try files.copyItem(at: source, to: staged)
+        let incoming = try loadSkinFromURLWithoutAdding(staged)
+        let destination = directory.appendingPathComponent(source.lastPathComponent)
+
+        let stagedType = try staged.resourceValues(forKeys: [.isDirectoryKey])
+        let existing = try files.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
+        ).filter { candidate in
+            guard isProbableSkinPackageInDirectory(candidate),
+                  let previous = try? DeltaSkin(fileURL: candidate) else { return false }
+            if previous.identifier == incoming.identifier { return true }
+            guard let catalogEntryId, let metadata = overrideRegistry.readSidecar(for: candidate),
+                  metadata.catalogEntryId == catalogEntryId else { return false }
+            return metadata.skinIdentifier == nil || metadata.skinIdentifier == previous.identifier
+        }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+
+        guard let installed = existing.first else {
+            // The shared archive may have been renamed to match a different installed skin.
+            var available = destination
+            var suffix = 2
+            while files.fileExists(atPath: available.path) {
+                available = directory.appendingPathComponent(
+                    "\(destination.deletingPathExtension().lastPathComponent)-\(suffix).\(destination.pathExtension)"
+                )
+                suffix += 1
+            }
+            try files.moveItem(at: staged, to: available)
+            return (available, [])
+        }
+
+        // Retire legacy duplicates only when replacement succeeds. A directory-to-archive swap
+        // also needs to move the original aside because the items have different types.
+        let isSameType = try installed.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == stagedType.isDirectory
+        let updated = URL(fileURLWithPath: installed.path, isDirectory: stagedType.isDirectory == true)
+        let retired = existing.dropFirst()
+        let retainedSidecar = SkinSystemOverrideRegistry.sidecarURL(for: installed)
+        try overrideRegistry.withSidecarAccess {
+            let retiredSidecars = Set(retired.compactMap { package -> URL? in
+                let sidecar = SkinSystemOverrideRegistry.sidecarURL(for: package)
+                guard sidecar.path.caseInsensitiveCompare(retainedSidecar.path) != .orderedSame,
+                      files.fileExists(atPath: sidecar.path) else { return nil }
+                let metadata = overrideRegistry.readSidecar(for: package)
+                if let owner = metadata?.skinIdentifier, owner != incoming.identifier,
+                   catalogEntryId == nil || metadata?.catalogEntryId != catalogEntryId {
+                    return nil
+                }
+                return sidecar
+            })
+            let priorFiles = Array(existing.dropFirst(isSameType ? 1 : 0)) + Array(retiredSidecars)
+            var backups: [(original: URL, backup: URL)] = []
+            do {
+                for prior in priorFiles {
+                    let backup = staging.appendingPathComponent(UUID().uuidString)
+                    try files.moveItem(at: prior, to: backup)
+                    backups.append((prior, backup))
+                }
+                if isSameType {
+                    _ = try files.replaceItemAt(updated, withItemAt: staged)
+                } else {
+                    try files.moveItem(at: staged, to: updated)
+                }
+            } catch {
+                for (original, backup) in backups {
+                    do {
+                        try files.moveItem(at: backup, to: original)
+                    } catch {
+                        canRemoveStaging = false
+                        ELOG("skins: Could not restore \(original.lastPathComponent) from \(backup.path): \(error)")
+                    }
+                }
+                throw error
+            }
+        }
+        return (updated, Array(retired))
     }
 
     /// Check if a skin can be deleted (i.e., it's in the skins directory and not bundled)
@@ -677,7 +744,7 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
         /// Captured outside the queue closure so we can drop the catalog sidecar
         /// after the queue work completes (the registry is an actor).
         var deletedSkinURL: URL?
-        let scannedSkins: [any DeltaSkinProtocol] = try await queue.asyncResult { [self] in
+        let (scannedSkins, generation) = try await queue.asyncResult { [self] in
             // Find the skin (use lastScannedSkins for immediate access on this queue)
             guard let skin = self.lastScannedSkins.first(where: { $0.identifier == identifier }) else {
                 throw DeltaSkinError.notFound
@@ -690,26 +757,26 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
 
             // Delete the file
             DLOG("Deleting skin at: \(skin.fileURL.path)")
-            try FileManager.default.removeItem(at: skin.fileURL)
+            // Keep disk changes on the same queue as catalog installation.
+            let sidecar = SkinSystemOverrideRegistry.sidecarURL(for: skin.fileURL)
+            try overrideRegistry.withSidecarAccess {
+                try FileManager.default.removeItem(at: skin.fileURL)
+                try? FileManager.default.removeItem(at: sidecar)
+            }
             deletedSkinURL = skin.fileURL
 
             // Rescan on this queue so lastScannedSkins is authoritative.
             self.hasScanned = false
             try self.scanForSkins()
-            return self.lastScannedSkins
+            return (self.lastScannedSkins, self.scanGeneration)
         }
 
-        /// Drop the matching `<stem>.skinmeta` sidecar so cloud syncers stop
-        /// replicating stale metadata for a skin that no longer exists locally.
         if let url = deletedSkinURL {
-            await overrideRegistry.removeSidecar(for: url, skinIdentifier: identifier)
+            await overrideRegistry.forgetOverrides(for: url)
         }
 
         // Apply to loadedSkins synchronously so callers see the deletion immediately.
-        await MainActor.run {
-            self.loadedSkins = scannedSkins
-            self.skinsAreLoaded = true
-        }
+        await publishScannedSkins(scannedSkins, generation: generation)
     }
 
     /// The registry that holds catalog-derived system overrides and the `.skinmeta` sidecars.
