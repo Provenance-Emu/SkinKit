@@ -51,7 +51,7 @@ public struct DeltaSkinExporter {
     ///   - skin: Source skin (only `fileURL` and `jsonRepresentation` are used).
     ///   - traits: Selects which representation's items to patch.
     ///   - modifiedFrames: Button index → new CGRect in mappingSize-unit coordinates.
-    /// - Returns: URL of the new .deltaskin in the temp directory.
+    /// - Returns: URL of the edited skin package in the temp directory.
     public static func export(
         skin: any DeltaSkinProtocol,
         traits: DeltaSkinTraits,
@@ -200,8 +200,9 @@ public struct DeltaSkinExporter {
     private static func archiveFilename(for skin: any DeltaSkinProtocol, json: [String: Any]) -> String {
         if isLayoutEditsExport(skin) {
             let existingName = DeltaSkinManager.importedSourceName(for: skin.fileURL) ?? skin.fileURL.lastPathComponent
-            if existingName.lowercased().hasSuffix(".deltaskin"),
-               URL(fileURLWithPath: existingName).lastPathComponent == existingName {
+            let file = URL(fileURLWithPath: existingName)
+            if file.lastPathComponent == existingName,
+               DeltaSkinManager.Configuration.defaultSkinExtensions.contains(file.pathExtension.lowercased()) {
                 return existingName
             }
         }
