@@ -21,7 +21,7 @@ extension UIImage {
 
         let pageRect = page.getBoxRect(.mediaBox)
 
-        let format = UIGraphicsImageRendererFormat.default()
+        let format = UIGraphicsImageRendererFormat.preferred()
         format.opaque = !preserveTransparency
         let finalSize: CGSize
         let scale: CGFloat

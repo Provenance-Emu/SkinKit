@@ -21,7 +21,7 @@ public extension UIImage {
         guard targetSize.width > 0, targetSize.height > 0 else { return nil }
         guard let rendered = renderer.render(size: targetSize),
               let cgImage = rendered.cgImage else { return nil }
-        self.init(cgImage: cgImage, scale: UIGraphicsImageRendererFormat.default().scale, orientation: .up)
+        self.init(cgImage: cgImage, scale: UIGraphicsImageRendererFormat.preferred().scale, orientation: .up)
     }
 }
 
@@ -84,7 +84,7 @@ final class SVGRenderer: NSObject, XMLParserDelegate {
     // MARK: - Rendering
 
     func render(size: CGSize) -> UIImage? {
-        let scale = UIGraphicsImageRendererFormat.default().scale
+        let scale = UIGraphicsImageRendererFormat.preferred().scale
         let format = UIGraphicsImageRendererFormat()
         format.scale = scale
         format.opaque = false

@@ -74,7 +74,7 @@ extension DeltaSkin: DeltaSkinRenderable {
         let modStamp = ((try? fileURL.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate)
             .map { String(Int($0.timeIntervalSince1970)) } ?? "0"
         let sizeStamp = renderSize.map { "\(Int($0.width))x\(Int($0.height))" } ?? "native"
-        let raw = "\(Self.rasterCacheRevision)|\(identifier)|\(assetName)|\(traits.device.rawValue)|\(traits.displayType.rawValue)|\(traits.orientation.rawValue)|\(sizeStamp)|@\(UIGraphicsImageRendererFormat.default().scale)|\(modStamp)"
+        let raw = "\(Self.rasterCacheRevision)|\(identifier)|\(assetName)|\(traits.device.rawValue)|\(traits.displayType.rawValue)|\(traits.orientation.rawValue)|\(sizeStamp)|@\(UIGraphicsImageRendererFormat.preferred().scale)|\(modStamp)"
         return dir.appendingPathComponent(Self.stableHash(raw)).appendingPathExtension("png")
     }
 
@@ -83,7 +83,7 @@ extension DeltaSkin: DeltaSkinRenderable {
     /// Fully transparent rasters are treated as misses and deleted. Those were written when a PDF
     /// page's media box origin pushed the artwork off the canvas.
     private func loadFromDiskCache(_ url: URL?, scale: CGFloat? = nil) -> UIImage? {
-        guard let url, let data = try? Data(contentsOf: url), let image = UIImage(data: data, scale: scale ?? UIGraphicsImageRendererFormat.default().scale) else { return nil }
+        guard let url, let data = try? Data(contentsOf: url), let image = UIImage(data: data, scale: scale ?? UIGraphicsImageRendererFormat.preferred().scale) else { return nil }
         guard image.hasVisibleContent else {
             try? FileManager.default.removeItem(at: url)
             return nil
@@ -151,8 +151,8 @@ extension DeltaSkin: DeltaSkinRenderable {
         let thumbSize = CGSize(width: max(1, (source.width * fit).rounded()), height: max(1, (source.height * fit).rounded()))
         // Canvas size in points such that pixels = thumbSize * thumbnailPixelScale at the screen scale.
         let canvas = CGSize(
-            width: thumbSize.width * Self.thumbnailPixelScale / UIGraphicsImageRendererFormat.default().scale,
-            height: thumbSize.height * Self.thumbnailPixelScale / UIGraphicsImageRendererFormat.default().scale
+            width: thumbSize.width * Self.thumbnailPixelScale / UIGraphicsImageRendererFormat.preferred().scale,
+            height: thumbSize.height * Self.thumbnailPixelScale / UIGraphicsImageRendererFormat.preferred().scale
         )
 
         let candidates = assetCandidates(for: rep, traits: traits)
@@ -172,7 +172,7 @@ extension DeltaSkin: DeltaSkinRenderable {
                     rendered = UIImage(svgData: data, size: canvas)
                 } else if let full = UIImage(data: data) {
                     let format = UIGraphicsImageRendererFormat()
-                    format.scale = UIGraphicsImageRendererFormat.default().scale
+                    format.scale = UIGraphicsImageRendererFormat.preferred().scale
                     rendered = UIGraphicsImageRenderer(size: canvas, format: format).image { _ in
                         full.draw(in: CGRect(origin: .zero, size: canvas))
                     }
@@ -252,7 +252,7 @@ extension DeltaSkin: DeltaSkinRenderable {
                         continue
                     }
                 } else {
-                    decodedImage = UIImage(data: data, scale: UIGraphicsImageRendererFormat.default().scale)
+                    decodedImage = UIImage(data: data, scale: UIGraphicsImageRendererFormat.preferred().scale)
                     if decodedImage == nil {
                         lastError = DeltaSkinError.invalidPNG
                         continue
@@ -311,7 +311,7 @@ extension DeltaSkin: DeltaSkinRenderable {
                     throw DeltaSkinError.invalidSVG
                 }
             } else {
-                decodedImage = UIImage(data: assetData, scale: UIGraphicsImageRendererFormat.default().scale)
+                decodedImage = UIImage(data: assetData, scale: UIGraphicsImageRendererFormat.preferred().scale)
                 guard decodedImage != nil else {
                     throw DeltaSkinError.invalidPNG
                 }
@@ -356,7 +356,7 @@ extension DeltaSkin: DeltaSkinRenderable {
             guard named.hasSuffix(".pdf"), let dir = Self.diskCacheDirectory else { return nil }
             let modStamp = ((try? fileURL.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate)
                 .map { String(Int($0.timeIntervalSince1970)) } ?? "0"
-            let raw = "\(identifier)|thumbstick|\(named)|@\(UIGraphicsImageRendererFormat.default().scale)|\(modStamp)"
+            let raw = "\(identifier)|thumbstick|\(named)|@\(UIGraphicsImageRendererFormat.preferred().scale)|\(modStamp)"
             return dir.appendingPathComponent(Self.stableHash(raw)).appendingPathExtension("png")
         }()
         if let diskImage = loadFromDiskCache(tsDiskURL) {

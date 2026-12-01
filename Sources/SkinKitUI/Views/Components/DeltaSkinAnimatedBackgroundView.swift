@@ -163,7 +163,7 @@ struct DeltaSkinAnimatedBackgroundView: View {
         let count = CGImageSourceGetCount(source)
         guard count > 0 else { return [] }
 
-        let scale = UIGraphicsImageRendererFormat.default().scale
+        let scale = UIGraphicsImageRendererFormat.preferred().scale
         #if os(visionOS)
         // Spatial windows have no single screen. Bound decoded animation textures.
         let screenMax: CGFloat = 2048

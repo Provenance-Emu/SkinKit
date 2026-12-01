@@ -19,7 +19,7 @@ public struct DeltaSkinFullscreenPagerView: View {
     @State private var showControls = true
     /// Shared by the pages, kept and observed, so a skin's `toggleAltRepresentations` button switches layouts.
     /// Reset when the page changes.
-    @StateObject private var inputHandler = DeltaSkinPreviewInputHandler()
+    @StateObject private var inputHandler: DeltaSkinPreviewInputHandler
     @GestureState private var dragOffset: CGFloat = 0
 
     public init(
@@ -31,17 +31,21 @@ public struct DeltaSkinFullscreenPagerView: View {
         self.initialTraits = traits
         self.screenAspectRatio = screenAspectRatio
 
+        let handler = DeltaSkinPreviewInputHandler()
+        handler.usesAltRepresentations = traits.usesAltRepresentations
+        _inputHandler = StateObject(wrappedValue: handler)
         _currentTraits = State(initialValue: skins.first.flatMap { Self.supportedTraits(for: $0, preferred: traits) } ?? traits)
     }
 
     private static func supportedTraits(for skin: any DeltaSkinRenderable, preferred: DeltaSkinTraits) -> DeltaSkinTraits? {
+        if skin.supports(preferred) { return preferred }
         let devices = DeltaSkinDevice.selectionDevices(native: preferred.device)
         let orientations = [preferred.orientation] + DeltaSkinOrientation.allCases.filter { $0 != preferred.orientation }
         let displays = [preferred.displayType] + DeltaSkinDisplayType.allCases.filter { $0 != preferred.displayType }
         for orientation in orientations {
             for device in devices {
                 for display in displays {
-                    let traits = DeltaSkinTraits(device: device, displayType: display, orientation: orientation)
+                    let traits = layoutTraits(from: preferred, device: device, display: display, orientation: orientation)
                     if skin.supports(traits) { return traits }
                 }
             }
@@ -49,25 +53,39 @@ public struct DeltaSkinFullscreenPagerView: View {
         return nil
     }
 
-    private func updateTraitsForCurrentOrientation(windowSize: CGSize? = nil) {
+    private static func layoutTraits(
+        from traits: DeltaSkinTraits,
+        device: DeltaSkinDevice,
+        display: DeltaSkinDisplayType,
+        orientation: DeltaSkinOrientation
+    ) -> DeltaSkinTraits {
+        DeltaSkinTraits(
+            device: device,
+            displayType: display,
+            orientation: orientation,
+            iPadModel: device == .ipad ? traits.iPadModel : nil,
+            externalDisplay: traits.externalDisplay,
+            gameIdentifiers: traits.gameIdentifiers,
+            usesAltRepresentations: traits.usesAltRepresentations
+        )
+    }
+
+    private func updateTraitsForCurrentOrientation(windowSize: CGSize) {
         guard skins.indices.contains(currentPage) else { return }
         let currentSkin = skins[currentPage]
-        #if os(visionOS)
-        guard let windowSize else { return }
-        let desiredOrientation: DeltaSkinOrientation = windowSize.width >= windowSize.height ? .landscape : .portrait
-        #elseif os(tvOS)
+        #if os(tvOS)
         let desiredOrientation: DeltaSkinOrientation = .landscape
         #else
-        let deviceOrientation = UIDevice.current.orientation
-
-        // Only handle valid orientations
-        let desiredOrientation: DeltaSkinOrientation
-        if deviceOrientation.isPortrait { desiredOrientation = .portrait }
-        else if deviceOrientation.isLandscape { desiredOrientation = .landscape }
-        else { desiredOrientation = currentTraits.orientation }
+        guard windowSize.width > 0, windowSize.height > 0 else { return }
+        let desiredOrientation: DeltaSkinOrientation = windowSize.width >= windowSize.height ? .landscape : .portrait
         #endif
 
-        let preferred = DeltaSkinTraits(device: initialTraits.device, displayType: currentTraits.displayType, orientation: desiredOrientation)
+        let preferred = Self.layoutTraits(
+            from: initialTraits.withAltRepresentations(inputHandler.usesAltRepresentations),
+            device: initialTraits.device,
+            display: currentTraits.displayType,
+            orientation: desiredOrientation
+        )
         if let traits = Self.supportedTraits(for: currentSkin, preferred: preferred), currentTraits != traits {
             currentTraits = traits
         }
@@ -82,13 +100,12 @@ public struct DeltaSkinFullscreenPagerView: View {
                 }
             }
             .onChange(of: currentPage) { _, _ in
+                inputHandler.usesAltRepresentations = initialTraits.usesAltRepresentations
                 updateTraitsForCurrentOrientation(windowSize: geometry.size)
             }
-            #if os(visionOS)
             .onChange(of: geometry.size, initial: true) { _, size in
                 updateTraitsForCurrentOrientation(windowSize: size)
             }
-            #endif
             .overlay(alignment: .bottom) {
                 // The current page's themes. Choosing one redraws that page's `DeltaSkinView` in place.
                 if showControls, !currentSkin.availableThemes.isEmpty {
@@ -102,14 +119,6 @@ public struct DeltaSkinFullscreenPagerView: View {
             }
         }
         .ignoresSafeArea()
-        .onAppear {
-            updateTraitsForCurrentOrientation()
-        }
-        #if !os(tvOS) && !os(visionOS)
-        .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
-            updateTraitsForCurrentOrientation()
-        }
-        #endif
     }
 
     @ViewBuilder
@@ -131,7 +140,6 @@ public struct DeltaSkinFullscreenPagerView: View {
             }
         }
         .offset(x: -CGFloat(currentPage) * geometry.size.width + dragOffset)
-        .onChange(of: currentPage) { _, _ in inputHandler.usesAltRepresentations = false }
         #if !os(tvOS)
         .gesture(pagingGesture(geometry: geometry))
         #endif
@@ -246,9 +254,10 @@ public struct DeltaSkinFullscreenPagerView: View {
 
     private var supportedDisplayTypes: [DeltaSkinDisplayType] {
         DeltaSkinDisplayType.allCases.filter { type in
-            let testTraits = DeltaSkinTraits(
+            let testTraits = Self.layoutTraits(
+                from: currentTraits.withAltRepresentations(inputHandler.usesAltRepresentations),
                 device: currentTraits.device,
-                displayType: type,
+                display: type,
                 orientation: currentTraits.orientation
             )
             return currentSkin.supports(testTraits)
@@ -266,9 +275,10 @@ public struct DeltaSkinFullscreenPagerView: View {
         let nextType = supportedDisplayTypes[nextIndex]
 
         // Update traits
-        currentTraits = DeltaSkinTraits(
+        currentTraits = Self.layoutTraits(
+            from: currentTraits.withAltRepresentations(inputHandler.usesAltRepresentations),
             device: currentTraits.device,
-            displayType: nextType,
+            display: nextType,
             orientation: currentTraits.orientation
         )
     }

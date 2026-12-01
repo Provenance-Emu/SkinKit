@@ -541,7 +541,7 @@ public struct DeltaSkinView: View {
         Parent Context:
           Safe Area Insets: \(geometry.safeAreaInsets)
           View Size: \(geometry.size)
-          Scale: \(UIGraphicsImageRendererFormat.default().scale)
+          Scale: \(UIGraphicsImageRendererFormat.preferred().scale)
         =================================
         """
 
