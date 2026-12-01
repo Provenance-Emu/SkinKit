@@ -1,4 +1,5 @@
 import Combine
+import Darwin
 import Foundation
 import SkinKitCore
 import UniformTypeIdentifiers
@@ -137,6 +138,9 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
     /// safe to use off the MainActor.
     @Published public private(set) var loadedSkins: [any DeltaSkinProtocol] = []
 
+    /// Every scanned package, including separately named files with the same identifier.
+    @Published public private(set) var installedPackages: [any DeltaSkinProtocol] = []
+
     /// Set to true on MainActor *after* loadedSkins is populated for the first time.
     /// Callers that read `loadedSkins` directly should gate on this property rather
     /// than `hasScanned`, which is queue-confined and becomes true before the
@@ -199,7 +203,12 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
     /// Get all available skins
     /// - Parameter forceRescan: If true, forces a rescan even if skins are already loaded. Defaults to false.
     public func availableSkins(forceRescan: Bool = false) async throws -> [any DeltaSkinProtocol] {
-        ILOG("skins: availableSkins(forceRescan: \(forceRescan)) called")
+        Self.selectableSkins(from: try await availablePackages(forceRescan: forceRescan))
+    }
+
+    /// Get every installed package by file path, including packages with shared identifiers.
+    public func availablePackages(forceRescan: Bool = false) async throws -> [any DeltaSkinProtocol] {
+        ILOG("skins: availablePackages(forceRescan: \(forceRescan)) called")
         let skins = try await queue.asyncResult {
             // Only scan if we haven't scanned yet, or if forceRescan is true
             if !self.hasScanned || forceRescan || self.configuration.rescansOnEveryRead {
@@ -337,7 +346,7 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
         ILOG("skins: Found \(locations.count) locations to scan")
 
         // Use Set for O(1) lookup instead of O(n) contains check
-        var scannedSkinIdentifiers = Set<String>()
+        var scannedPackagePaths = Set<String>()
         var scannedSkins: [any DeltaSkinProtocol] = []
 
         for location in locations {
@@ -355,8 +364,7 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
                         // This is a .deltaskin directory, load it directly
                         ILOG("skins: Found skin directory: \(location.lastPathComponent)")
                         if let skin = try? loadSkinFromURLWithoutAdding(location) {
-                            if !scannedSkinIdentifiers.contains(skin.identifier) {
-                                scannedSkinIdentifiers.insert(skin.identifier)
+                            if scannedPackagePaths.insert(skin.fileURL.resolvingSymlinksInPath().path).inserted {
                                 scannedSkins.append(skin)
                                 ILOG("skins: Loaded skin '\(skin.name)' (identifier: \(skin.identifier))")
                             } else {
@@ -371,13 +379,12 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
                             at: location,
                             includingPropertiesForKeys: [.isDirectoryKey],
                             options: [.skipsHiddenFiles]
-                        )
+                        ).sorted { $0.lastPathComponent < $1.lastPathComponent }
 
                         for url in contents where isProbableSkinPackageInDirectory(url) {
                             ILOG("skins: Found skin file in directory: \(url.lastPathComponent)")
                             if let skin = try? loadSkinFromURLWithoutAdding(url) {
-                                if !scannedSkinIdentifiers.contains(skin.identifier) {
-                                    scannedSkinIdentifiers.insert(skin.identifier)
+                                if scannedPackagePaths.insert(skin.fileURL.resolvingSymlinksInPath().path).inserted {
                                     scannedSkins.append(skin)
                                     ILOG("skins: Loaded skin '\(skin.name)' (identifier: \(skin.identifier))")
                                 } else {
@@ -392,8 +399,7 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
                     // This is a .deltaskin or .manicskin file (archive)
                     ILOG("skins: Found skin archive file: \(location.lastPathComponent)")
                     if let skin = try? loadSkinFromURLWithoutAdding(location) {
-                        if !scannedSkinIdentifiers.contains(skin.identifier) {
-                            scannedSkinIdentifiers.insert(skin.identifier)
+                        if scannedPackagePaths.insert(skin.fileURL.resolvingSymlinksInPath().path).inserted {
                             scannedSkins.append(skin)
                             ILOG("skins: Loaded skin '\(skin.name)' from archive (identifier: \(skin.identifier))")
                         } else {
@@ -409,6 +415,9 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
                 continue
             }
         }
+
+        // Prepare catalog links on the scan queue for consumers rendering the published list.
+        SkinSystemOverrideRegistry.prepareCatalogLinks(for: scannedSkins)
 
         // Log results
         ILOG("skins: Scan complete. Found \(scannedSkins.count) total skins. Available skins by type:")
@@ -446,11 +455,17 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
         }
     }
 
+    private static func selectableSkins(from packages: [any DeltaSkinProtocol]) -> [any DeltaSkinProtocol] {
+        var identifiers = Set<String>()
+        return packages.filter { identifiers.insert($0.identifier).inserted }
+    }
+
     @MainActor
     func publishScannedSkins(_ skins: [any DeltaSkinProtocol], generation: Int) {
         guard generation > lastAppliedGeneration else { return }
         lastAppliedGeneration = generation
-        loadedSkins = skins
+        installedPackages = skins
+        loadedSkins = Self.selectableSkins(from: skins)
         skinsAreLoaded = true
     }
 
@@ -478,7 +493,8 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
         dispatchPrecondition(condition: .onQueue(queue))
         let skin = try loadSkinFromURLWithoutAdding(url)
         // Update lastScannedSkins synchronously so callers see it immediately
-        if !lastScannedSkins.contains(where: { $0.identifier == skin.identifier }) {
+        let path = skin.fileURL.resolvingSymlinksInPath().path
+        if !lastScannedSkins.contains(where: { $0.fileURL.resolvingSymlinksInPath().path == path }) {
             lastScannedSkins.append(skin)
         }
         // Mark as having skins available so fast-path lookups work correctly.
@@ -558,7 +574,7 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
     private func rebuildAndPersistSkinPathIndex(from skins: [any DeltaSkinProtocol]) {
         dispatchPrecondition(condition: .onQueue(queue))
         var map: [String: String] = [:]
-        for skin in skins {
+        for skin in skins where map[skin.identifier] == nil {
             map[skin.identifier] = skin.fileURL.path
         }
         pathIndexByIdentifier = map
@@ -611,8 +627,9 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
     }
 
     /// Import a skin from a URL, handling spaces in paths.
-    /// After this method returns, `loadedSkins` is guaranteed to contain the
-    /// newly imported skin (the MainActor update is awaited, not fire-and-forget).
+    /// After this method returns, `installedPackages` contains the imported package.
+    /// Identifier-based selection keeps the first match, with bundled locations first and
+    /// filenames sorted within each scanned folder. The Skins grid shows each package.
     public func importSkin(from url: URL) async throws {
         _ = try await importSkinPackage(from: url)
     }
@@ -625,15 +642,16 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
         ILOG("skins: Starting skin import from: \(url.path)")
         defer { DeltaSkin.clearRepresentationCache() }
 
-        let (visible, changedMetadataPaths, scannedSkins, generation) = try await queue.asyncResult { [self] in
+        let (installed, changedMetadataPaths, scannedSkins, generation) = try await queue.asyncResult { [self] in
             let skinsDir = try self.skinsDirectory
             let (installedURL, retired) = try installSkin(from: url, in: skinsDir, catalogEntryId: catalogEntryId)
             let installed = try loadSkinFromURLWithoutAdding(installedURL)
+            updateCatalogMetadata?(installed)
             try self.scanForSkins()
-            let visible = lastScannedSkins.first { $0.identifier == installed.identifier } ?? installed
-            updateCatalogMetadata?(visible)
-            let changedMetadataPaths = updateCatalogMetadata == nil ? retired : retired + [visible.fileURL]
-            return (visible, changedMetadataPaths, self.lastScannedSkins, self.scanGeneration)
+            let installedPath = installedURL.resolvingSymlinksInPath().path
+            let scanned = lastScannedSkins.first { $0.fileURL.resolvingSymlinksInPath().path == installedPath } ?? installed
+            let changedMetadataPaths = updateCatalogMetadata == nil ? retired : retired + [scanned.fileURL]
+            return (scanned, changedMetadataPaths, self.lastScannedSkins, self.scanGeneration)
         }
         for url in changedMetadataPaths {
             await overrideRegistry.forgetOverrides(for: url)
@@ -642,7 +660,7 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
         // Apply to loadedSkins synchronously on MainActor so callers see the
         // new skin immediately (no fire-and-forget race).
         await publishScannedSkins(scannedSkins, generation: generation)
-        return visible
+        return installed
     }
 
     private func installSkin(from source: URL, in directory: URL, catalogEntryId: String?) throws -> (URL, [URL]) {
@@ -660,16 +678,56 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
         let destination = directory.appendingPathComponent(source.lastPathComponent)
 
         let stagedType = try staged.resourceValues(forKeys: [.isDirectoryKey])
-        let existing = try files.contentsOfDirectory(
+        let requestedName = destination.lastPathComponent
+        let volume = try? directory.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
+        let caseSensitive = volume?.volumeSupportsCaseSensitiveNames ?? true
+        let sourcePath = source.resolvingSymlinksInPath().path
+        let contents = try files.contentsOfDirectory(
             at: directory, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
-        ).filter { candidate in
-            guard isProbableSkinPackageInDirectory(candidate),
-                  let previous = try? DeltaSkin(fileURL: candidate) else { return false }
-            if previous.identifier == incoming.identifier { return true }
-            guard let catalogEntryId, let metadata = overrideRegistry.readSidecar(for: candidate),
-                  metadata.catalogEntryId == catalogEntryId else { return false }
-            return metadata.skinIdentifier == nil || metadata.skinIdentifier == previous.identifier
-        }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+        )
+        let siblingIndex = catalogEntryId.map { _ in
+            SkinSystemOverrideRegistry.SidecarSiblingIndex(directory: directory, contents: contents)
+        }
+        let installedSource = contents.first { candidate in
+            isProbableSkinPackageInDirectory(candidate)
+                && Self.importNamesMatch(candidate.lastPathComponent, requestedName, caseSensitive: caseSensitive)
+                && Self.importNamesMatch(candidate.resolvingSymlinksInPath().path, sourcePath, caseSensitive: caseSensitive)
+        }
+        if let installedSource {
+            let linkedEntry = siblingIndex.flatMap {
+                overrideRegistry.readSidecar(
+                    for: installedSource, skinIdentifier: incoming.identifier, knownSiblings: $0.siblings(of: installedSource)
+                )?.catalogEntryId
+            }
+            // An exact self-import must not enter the origin-name replacement set for other files.
+            if linkedEntry == nil || linkedEntry == catalogEntryId { return (installedSource, []) }
+        }
+
+        let existing = contents.compactMap { candidate -> (url: URL, catalogMatch: Bool)? in
+            guard isProbableSkinPackageInDirectory(candidate) else { return nil }
+            let sourceName = Self.importOrigin(for: candidate)?.requestedName ?? candidate.lastPathComponent
+            let sameName = Self.importNamesMatch(sourceName, requestedName, caseSensitive: caseSensitive)
+            let sidecar = siblingIndex.flatMap {
+                overrideRegistry.readSidecar(for: candidate, skinIdentifier: nil, knownSiblings: $0.siblings(of: candidate))
+            }
+            guard sameName || sidecar != nil,
+                  let previous = try? DeltaSkin(fileURL: candidate) else { return nil }
+            let linkedEntry = sidecar.flatMap { metadata in
+                metadata.skinIdentifier == nil || metadata.skinIdentifier == previous.identifier ? metadata.catalogEntryId : nil
+            }
+            if let catalogEntryId, let linkedEntry, linkedEntry != catalogEntryId {
+                return nil
+            }
+            let catalogMatch = linkedEntry != nil && linkedEntry == catalogEntryId
+            let matchingSkin = previous.identifier == incoming.identifier && sameName
+            return matchingSkin || catalogMatch ? (candidate, catalogMatch) : nil
+        }.sorted {
+            if $0.catalogMatch != $1.catalogMatch { return $0.catalogMatch }
+            let leftIsExact = $0.url.lastPathComponent == requestedName
+            let rightIsExact = $1.url.lastPathComponent == requestedName
+            if leftIsExact != rightIsExact { return leftIsExact }
+            return $0.url.lastPathComponent < $1.url.lastPathComponent
+        }.map(\.url)
 
         guard let installed = existing.first else {
             // The shared archive may have been renamed to match a different installed skin.
@@ -681,7 +739,33 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
                 )
                 suffix += 1
             }
-            try files.moveItem(at: staged, to: available)
+            if available == destination {
+                try Self.removeImportOrigin(for: available)
+            } else {
+                // Record only names generated by this importer. An unmarked numbered package
+                // may have been named by its author and cannot safely be inferred to be a copy.
+                try Self.writeImportOrigin(requestedName, identityOf: staged, for: available)
+            }
+            do {
+                try overrideRegistry.withSidecarAccess {
+                    let migration = try overrideRegistry.migrateLegacySidecarBeforeAddingSibling(at: available)
+                    do {
+                        try files.moveItem(at: staged, to: available)
+                    } catch {
+                        if let migration {
+                            do {
+                                try files.moveItem(at: migration.exact, to: migration.legacy)
+                            } catch {
+                                WLOG("skins: Could not restore legacy sidecar at \(migration.legacy.path): \(error)")
+                            }
+                        }
+                        throw error
+                    }
+                }
+            } catch {
+                if available != destination { try? Self.removeImportOrigin(for: available) }
+                throw error
+            }
             return (available, [])
         }
 
@@ -692,31 +776,46 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
         let retired = existing.dropFirst()
         let retainedSidecar = SkinSystemOverrideRegistry.sidecarURL(for: installed)
         try overrideRegistry.withSidecarAccess {
-            let retiredSidecars = Set(retired.compactMap { package -> URL? in
-                let sidecar = SkinSystemOverrideRegistry.sidecarURL(for: package)
-                guard sidecar.path.caseInsensitiveCompare(retainedSidecar.path) != .orderedSame,
-                      files.fileExists(atPath: sidecar.path) else { return nil }
+            let retainedOrigin = Self.importOrigin(for: installed)
+            let movesOriginal = !isSameType || retainedOrigin != nil
+            let retiredSidecars = Set(retired.flatMap { package -> [URL] in
                 let metadata = overrideRegistry.readSidecar(for: package)
                 if let owner = metadata?.skinIdentifier, owner != incoming.identifier,
                    catalogEntryId == nil || metadata?.catalogEntryId != catalogEntryId {
-                    return nil
+                    return []
                 }
-                return sidecar
+                return overrideRegistry.sidecarURLsForRemoval(for: package).filter {
+                    !Self.importNamesMatch($0.path, retainedSidecar.path, caseSensitive: caseSensitive)
+                        && files.fileExists(atPath: $0.path)
+                }
             })
-            let priorFiles = Array(existing.dropFirst(isSameType ? 1 : 0)) + Array(retiredSidecars)
+            let priorFiles = Array(existing.dropFirst(movesOriginal ? 0 : 1)) + Array(retiredSidecars)
             var backups: [(original: URL, backup: URL)] = []
+            var movedReplacement = false
             do {
                 for prior in priorFiles {
                     let backup = staging.appendingPathComponent(UUID().uuidString)
                     try files.moveItem(at: prior, to: backup)
                     backups.append((prior, backup))
                 }
-                if isSameType {
-                    _ = try files.replaceItemAt(updated, withItemAt: staged)
-                } else {
+                if movesOriginal {
                     try files.moveItem(at: staged, to: updated)
+                    movedReplacement = true
+                } else {
+                    _ = try files.replaceItemAt(updated, withItemAt: staged)
+                }
+                if let retainedOrigin {
+                    try Self.writeImportOrigin(retainedOrigin.requestedName, identityOf: updated, for: updated)
                 }
             } catch {
+                if movedReplacement {
+                    do {
+                        try files.moveItem(at: updated, to: staged)
+                    } catch {
+                        canRemoveStaging = false
+                        ELOG("skins: Could not move failed replacement at \(updated.path) out of the way: \(error)")
+                    }
+                }
                 for (original, backup) in backups {
                     do {
                         try files.moveItem(at: backup, to: original)
@@ -728,25 +827,157 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
                 throw error
             }
         }
+        for package in retired {
+            try? Self.removeImportOrigin(for: package)
+        }
         return (updated, Array(retired))
+    }
+
+    static func importNamesMatch(_ first: String, _ second: String, caseSensitive: Bool) -> Bool {
+        caseSensitive ? first == second : first.caseInsensitiveCompare(second) == .orderedSame
+    }
+
+    private struct ImportOrigin: Codable {
+        let requestedName: String
+        let identity: PackageIdentity
+    }
+
+    private struct PackageIdentity: Codable {
+        let inode: UInt64
+        let creationDate: Date
+        let modificationDate: Date
+        let isDirectory: Bool?
+
+        init(fileURL: URL) throws {
+            let attributes = try FileManager.default.attributesOfItem(atPath: fileURL.path)
+            guard let inode = attributes[.systemFileNumber] as? NSNumber,
+                  let creationDate = attributes[.creationDate] as? Date,
+                  let modificationDate = attributes[.modificationDate] as? Date else {
+                throw CocoaError(.fileReadUnknown)
+            }
+            self.inode = inode.uint64Value
+            self.creationDate = creationDate
+            self.modificationDate = modificationDate
+            self.isDirectory = attributes[.type] as? FileAttributeType == .typeDirectory
+        }
+
+        func matches(_ current: PackageIdentity) -> Bool {
+            // Rewriting a child changes a directory’s mtime without replacing the directory.
+            inode == current.inode && creationDate == current.creationDate
+                && (current.isDirectory == true || modificationDate == current.modificationDate)
+        }
+    }
+
+    private static func importOrigin(for package: URL) -> ImportOrigin? {
+        // A user can replace the package in Files without removing its hidden marker.
+        let result = try? withImportOriginDirectory(for: package) { directory, name -> ImportOrigin? in
+            let fd = openat(directory, name, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)
+            guard fd >= 0 else { return nil }
+            let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+            defer { try? file.close() }
+            var status = stat()
+            guard fstat(fd, &status) == 0, status.st_mode & S_IFMT == S_IFREG,
+                  let data = try file.readToEnd(),
+                  let origin = try? JSONDecoder().decode(ImportOrigin.self, from: data),
+                  let identity = try? PackageIdentity(fileURL: package),
+                  origin.identity.matches(identity) else { return nil }
+            return origin
+        }
+        return result ?? nil
+    }
+
+    private static func writeImportOrigin(_ name: String, identityOf package: URL, for installed: URL) throws {
+        let origin = ImportOrigin(requestedName: name, identity: try PackageIdentity(fileURL: package))
+        let data = try JSONEncoder().encode(origin)
+        guard let written = try withImportOriginDirectory(for: installed, creating: true, { directory, marker in
+            guard try isRegularOriginFile(directory, marker, missingAllowed: true) else { return false }
+            let temporary = UUID().uuidString
+            let fd = openat(directory, temporary, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+            guard fd >= 0 else { throw originIOError() }
+            defer { _ = unlinkat(directory, temporary, 0) }
+            let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+            try file.write(contentsOf: data)
+            try file.close()
+            guard renameat(directory, temporary, directory, marker) == 0 else { throw originIOError() }
+            return true
+        }), written else { throw CocoaError(.fileWriteInvalidFileName) }
+    }
+
+    static func importedSourceName(for package: URL) -> String? {
+        importOrigin(for: package)?.requestedName
+    }
+
+    private static func removeImportOrigin(for package: URL) throws {
+        _ = try withImportOriginDirectory(for: package) { directory, name in
+            guard try isRegularOriginFile(directory, name) else { return }
+            guard unlinkat(directory, name, 0) == 0 || errno == ENOENT else { throw originIOError() }
+        }
+    }
+
+    /// Anchor marker operations to the resolved library and open its private
+    /// directory without following a link. Relative operations never resolve
+    /// the directory path again, including during atomic writes and removal.
+    private static func withImportOriginDirectory<T>(
+        for package: URL, creating: Bool = false, _ operation: (Int32, String) throws -> T
+    ) throws -> T? {
+        let library = package.deletingLastPathComponent().resolvingSymlinksInPath()
+        let libraryFD = open(library.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard libraryFD >= 0 else { throw originIOError() }
+        defer { close(libraryFD) }
+        let name = ".skin-import-origins"
+        if creating, mkdirat(libraryFD, name, 0o700) != 0, errno != EEXIST {
+            throw originIOError()
+        }
+        let directory = openat(libraryFD, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard directory >= 0 else {
+            if errno == ENOENT || errno == ENOTDIR || errno == ELOOP { return nil }
+            throw originIOError()
+        }
+        defer { close(directory) }
+        return try operation(directory, package.lastPathComponent)
+    }
+
+    private static func isRegularOriginFile(_ directory: Int32, _ name: String, missingAllowed: Bool = false) throws -> Bool {
+        var status = stat()
+        if fstatat(directory, name, &status, AT_SYMLINK_NOFOLLOW) == 0 {
+            return status.st_mode & S_IFMT == S_IFREG
+        }
+        if errno == ENOENT { return missingAllowed }
+        throw originIOError()
+    }
+
+    private static func originIOError() -> POSIXError {
+        POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
     }
 
     /// Check if a skin can be deleted (i.e., it's in the skins directory and not bundled)
     public func isDeletable(_ skin: any DeltaSkinProtocol) -> Bool {
         guard let skinsDir = try? skinsDirectory else { return false }
-        return skin.fileURL.path.contains(skinsDir.path)
+        let root = skinsDir.resolvingSymlinksInPath().path
+        return skin.fileURL.resolvingSymlinksInPath().path.hasPrefix(root.hasSuffix("/") ? root : root + "/")
     }
 
-    /// Delete a skin by its identifier.
-    /// After this method returns, `loadedSkins` is guaranteed to reflect the deletion.
+    /// Delete the package selected by this identifier, if deletable.
+    /// A bundled match remains protected. Use `deleteSkin(at:)` to remove a different
+    /// package that shares its identifier. Published collections reflect the deletion on return.
     public func deleteSkin(_ identifier: String) async throws {
+        try await deleteSkin { $0.identifier == identifier }
+    }
+
+    /// Delete the installed package at this file URL, even if its identifier is shared.
+    public func deleteSkin(at fileURL: URL) async throws {
+        let path = fileURL.resolvingSymlinksInPath().path
+        try await deleteSkin { $0.fileURL.resolvingSymlinksInPath().path == path }
+    }
+
+    private func deleteSkin(matching matches: @escaping @Sendable (any DeltaSkinProtocol) -> Bool) async throws {
         defer { DeltaSkin.clearRepresentationCache() }
         /// Captured outside the queue closure so we can drop the catalog sidecar
         /// after the queue work completes (the registry is an actor).
         var deletedSkinURL: URL?
         let (scannedSkins, generation) = try await queue.asyncResult { [self] in
             // Find the skin (use lastScannedSkins for immediate access on this queue)
-            guard let skin = self.lastScannedSkins.first(where: { $0.identifier == identifier }) else {
+            guard let skin = self.lastScannedSkins.first(where: matches) else {
                 throw DeltaSkinError.notFound
             }
 
@@ -758,10 +989,13 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
             // Delete the file
             DLOG("Deleting skin at: \(skin.fileURL.path)")
             // Keep disk changes on the same queue as catalog installation.
-            let sidecar = SkinSystemOverrideRegistry.sidecarURL(for: skin.fileURL)
             try overrideRegistry.withSidecarAccess {
+                let sidecars = overrideRegistry.sidecarURLsForRemoval(for: skin.fileURL)
                 try FileManager.default.removeItem(at: skin.fileURL)
-                try? FileManager.default.removeItem(at: sidecar)
+                for sidecar in sidecars {
+                    try? FileManager.default.removeItem(at: sidecar)
+                }
+                try? Self.removeImportOrigin(for: skin.fileURL)
             }
             deletedSkinURL = skin.fileURL
 

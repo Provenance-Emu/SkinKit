@@ -21,17 +21,17 @@ enum DeltaSkinFormat2 {
 
     /// The skin's 2.0 document, or nil to draw it as a classic skin. Cached per bundle file, modification date and theme.
     static func document(for skin: any DeltaSkinProtocol) -> Skin2Document? {
-        let modified = (try? skin.fileURL.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
-        let key = "\(skin.fileURL.path)|\(modified?.timeIntervalSinceReferenceDate ?? 0)|\(skin.selectedThemeId ?? "")" as NSString
+        guard let info = Skin2SourceInfo(infoJSON: skin.jsonRepresentation), info.isRenderable else { return nil }
+        let revision = DeltaSkin.artworkCacheIdentity(for: skin.fileURL, assetName: info.source)
+        let key = "\(revision)|\(skin.selectedThemeId ?? "")" as NSString
         if let hit = cache.object(forKey: key) { return hit.document }
-        let document = load(skin)
+        let document = load(skin, source: info.source)
         cache.setObject(Box(document), forKey: key)
         return document
     }
 
-    private static func load(_ skin: any DeltaSkinProtocol) -> Skin2Document? {
-        guard let info = Skin2SourceInfo(infoJSON: skin.jsonRepresentation), info.isRenderable,
-              let data = try? skin.loadAssetData(info.source) else { return nil }
+    private static func load(_ skin: any DeltaSkinProtocol, source: String) -> Skin2Document? {
+        guard let data = try? skin.loadAssetData(source) else { return nil }
         // Decoding only checks shape. Duplicate control ids, overlapping hit frames or content beyond `requires`
         // make a 2.0 source unsafe to drive input from, and the baked classic part is still a working skin.
         let report = Skin2Validator.validate(data: data)
@@ -159,8 +159,7 @@ struct DeltaSkinFormat2View: View {
     /// The bundle file and when it last changed, as the document cache keys it: a skin imported again over the
     /// same file with new artwork and the same `skin.json` is drawn again.
     private var assetIdentity: AnyHashable {
-        let modified = (try? skin.fileURL.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
-        return "\(skin.fileURL.path)|\(modified?.timeIntervalSinceReferenceDate ?? 0)"
+        DeltaSkin.artworkCacheIdentity(for: skin.fileURL)
     }
 
     private var assetLoader: @Sendable (String) -> Data? {

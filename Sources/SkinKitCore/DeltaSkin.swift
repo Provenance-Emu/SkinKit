@@ -1,6 +1,7 @@
 import Foundation
 import CoreGraphics
 import CoreImage
+import CryptoKit
 import ZIPFoundation
 
 /// Represents a decoded DeltaSkin file
@@ -11,8 +12,12 @@ public struct DeltaSkin: DeltaSkinProtocol {
     /// The URL to the .deltaskin file
     public let fileURL: URL
 
+    /// The file revision observed during decoding, for resource caches that use this snapshot.
+    public let packageRevision: String
+
     /// The raw dictionary from info.json
     private let rawDictionary: [String: Any]
+    private let infoIdentity: String
 
     /// The options `info.json` was read under; part of the representation cache key.
     private let decodingOptions: DecodingOptions
@@ -57,6 +62,13 @@ public struct DeltaSkin: DeltaSkinProtocol {
         }
 
         (self.info, self.rawDictionary) = try Info.decodeWithRawDictionary(infoData, options: options)
+        let infoRevision = SHA256.hash(data: infoData).description
+        self.infoIdentity = infoRevision
+        let attributes = (try? FileManager.default.attributesOfItem(atPath: fileURL.path)) ?? [:]
+        let inode = (attributes[.systemFileNumber] as? NSNumber)?.stringValue ?? ""
+        let created = (attributes[.creationDate] as? Date)?.timeIntervalSinceReferenceDate ?? 0
+        let modified = (attributes[.modificationDate] as? Date)?.timeIntervalSinceReferenceDate ?? 0
+        self.packageRevision = "\(fileURL.standardizedFileURL.path)|\(inode)|\(created)|\(modified)|\(infoRevision)"
 
         DLOG("Successfully loaded skin info: \(info.name)")
     }
@@ -344,7 +356,7 @@ public struct DeltaSkin: DeltaSkinProtocol {
         // both flag values share one entry.
         let altKey = traits.usesAltRepresentations && hasAltRepresentations ? "|alt" : ""
         // The options too: the same file read strictly and leniently can resolve to different items.
-        let cacheKey = "\(identifier)|\(fileURL.path)|o\(decodingOptions.rawValue)|\(traits.device.rawValue)-\(traits.displayType.rawValue)-\(traits.orientation.rawValue)-\(gameKey)\(altKey)"
+        let cacheKey = "\(identifier)|\(fileURL.path)|\(infoIdentity)|o\(decodingOptions.rawValue)|\(traits.device.rawValue)-\(traits.displayType.rawValue)-\(traits.orientation.rawValue)-\(gameKey)\(altKey)"
         if let cached = Self.cachedRepresentation(forKey: cacheKey) {
             return cached
         }

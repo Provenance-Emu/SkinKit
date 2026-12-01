@@ -136,7 +136,7 @@ struct SkinStoreFamilyTests {
         let skins = [
             StubSkin(identifier: "skin.avp", name: "AvP", gameType: .gba, fileURL: avpURL),
             StubSkin(identifier: "skin.solo", name: "Solo", gameType: .gba, fileURL: soloURL),
-            StubSkin(identifier: "skin.stray", name: "Stray", gameType: .gba, fileURL: strayURL),
+            StubSkin(identifier: "skin.not-in-catalog", name: "Stray", gameType: .gba, fileURL: strayURL),
             StubSkin(identifier: "skin.bare", name: "Bare", gameType: .gba, fileURL: bareURL),
         ]
         let registry = SkinSystemOverrideRegistry()

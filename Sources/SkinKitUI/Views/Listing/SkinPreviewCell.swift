@@ -115,7 +115,7 @@ struct SkinPreviewCell: View {
             Button("Delete", role: .destructive) {
                 Task {
                     do {
-                        try await manager.deleteSkin(skin.identifier)
+                        try await manager.deleteSkin(at: skin.fileURL)
                     } catch {
                         deleteError = error
                         showingErrorAlert = true
@@ -142,6 +142,9 @@ struct SkinPreviewCell: View {
         }
         #endif
         .onAppear {
+            loadThumbnail()
+        }
+        .onChange(of: skin.thumbnailPackageRevision) {
             loadThumbnail()
         }
         .onThemeSelectionChange(of: skin.identifier) {
@@ -181,10 +184,9 @@ struct SkinPreviewCell: View {
         thumbnailTask = nil
 
         let traits = previewTraits
-        let cacheKey = SkinPreviewThumbnailCache.key(for: skin.identifier, traits: traits)
+        let cacheKey = SkinPreviewThumbnailCache.key(for: skin.identifier, traits: traits, packageRevision: skin.thumbnailPackageRevision)
 
-        // Fast path: use SkinSelectionPreviewCell's shared cache. Whatever was stored is the best
-        // render there is; re-checking it for visible content only re-rendered thin artwork forever.
+        // Keep thumbnails distinct when independently installed packages share an identifier.
         if let cached = SkinPreviewThumbnailCache.shared.thumbnail(forKey: cacheKey) {
             thumbnailImage = cached
             isLoadingThumbnail = false
@@ -276,10 +278,10 @@ final class SkinPreviewThumbnailCache: @unchecked Sendable {
 
     /// Key of a skin's preview for `traits`. It includes the skin's selected theme, so picking a theme
     /// shows that theme's artwork instead of the preview cached for the previous choice.
-    static func key(for skinIdentifier: String, traits: DeltaSkinTraits) -> String {
+    static func key(for skinIdentifier: String, traits: DeltaSkinTraits, packageRevision: String) -> String {
         // "theme:<id>" vs "none": a theme whose id is "default" must not share a key with no theme.
         let theme = DeltaSkinThemeSelection.selectedThemeId(for: skinIdentifier).map { "theme:\($0)" } ?? "none"
-        return "\(skinIdentifier)-\(traits.device.rawValue)-\(traits.displayType.rawValue)-\(traits.orientation.rawValue)-\(theme)"
+        return "\(packageRevision)|\(skinIdentifier)-\(traits.device.rawValue)-\(traits.displayType.rawValue)-\(traits.orientation.rawValue)-\(theme)"
     }
 
     func store(_ image: UIImage, forKey key: String) {

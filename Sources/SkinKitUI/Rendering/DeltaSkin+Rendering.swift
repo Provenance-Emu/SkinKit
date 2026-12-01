@@ -6,9 +6,7 @@ import SkinKitCore
 // Image rendering for `DeltaSkin`: PDF/SVG/PNG rasterization, the in-memory image cache, the
 // on-disk raster cache, thumbnails and thumbstick art. Moved out of Provenance's
 // `Models/DeltaSkin.swift`; SkinKitCore keeps the model and decoding only.
-//
-// Cache keys, the disk-cache directory (`DeltaSkinImageCache`), the raster revision and the
-// filename hash are unchanged, so rasters already on a device stay valid.
+
 
 extension DeltaSkin: DeltaSkinRenderable {
 
@@ -24,7 +22,7 @@ extension DeltaSkin: DeltaSkinRenderable {
         return rep.assets.candidates()
     }
 
-    /// Cache for decoded images keyed by skin identifier + traits + asset filename.
+    /// Cache for decoded images keyed by package revision, traits, and asset filename.
     ///
     /// Skin assets are rendered full-screen and drive hit-testing geometry, so
     /// they must stay at full resolution — but the cache itself needs a byte
@@ -64,17 +62,34 @@ extension DeltaSkin: DeltaSkinRenderable {
         return String(format: "%016llx", hash)
     }
 
-    /// Bumped when rasterization changes so previously cached blank pages are not reused.
-    private static let rasterCacheRevision = "r2"
+    /// The package path separates independent skins, and filesystem metadata invalidates a
+    /// replacement at the same path. Directory packages also carry the individual asset revision.
+    static func artworkCacheIdentity(for package: URL, assetName: String? = nil) -> String {
+        func revision(_ attributes: [FileAttributeKey: Any]) -> String {
+            let inode = (attributes[.systemFileNumber] as? NSNumber)?.stringValue ?? ""
+            let created = (attributes[.creationDate] as? Date)?.timeIntervalSinceReferenceDate ?? 0
+            let modified = (attributes[.modificationDate] as? Date)?.timeIntervalSinceReferenceDate ?? 0
+            let size = (attributes[.size] as? NSNumber)?.stringValue ?? ""
+            return "\(inode)|\(created)|\(modified)|\(size)"
+        }
 
-    /// Content-aware disk-cache filename: skin id + asset + traits + size + screen scale +
-    /// the skin file's mod-date (so updating a skin invalidates stale rasters).
-    private func diskCacheURL(assetName: String, traits: DeltaSkinTraits, renderSize: CGSize?) -> URL? {
+        let packagePath = package.standardizedFileURL.path
+        let fm = FileManager.default
+        let attributes = (try? fm.attributesOfItem(atPath: packagePath)) ?? [:]
+        let identity = "\(packagePath)|\(revision(attributes))"
+        guard let assetName, attributes[.type] as? FileAttributeType == .typeDirectory else { return identity }
+        let asset = package.appendingPathComponent(assetName)
+        let assetAttributes = (try? fm.attributesOfItem(atPath: asset.path)) ?? [:]
+        return "\(identity)|\(revision(assetAttributes))"
+    }
+
+    /// Bumped when rasterization or cache identity changes.
+    private static let rasterCacheRevision = "r3"
+
+    private func diskCacheURL(assetKey: String, traits: DeltaSkinTraits, renderSize: CGSize?) -> URL? {
         guard let dir = Self.diskCacheDirectory else { return nil }
-        let modStamp = ((try? fileURL.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate)
-            .map { String(Int($0.timeIntervalSince1970)) } ?? "0"
         let sizeStamp = renderSize.map { "\(Int($0.width))x\(Int($0.height))" } ?? "native"
-        let raw = "\(Self.rasterCacheRevision)|\(identifier)|\(assetName)|\(traits.device.rawValue)|\(traits.displayType.rawValue)|\(traits.orientation.rawValue)|\(sizeStamp)|@\(UIGraphicsImageRendererFormat.preferred().scale)|\(modStamp)"
+        let raw = "\(Self.rasterCacheRevision)|\(identifier)|\(assetKey)|\(traits.device.rawValue)|\(traits.displayType.rawValue)|\(traits.orientation.rawValue)|\(sizeStamp)|@\(UIGraphicsImageRendererFormat.preferred().scale)"
         return dir.appendingPathComponent(Self.stableHash(raw)).appendingPathExtension("png")
     }
 
@@ -141,8 +156,7 @@ extension DeltaSkin: DeltaSkinRenderable {
 
     /// Renders a small preview of the skin directly at thumbnail size, so no full-size
     /// intermediate raster is created. Vector assets draw natively into the smaller context and
-    /// bitmap assets are drawn scaled. Results are stored as PNGs in the skin disk cache, keyed by
-    /// skin id + asset + traits + thumbnail size + the skin file's mod-date.
+    /// bitmap assets are drawn scaled. The raster cache includes the artwork revision and thumbnail size.
     /// - Parameter maxDimension: Longest side of the result in points (at ``thumbnailPixelScale``).
     public func thumbnail(for traits: DeltaSkinTraits, maxDimension: CGFloat) async throws -> UIImage {
         guard let rep = representation(for: traits) else { throw DeltaSkinError.unsupportedTraits }
@@ -160,7 +174,8 @@ extension DeltaSkin: DeltaSkinRenderable {
         var lastError: Error = DeltaSkinError.unsupportedTraits
         for name in candidates {
             try Task.checkCancellation()
-            let diskURL = diskCacheURL(assetName: "thumbnail-\(name)", traits: traits, renderSize: thumbSize)
+            let source = Self.artworkCacheIdentity(for: fileURL, assetName: name)
+            let diskURL = diskCacheURL(assetKey: "thumbnail|\(name)|\(source)", traits: traits, renderSize: thumbSize)
             if let cached = loadFromDiskCache(diskURL, scale: Self.thumbnailPixelScale) { return cached }
             do {
                 let data = try loadAssetData(name)
@@ -215,7 +230,9 @@ extension DeltaSkin: DeltaSkinRenderable {
             // size). Both sets carry an explicit marker in a field of their own, so no asset name can make a key
             // of one set equal a key of the other.
             let setKey = traits.usesAltRepresentations && hasAltRepresentations ? "set=alt" : "set=main"
-            let cacheKey = "\(identifier)-\(traits.device.rawValue)-\(traits.displayType.rawValue)-\(traits.orientation.rawValue)|\(setKey)|\(name)"
+            let source = Self.artworkCacheIdentity(for: fileURL, assetName: name)
+            let assetKey = "\(setKey)|\(name)|\(source)"
+            let cacheKey = "\(identifier)-\(traits.device.rawValue)-\(traits.displayType.rawValue)-\(traits.orientation.rawValue)|\(assetKey)"
             // Only renders with visible content are stored, so a hit needs no second full-size sample.
             if let cachedImage = Self.imageCache.image(forKey: cacheKey) {
                 DLOG("skins: Found cached image: \(name)")
@@ -228,7 +245,7 @@ extension DeltaSkin: DeltaSkinRenderable {
                 let isVectorAsset = lower.hasSuffix(".pdf") || lower.hasSuffix(".svg")
                 let renderSize: CGSize? = rep.mappingSize.width > 0 && rep.mappingSize.height > 0 ? rep.mappingSize : nil
                 // Disk-cache tier (PDF/SVG only): a hit skips the slow rasterize entirely.
-                let diskURL: URL? = isVectorAsset ? diskCacheURL(assetName: name, traits: traits, renderSize: renderSize) : nil
+                let diskURL: URL? = isVectorAsset ? diskCacheURL(assetKey: assetKey, traits: traits, renderSize: renderSize) : nil
                 if isVectorAsset, let diskImage = loadFromDiskCache(diskURL) {
                     ILOG("skins: Disk-cache hit for \(name)")
                     Self.imageCache.setImage(diskImage, forKey: cacheKey)
@@ -280,7 +297,9 @@ extension DeltaSkin: DeltaSkinRenderable {
 
         // Fallback: try the original filename property (legacy behavior)
         let fallbackName = rep.assets.filename
-        let fallbackCacheKey = "\(identifier)-\(traits.device.rawValue)-\(traits.displayType.rawValue)-\(traits.orientation.rawValue)-\(fallbackName)"
+        let fallbackSource = Self.artworkCacheIdentity(for: fileURL, assetName: fallbackName)
+        let fallbackAsset = "fallback|\(traits.usesAltRepresentations)|\(fallbackName)|\(fallbackSource)"
+        let fallbackCacheKey = "\(identifier)-\(traits.device.rawValue)-\(traits.displayType.rawValue)-\(traits.orientation.rawValue)|\(fallbackAsset)"
         if let cachedImage = Self.imageCache.image(forKey: fallbackCacheKey) {
             return cachedImage
         }
@@ -290,7 +309,7 @@ extension DeltaSkin: DeltaSkinRenderable {
             let fbIsVector = lower.hasSuffix(".pdf") || lower.hasSuffix(".svg")
             let renderSize: CGSize? = rep.mappingSize.width > 0 && rep.mappingSize.height > 0 ? rep.mappingSize : nil
             // Disk-cache tier (PDF/SVG only): a hit skips the slow rasterize.
-            let fbDiskURL: URL? = fbIsVector ? diskCacheURL(assetName: fallbackName, traits: traits, renderSize: renderSize) : nil
+            let fbDiskURL: URL? = fbIsVector ? diskCacheURL(assetKey: fallbackAsset, traits: traits, renderSize: renderSize) : nil
             if fbIsVector, let diskImage = loadFromDiskCache(fbDiskURL) {
                 Self.imageCache.setImage(diskImage, forKey: fallbackCacheKey)
                 return diskImage
@@ -339,14 +358,15 @@ extension DeltaSkin: DeltaSkinRenderable {
         }
     }
 
-    /// Cache for thumbstick images keyed by skin identifier + filename
+    /// Thumbstick raster cache keyed by package revision and asset filename.
     private static var thumbstickImageCache: [String: UIImage] = [:]
     private static let thumbstickCacheQueue = DispatchQueue(label: "com.provenance.deltaskin.thumbstickcache", attributes: .concurrent)
 
     /// Load the thumbstick image
     public func loadThumbstickImage(named: String) async throws -> UIImage {
         // Check cache first
-        let cacheKey = "\(identifier)-thumbstick-\(named)"
+        let source = Self.artworkCacheIdentity(for: fileURL, assetName: named)
+        let cacheKey = "\(identifier)|thumbstick|\(named)|\(source)"
         if let cachedImage = Self.thumbstickCacheQueue.sync(execute: { Self.thumbstickImageCache[cacheKey] }) {
             return cachedImage
         }
@@ -354,9 +374,7 @@ extension DeltaSkin: DeltaSkinRenderable {
         // Disk-cache tier (PDF thumbsticks only; PNGs go through imageWithAlpha() and are cheap).
         let tsDiskURL: URL? = {
             guard named.hasSuffix(".pdf"), let dir = Self.diskCacheDirectory else { return nil }
-            let modStamp = ((try? fileURL.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate)
-                .map { String(Int($0.timeIntervalSince1970)) } ?? "0"
-            let raw = "\(identifier)|thumbstick|\(named)|@\(UIGraphicsImageRendererFormat.preferred().scale)|\(modStamp)"
+            let raw = "\(Self.rasterCacheRevision)|\(cacheKey)|@\(UIGraphicsImageRendererFormat.preferred().scale)"
             return dir.appendingPathComponent(Self.stableHash(raw)).appendingPathExtension("png")
         }()
         if let diskImage = loadFromDiskCache(tsDiskURL) {

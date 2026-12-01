@@ -35,9 +35,7 @@ public struct SkinCatalogDetailView: View {
     private let family: SkinFamily?
     /// The whole catalog's family index, so installs store the label the store showed.
     private let familyIndex: SkinFamilyIndex?
-    /// The host's store, when the browser is scoped to one: installs go through its installer, and
-    /// the parts that read Provenance's skin library (activation, Send to RetroArch, creator
-    /// profiles) are not shown.
+    /// The browser's store routes installations, including those started from creator profiles.
     private let store: SkinCatalogStoreHost?
 
     // MARK: - State
@@ -148,7 +146,7 @@ public struct SkinCatalogDetailView: View {
             // onAppear if it was triggered lazily).
             if loaded, store == nil { Task { await checkIfAlreadyInstalled() } }
         }
-        .onChange(of: skinManager.loadedSkins.count) { _, _ in
+        .onChange(of: skinManager.installedPackages.count) { _, _ in
             // Re-check after subsequent imports or rescans so the
             // installed state stays accurate even when skinsAreLoaded
             // was already true.
@@ -160,12 +158,11 @@ public struct SkinCatalogDetailView: View {
         }
         .skinCreatorProfile(
             $profileCreator,
+            store: store,
             activationContextSystemIdentifier: activationContextSystemIdentifier,
             activationContextGameId: activationContextGameId
         )
         .task {
-            // Creator profiles install into Provenance's library, so a store keeps plain credits.
-            guard store == nil else { return }
             creatorIndex = try? await SkinCreatorDirectory.shared.index()
             if let creatorIndex { CreatorFollowStore.shared.resolveAuthors(using: creatorIndex) }
         }
@@ -173,7 +170,7 @@ public struct SkinCatalogDetailView: View {
         // Offer Send to RetroArch once the skin is installed (also right after the download finishes).
         .task(id: downloadState) {
             guard store == nil, downloadState == .installed else { retroArchCandidate = nil; return }
-            let skins = (try? await skinManager.availableSkins()) ?? []
+            let skins = (try? await skinManager.availablePackages()) ?? []
             if let skin = matchingInstalledSkin(for: entry, in: skins), RetroArchSendAvailability.isSupported(skin: skin) {
                 retroArchCandidate = RetroArchSendItem(skin: skin)
             } else {
@@ -190,22 +187,15 @@ public struct SkinCatalogDetailView: View {
     /// own download into `DeltaSkinManager`.
     @ViewBuilder
     private var installSection: some View {
-        #if os(tvOS)
-        actionSection
-        #else
         if let store {
             SkinStoreDetailActionSection(entry: entry, store: store, installer: store.installer)
         } else {
             actionSection
         }
-        #endif
     }
 
     @ViewBuilder
     private var variantsSection: some View {
-        #if os(tvOS)
-        familySection
-        #else
         if let store {
             let shown = family ?? familyModel.family
             if shown.isMultiFile || entry.hasPackedVariants {
@@ -220,7 +210,6 @@ public struct SkinCatalogDetailView: View {
         } else {
             familySection
         }
-        #endif
     }
 
     private func memberDestination(_ member: SkinCatalogEntry) -> AnyView {
@@ -363,7 +352,7 @@ public struct SkinCatalogDetailView: View {
     /// Follow / Following for the entry's creator (follow creators spec §3), on the credit row.
     @ViewBuilder
     private var followButton: some View {
-        if store == nil, let creator = (creatorIndex ?? SkinCreatorIndex.empty).creator(for: entry) {
+        if let creator = (creatorIndex ?? SkinCreatorIndex.empty).creator(for: entry) {
             SkinCreatorFollowButton(slug: creator.slug, displayName: creator.displayName,
                                     unresolvedAuthor: (creatorIndex ?? .empty).unresolvedAuthor(for: entry))
                 .padding(.leading, 6)
@@ -378,7 +367,7 @@ public struct SkinCatalogDetailView: View {
         let label = Text("by \(entry.author ?? "Unknown")")
             .font(.system(size: 14))
             .foregroundColor(.white.opacity(0.7))
-        if store == nil, let creator = (creatorIndex ?? SkinCreatorIndex.empty).creator(for: entry) {
+        if let creator = (creatorIndex ?? SkinCreatorIndex.empty).creator(for: entry) {
             Button {
                 profileCreator = SkinCreatorCredit(creator: creator, entry: entry)
             } label: {
@@ -831,13 +820,12 @@ public struct SkinCatalogDetailView: View {
     /// browser grid (identifier, filename, name).
     /// Delegates to the shared `isCatalogSkinInstalled` helper so the
     /// matching logic is defined in one place.
-    /// Uses `availableSkins()` (reads `lastScannedSkins`) instead of `loadedSkins`
-    /// to avoid the race where `loadedSkins` hasn't been updated on MainActor yet.
+    /// Uses `availablePackages()` to find the installed path even when a package shares its identifier.
     private func checkIfAlreadyInstalled() async {
         // Only override when we haven't already started a download/install.
         guard downloadState == .idle else { return }
 
-        let skins = (try? await skinManager.availableSkins()) ?? []
+        let skins = (try? await skinManager.availablePackages()) ?? []
         let installed = isCatalogSkinInstalled(entry, in: skins)
         await MainActor.run {
             if installed, self.downloadState == .idle {
@@ -946,15 +934,9 @@ public struct SkinCatalogDetailView: View {
         }
 
         do {
-            // Force a rescan so the just-installed skin is found
-            await DeltaSkinManager.shared.reloadSkins()
-
-            /// Match against the full installed-skin list rather than per-system results.
-            /// Per-system filtering relies on `gameType` / `skinLayoutGroup`, which fails
-            /// for skins whose `info.json.gameTypeIdentifier` is misconfigured (the
-            /// SEGA SG-1000 thumbstick bug).  The shared matcher uses identifier,
-            /// filename stem, and name fallbacks so it's immune to that misconfig.
-            let allSkins = try await DeltaSkinManager.shared.availableSkins(forceRescan: false)
+            // Search all packages because the sidecar at the installed path may identify
+            // a catalog entry whose skin identifier is also used by a different file.
+            let allSkins = try await skinManager.availablePackages(forceRescan: true)
             ILOG("activateSkin: searching \(allSkins.count) installed skins for entry '\(entry.name)' (id: \(entry.id))")
             let matchedSkin = findMatchingInstalledSkin(for: entry, in: allSkins)
 
@@ -963,6 +945,13 @@ public struct SkinCatalogDetailView: View {
             guard let skin = matchedSkin else {
                 ELOG("activateSkin: skin '\(entry.name)' (id: \(entry.id)) not found in \(allSkins.count) installed skins")
                 throw NSError(domain: "SkinCatalog", code: 1, userInfo: [NSLocalizedDescriptionKey: "Skin '\(entry.name)' not found after install. Try going back and re-entering."])
+            }
+
+            let primary = try await skinManager.skin(withIdentifier: skin.identifier)
+            guard primary?.fileURL == skin.fileURL else {
+                throw NSError(domain: "SkinCatalog", code: 2, userInfo: [
+                    NSLocalizedDescriptionKey: "Another installed skin shares this identifier and takes precedence for gameplay."
+                ])
             }
 
             // Must match EmulatorWithSkinView.systemId so selectionChangedNotification triggers a reload.

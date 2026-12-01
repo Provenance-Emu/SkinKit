@@ -162,11 +162,14 @@ struct SkinSystemOverrideRegistryTests {
 
         let sidecarURL = SkinSystemOverrideRegistry.sidecarURL(for: skinURL)
         #expect(FileManager.default.fileExists(atPath: sidecarURL.path))
+        let stub = StubSkin(identifier: "tester.id", name: "Local Skin", gameType: .nes, fileURL: skinURL)
+        SkinSystemOverrideRegistry.prepareCatalogLinks(for: [stub])
+        #expect(matchingInstalledSkin(for: entry, in: [stub])?.fileURL == skinURL)
 
         await registry.removeSidecar(for: skinURL, skinIdentifier: "tester.id")
         #expect(!FileManager.default.fileExists(atPath: sidecarURL.path))
 
-        let stub = StubSkin(identifier: "tester.id", name: "Tester", gameType: .nes, fileURL: skinURL)
+        #expect(matchingInstalledSkin(for: entry, in: [stub]) == nil)
         let codes = await registry.systemCodes(for: stub)
         /// No sidecar, no catalog entry that matches a temp-only file, so empty set.
         #expect(codes.isEmpty)
@@ -296,6 +299,34 @@ struct SkinSystemOverrideRegistryTests {
 
         let unrelated = StubSkin(identifier: "other", name: "Other", gameType: .nes, fileURL: dir.appendingPathComponent("other.deltaskin"))
         #expect(await registry.systemCodes(for: unrelated).isEmpty)
+    }
+
+    @Test("Catalog system fallback respects authoritative sidecar links", arguments: [[], ["unknown"]])
+    func catalogFallbackRespectsSidecarLink(storedSystems: [String]) async throws {
+        let dir = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let wrong = try TestSupport.entry(id: "matched-by-id", name: "Local Skin", systems: ["nes"],
+                                          url: "https://example.com/local-skin.deltaskin")
+        let linked = try TestSupport.entry(id: "actual-link", name: "Catalog Skin", systems: ["sg1000"],
+                                            url: "https://example.com/actual-link.deltaskin")
+        let catalog = SkinCatalog(skins: [wrong, linked])
+
+        for (filename, link, expected) in [
+            ("linked", linked.id, Set(["sg1000"])),
+            ("removed", "no-longer-in-feed", Set<String>()),
+            ("unlinked", nil, Set(["nes"]))
+        ] {
+            let file = dir.appendingPathComponent(filename).appendingPathExtension("deltaskin")
+            let skin = StubSkin(identifier: wrong.id, name: wrong.name, gameType: .gba, fileURL: file)
+            let sidecar = SkinCatalogSidecar(catalogEntryId: link, skinIdentifier: skin.identifier, name: skin.name,
+                                             systems: storedSystems, gameTypeIdentifier: nil)
+            try JSONEncoder().encode(sidecar).write(to: SkinSystemOverrideRegistry.sidecarURL(for: file))
+            let single = SkinSystemOverrideRegistry(catalogProvider: { catalog })
+            let batch = SkinSystemOverrideRegistry(catalogProvider: { catalog })
+            #expect(await single.systemCodes(for: skin) == expected)
+            let result = await batch.overrideCodesByIdentifier(for: [skin])
+            #expect(result[skin.identifier] == (expected.isEmpty ? nil : expected))
+        }
     }
 
     // MARK: - Catalog index

@@ -134,7 +134,14 @@ let sourceTargets: [Target] = [
         dependencies: ["SkinKit2Core", "SkinKit2Render"],
         resources: [.copy("Resources/TVBezels")]
     )),
-    module(.target(name: "SkinKitBezelsUI", dependencies: ["SkinKitBezels", "SkinKit2Core", "SkinKit2Render", "SkinKitUI"])),
+    // Archiving against the prebuilt SkinKitUI requires its Swift interface imports here.
+    module(.target(
+        name: "SkinKitBezelsUI",
+        dependencies: [
+            "SkinKitBezels", "SkinKit2Core", "SkinKit2Render", "SkinKitUI",
+            "SkinKitCore", "SkinCatalogKit", "SkinKitManager", "SkinKitRetroArch", "SkinKit2Bake", zip,
+        ]
+    )),
     .testTarget(name: "SkinKitBezelsTests", dependencies: ["SkinKitBezels", "SkinKit2Core"]),
     .testTarget(name: "SkinKitBezelsUITests", dependencies: ["SkinKitBezelsUI", "SkinKitBezels"]),
 ]
@@ -172,7 +179,7 @@ let package = Package(
     dependencies: [
         // Prebuilt ZIPFoundation, shared with the apps and the other shared packages. A graph
         // cannot hold this and the upstream ZIPFoundation package at once.
-        .package(url: "https://github.com/Provenance-Emu/PVDependencies.git", .upToNextMajor(from: "1.0.0")),
+        .package(url: "https://github.com/Provenance-Emu/PVDependencies.git", .upToNextMajor(from: "1.0.1")),
     ],
     targets: buildFromSource ? sourceTargets : binaryTargets,
     swiftLanguageModes: [.v5]

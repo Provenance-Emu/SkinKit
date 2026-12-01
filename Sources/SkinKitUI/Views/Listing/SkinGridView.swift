@@ -29,9 +29,8 @@ struct SkinGridView: View {
     /// Set of expanded section names for faster lookup
     @State private var expandedSections: Set<String> = []
 
-    // Use manager's loadedSkins directly
     private var groupedSkins: [(String, [any DeltaSkinRenderable])] {
-        let grouped = Dictionary(grouping: manager.renderableSkins) { skin in
+        let grouped = Dictionary(grouping: manager.installedPackages.compactMap(\.renderable)) { skin in
             DeltaSkinSystemDirectory.displayName(for: skin.gameType)
         }
         return grouped.sorted { $0.key < $1.key }
@@ -40,11 +39,11 @@ struct SkinGridView: View {
     /// Every skin in on-screen order, with each one's position, for the paged preview a cell opens.
     private struct OrderedSkins {
         let skins: [any DeltaSkinRenderable]
-        let indexByIdentifier: [String: Int]
+        let indexByURL: [URL: Int]
 
         init(_ groups: [(String, [any DeltaSkinRenderable])]) {
             skins = groups.flatMap { _, consoleSkins in consoleSkins }
-            indexByIdentifier = Dictionary(skins.enumerated().map { ($1.identifier, $0) },
+            indexByURL = Dictionary(skins.enumerated().map { ($1.fileURL, $0) },
                                            uniquingKeysWith: { first, _ in first })
         }
     }
@@ -132,11 +131,11 @@ struct SkinGridView: View {
             // Grid of skins for this console
             if isExpanded(consoleName) {
                 LazyVGrid(columns: columns, spacing: 12) {
-                    ForEach(consoleSkins, id: \.identifier) { skin in
+                    ForEach(consoleSkins, id: \.fileURL) { skin in
                         NavigationLink {
                             PagedSkinTestView(
                                 skins: ordered.skins,
-                                initialIndex: ordered.indexByIdentifier[skin.identifier] ?? 0
+                                initialIndex: ordered.indexByURL[skin.fileURL] ?? 0
                             )
                         } label: {
                             SkinPreviewCell(skin: skin, manager: manager)
@@ -261,9 +260,7 @@ struct SkinGridView: View {
         }
     }
 
-    private func index(of skin: any DeltaSkinRenderable) -> Int {
-        manager.loadedSkins.firstIndex(where: { $0.identifier == skin.identifier }) ?? 0
-    }
+
 }
 
 /// Error view
