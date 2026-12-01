@@ -831,8 +831,7 @@ public struct SkinCatalogDetailView: View {
     /// browser grid (identifier, filename, name).
     /// Delegates to the shared `isCatalogSkinInstalled` helper so the
     /// matching logic is defined in one place.
-    /// Uses `availableSkins()` (reads `lastScannedSkins`) instead of `loadedSkins`
-    /// to avoid the race where `loadedSkins` hasn't been updated on MainActor yet.
+    /// Uses `availablePackages()` to find the installed path even when a package shares its identifier.
     private func checkIfAlreadyInstalled() async {
         // Only override when we haven't already started a download/install.
         guard downloadState == .idle else { return }
@@ -946,15 +945,9 @@ public struct SkinCatalogDetailView: View {
         }
 
         do {
-            // Force a rescan so the just-installed skin is found
-            await DeltaSkinManager.shared.reloadSkins()
-
-            /// Match against the full installed-skin list rather than per-system results.
-            /// Per-system filtering relies on `gameType` / `skinLayoutGroup`, which fails
-            /// for skins whose `info.json.gameTypeIdentifier` is misconfigured (the
-            /// SEGA SG-1000 thumbstick bug).  The shared matcher uses identifier,
-            /// filename stem, and name fallbacks so it's immune to that misconfig.
-            let allSkins = try await DeltaSkinManager.shared.availableSkins(forceRescan: false)
+            // Search all packages because the sidecar at the installed path may identify
+            // a catalog entry whose skin identifier is also used by a different file.
+            let allSkins = try await skinManager.availablePackages(forceRescan: true)
             ILOG("activateSkin: searching \(allSkins.count) installed skins for entry '\(entry.name)' (id: \(entry.id))")
             let matchedSkin = findMatchingInstalledSkin(for: entry, in: allSkins)
 
@@ -963,6 +956,13 @@ public struct SkinCatalogDetailView: View {
             guard let skin = matchedSkin else {
                 ELOG("activateSkin: skin '\(entry.name)' (id: \(entry.id)) not found in \(allSkins.count) installed skins")
                 throw NSError(domain: "SkinCatalog", code: 1, userInfo: [NSLocalizedDescriptionKey: "Skin '\(entry.name)' not found after install. Try going back and re-entering."])
+            }
+
+            let primary = try await skinManager.skin(withIdentifier: skin.identifier)
+            guard primary?.fileURL == skin.fileURL else {
+                throw NSError(domain: "SkinCatalog", code: 2, userInfo: [
+                    NSLocalizedDescriptionKey: "Another installed skin shares this identifier and takes precedence for gameplay."
+                ])
             }
 
             // Must match EmulatorWithSkinView.systemId so selectionChangedNotification triggers a reload.

@@ -678,14 +678,15 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
 
         let stagedType = try staged.resourceValues(forKeys: [.isDirectoryKey])
         let isEditedExport = DeltaSkinExporter.isLayoutEditsExport(incoming)
-        let requestedName = destination.lastPathComponent.lowercased()
+        let requestedName = destination.lastPathComponent
+        let volume = try? directory.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
+        let caseSensitive = volume?.volumeSupportsCaseSensitiveNames ?? true
         let existing = try files.contentsOfDirectory(
             at: directory, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
         ).filter { candidate in
             guard isProbableSkinPackageInDirectory(candidate) else { return false }
-            let candidateName = candidate.lastPathComponent.lowercased()
             let importedName = try? String(contentsOf: Self.importOriginURL(for: candidate), encoding: .utf8)
-            let sameName = (importedName ?? candidateName) == requestedName
+            let sameName = Self.importNamesMatch(importedName ?? candidate.lastPathComponent, requestedName, caseSensitive: caseSensitive)
             let metadata = catalogEntryId.flatMap { entryID -> SkinCatalogSidecar? in
                 guard let metadata = overrideRegistry.readSidecar(for: candidate),
                       metadata.catalogEntryId == entryID else { return nil }
@@ -699,8 +700,8 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
             guard let metadata else { return false }
             return metadata.skinIdentifier == nil || metadata.skinIdentifier == previous.identifier
         }.sorted {
-            let leftIsExact = $0.lastPathComponent.lowercased() == requestedName
-            let rightIsExact = $1.lastPathComponent.lowercased() == requestedName
+            let leftIsExact = $0.lastPathComponent == requestedName
+            let rightIsExact = $1.lastPathComponent == requestedName
             if leftIsExact != rightIsExact { return leftIsExact }
             return $0.lastPathComponent < $1.lastPathComponent
         }
@@ -743,7 +744,7 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
         try overrideRegistry.withSidecarAccess {
             let retiredSidecars = Set(retired.compactMap { package -> URL? in
                 let sidecar = SkinSystemOverrideRegistry.sidecarURL(for: package)
-                guard sidecar.path.caseInsensitiveCompare(retainedSidecar.path) != .orderedSame,
+                guard !Self.importNamesMatch(sidecar.path, retainedSidecar.path, caseSensitive: caseSensitive),
                       files.fileExists(atPath: sidecar.path) else { return nil }
                 let metadata = overrideRegistry.readSidecar(for: package)
                 if let owner = metadata?.skinIdentifier, owner != incoming.identifier,
@@ -780,6 +781,10 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
             }
         }
         return (updated, Array(retired))
+    }
+
+    static func importNamesMatch(_ first: String, _ second: String, caseSensitive: Bool) -> Bool {
+        caseSensitive ? first == second : first.caseInsensitiveCompare(second) == .orderedSame
     }
 
     private static func importOriginURL(for package: URL) -> URL {

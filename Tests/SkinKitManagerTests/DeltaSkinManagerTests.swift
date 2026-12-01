@@ -196,6 +196,13 @@ final class DeltaSkinManagerTests {
         #expect(try await identifiers(manager) == ["com.provenance.test.gba", "com.provenance.test.n64"])
     }
 
+    @Test("Import matching respects case sensitivity of the destination volume")
+    func caseSensitivePackageMatching() {
+        #expect(!DeltaSkinManager.importNamesMatch("Foo.deltaskin", "foo.deltaskin", caseSensitive: true))
+        #expect(DeltaSkinManager.importNamesMatch("foo.deltaskin", "foo.deltaskin", caseSensitive: true))
+        #expect(DeltaSkinManager.importNamesMatch("Foo.deltaskin", "foo.deltaskin", caseSensitive: false))
+    }
+
     @Test("An authored filename never takes over a package whose collision marker names a different source")
     func authoredNameDoesNotTakeOverGeneratedDestination() async throws {
         let blocker = try TestSupport.zippedFixture("N64-Test", into: scratch, as: "skin.deltaskin")
