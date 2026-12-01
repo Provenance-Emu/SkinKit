@@ -7,6 +7,8 @@ public struct Skin2InputEvent: Equatable, Sendable {
     public var control: Skin2HitTester.Control
     public var state: Skin2ControlState
     public var inputs: [String]
+    /// Thumbstick click edge, independent of its analog position.
+    public var stickClickPressed: Bool? = nil
     /// Touch surfaces: the touch in 0–1 across the frame; nil on release.
     public var surfacePoint: Skin2SurfacePoint?
 
@@ -78,6 +80,10 @@ public struct Skin2InputBridge {
 
     public mutating func handle(_ event: Skin2InputEvent, sink: Skin2InputSink) {
         let c = event.control
+        if let pressed = event.stickClickPressed, let name = c.click {
+            if pressed { take(name, sink: sink) } else { letGo(name, sink: sink) }
+            return
+        }
         switch c.kind {
         case .action:
             // Fires once on touch-down, nothing on release.

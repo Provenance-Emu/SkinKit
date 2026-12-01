@@ -23,6 +23,38 @@ private func pad() throws -> Skin2HitTester {
 
 @Suite("Touch tracker")
 struct TouchTrackerTests {
+    @Test("A declared stick click pulses only on a short stationary lift", arguments: ["l3", "r3"])
+    func stickClick(input: String) throws {
+        let doc = try renderSkin("""
+        { "type": "control", "id": "stick", "kind": "thumbstick", "input": "leftThumbstick",
+          "click": "\(input)", "travel": 20, "layout": { "frame": [0, 0, 100, 100] } }
+        """, requires: controlsRequires)
+        let tester = Skin2HitTester(Skin2Resolver.resolve(doc, in: Skin2Environment(size: Skin2Size(width: 400, height: 400))))
+        var tracker = Skin2TouchTracker<Int>(tester: tester)
+        tracker.began(1, x: 50, y: 50, timestamp: 1)
+        tracker.began(2, x: 50, y: 50, timestamp: 1)
+        #expect(tracker.lifted(2, x: 50, y: 50, timestamp: 1.1) == nil)
+        let tappedControl = tracker.lifted(1, x: 52, y: 50, timestamp: 1.1)
+        let control = try #require(tappedControl)
+        let sink = RecordingSink()
+        var bridge = Skin2InputBridge()
+        var edge = Skin2InputEvent(control: control, state: Skin2ControlState(), inputs: [])
+        edge.stickClickPressed = true
+        bridge.handle(edge, sink: sink)
+        edge.stickClickPressed = false
+        bridge.handle(edge, sink: sink)
+        #expect(sink.log == ["+\(input)", "-\(input)"])
+
+        tracker.began(1, x: 50, y: 50, timestamp: 2)
+        tracker.moved(1, x: 75, y: 50)
+        #expect(tracker.lifted(1, x: 50, y: 50, timestamp: 2.1) == nil)
+        tracker.began(1, x: 50, y: 50, timestamp: 3)
+        #expect(tracker.lifted(1, x: 50, y: 50, timestamp: 4) == nil)
+        tracker.began(1, x: 50, y: 50, timestamp: 5)
+        tracker.ended(1)
+        #expect(tracker.lifted(1, x: 50, y: 50, timestamp: 5.1) == nil)
+    }
+
     @Test("Two fingers on two buttons hold both; lifting one releases only it")
     func multiTouch() throws {
         var t = Skin2TouchTracker<Int>(tester: try pad())

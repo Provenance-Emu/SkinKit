@@ -322,6 +322,8 @@ Input names are the classic ones so the bake is lossless; the per-system vocabul
 
 #### 6.2 Art roles
 
+When a thumbstick declares a `click` input, a short tap without dragging pulses that input on lift. A drag, long hold or cancelled touch produces no click.
+
 Inside a control, children are art. `role: knob` marks the thumbstick knob (moves with the touch; baked as the classic `thumbstick` asset), `role: base` the part that stays, `role: highlight` a child drawn only while pressed (an alternative to `states` for simple cases).
 
 #### 6.3 Hit areas
