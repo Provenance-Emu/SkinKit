@@ -152,6 +152,7 @@ final class DeltaSkinManagerTests {
         #expect(files.filter { $0.pathExtension == "deltaskin" }.count == 2)
         #expect(!FileManager.default.fileExists(atPath: SkinSystemOverrideRegistry.sidecarURL(for: duplicate).path))
         #expect(manager.overrideRegistry.readSidecar(for: updated.fileURL)?.catalogEntryId == catalog.id)
+        #expect(matchingInstalledSkin(for: catalog, in: try await manager.availableSkins())?.fileURL == updated.fileURL)
         let newSkinAtRetiredPath = try TestSupport.zippedFixture("N64-Test", into: scratch, as: duplicate.lastPathComponent)
         try await manager.importSkin(from: newSkinAtRetiredPath)
         let unrelated = try #require(try await manager.skin(withIdentifier: "com.provenance.test.n64"))
@@ -192,6 +193,19 @@ final class DeltaSkinManagerTests {
         let files = try FileManager.default.contentsOfDirectory(at: skinsDirectory, includingPropertiesForKeys: nil)
         #expect(files.filter { $0.pathExtension == "deltaskin" }.count == 2)
         #expect(try await identifiers(manager) == ["com.provenance.test.gba", "com.provenance.test.n64"])
+    }
+
+    @Test("Ordinary imports retain separately named packages that happen to share an identifier")
+    func unrelatedPackagesWithSameIdentifierStayOnDisk() async throws {
+        let manager = makeManager()
+        let first = try TestSupport.zippedFixture("GBA-Test", into: scratch, as: "first.deltaskin")
+        let second = try TestSupport.zippedFixture("GBA-Test", into: scratch, as: "second.deltaskin")
+        try await manager.importSkin(from: first)
+        try await manager.importSkin(from: second)
+        for source in [first, second] {
+            let installed = skinsDirectory.appendingPathComponent(source.lastPathComponent)
+            #expect(try Data(contentsOf: source) == Data(contentsOf: installed))
+        }
     }
 
     @Test("Catalog metadata follows the package visible after a duplicate import")

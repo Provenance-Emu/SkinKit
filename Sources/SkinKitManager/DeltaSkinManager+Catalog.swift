@@ -8,8 +8,8 @@ public extension DeltaSkinManager {
     /// the override registry can map the skin back to the catalog's systems even when its
     /// `info.json` `gameTypeIdentifier` is wrong (the SEGA SG-1000 thumbstick skin).
     ///
-    /// Save the download as `entry.preferredLocalDownloadFileName()` first: the on-disk name is how
-    /// `matchingInstalledSkin(for:in:)` finds the skin again.
+    /// Use `entry.preferredLocalDownloadFileName()` for a new download. If the existing installation
+    /// uses a different name, the catalog sidecar ties its installed path to the entry.
     ///
     /// A sidecar failure is logged and does not fail the install.
     /// - Returns: the installed skin.

@@ -150,6 +150,16 @@ public actor SkinSystemOverrideRegistry {
         try sidecarLock.withLock(body)
     }
 
+    nonisolated static func clearCatalogLinks() {
+        catalogLinks.clear()
+    }
+
+    private static let catalogLinks = CatalogSidecarLinkCache()
+
+    nonisolated static func catalogEntryId(for skin: any DeltaSkinProtocol) -> String? {
+        catalogLinks.entryId(for: skin)
+    }
+
     /// Public initializer so tests and tooling can spin up a fresh registry
     /// without polluting the singleton's caches.
     ///
@@ -273,6 +283,7 @@ public actor SkinSystemOverrideRegistry {
         try withSidecarAccess {
             try writeSidecar(sidecar, to: Self.sidecarURL(for: skinFileURL))
         }
+        Self.clearCatalogLinks()
 
         return Set(sidecar.systems)
     }
@@ -334,6 +345,7 @@ public actor SkinSystemOverrideRegistry {
 
     func forgetOverrides(for skinFileURL: URL) {
         overridesByPath.removeValue(forKey: Self.pathKey(for: skinFileURL))
+        Self.clearCatalogLinks()
     }
 
     private static func pathKey(for url: URL) -> String {
@@ -492,44 +504,77 @@ struct CatalogMatchIndex {
 
 // MARK: - Matching a catalog entry to an installed skin
 
+/// Memoize sidecar identity during catalog rendering, where the same installed skins
+/// are compared with many entries. Sidecar writes and scans drop the memoized results.
+private final class CatalogSidecarLinkCache: @unchecked Sendable {
+    private let lock = NSLock()
+    private var entryIds: [URL: String] = [:]
+
+    func entryId(for skin: any DeltaSkinProtocol) -> String? {
+        let url = skin.fileURL.standardizedFileURL
+        return lock.withLock {
+            if let entryId = entryIds[url] { return entryId.isEmpty ? nil : entryId }
+            let sidecar = SkinSystemOverrideRegistry.shared.readSidecar(for: url)
+            let entryId: String?
+            if let sidecar, sidecar.skinIdentifier == nil || sidecar.skinIdentifier == skin.identifier {
+                entryId = sidecar.catalogEntryId
+            } else {
+                entryId = nil
+            }
+            entryIds[url] = entryId ?? ""
+            return entryId
+        }
+    }
+
+    func clear() {
+        lock.withLock { entryIds.removeAll() }
+    }
+}
+
 /// Finds the first locally installed skin that matches a catalog entry.
 ///
 /// Matching is done in priority order:
-/// 1. Catalog `id` matches the skin's internal `identifier` (exact match).
-/// 2. The on-disk stem matches ``SkinCatalogEntry/preferredLocalDownloadFileName()`` (catalog installs use this name).
-/// 3. The download URL filename (without extension) matches the skin's file on disk.
-/// 4. The catalog `name` matches the skin's `name` (case-insensitive).
+/// 1. The installed package's sidecar identifies the catalog entry.
+/// 2. Catalog `id` matches the skin's internal `identifier` (exact match).
+/// 3. The on-disk stem matches ``SkinCatalogEntry/preferredLocalDownloadFileName()``.
+/// 4. The download URL filename (without extension) matches the skin's file on disk.
+/// 5. The catalog `name` matches the skin's `name` (case-insensitive).
 ///
 /// Moved from Provenance's `SkinCatalogBrowserView.swift`, where the browser and the detail view
-/// shared it. The registry applies the same four rules through ``CatalogMatchIndex``: change them
-/// together.
+/// shared it. The registry checks sidecar metadata before applying the four fallback rules in
+/// ``CatalogMatchIndex``.
 public func matchingInstalledSkin(for entry: SkinCatalogEntry, in skins: [any DeltaSkinProtocol]) -> (any DeltaSkinProtocol)? {
     guard !skins.isEmpty else { return nil }
 
-    // 1. Identifier match (most reliable when catalog id == info.json identifier)
-    if let match = skins.first(where: { $0.identifier == entry.id }) {
+    var unlinked: [any DeltaSkinProtocol] = []
+    for skin in skins {
+        if let catalogEntryId = SkinSystemOverrideRegistry.catalogEntryId(for: skin) {
+            if catalogEntryId == entry.id { return skin }
+        } else {
+            unlinked.append(skin)
+        }
+    }
+
+    if let match = unlinked.first(where: { $0.identifier == entry.id }) {
         return match
     }
 
-    // 2. Stem match: file saved as `preferredLocalDownloadFileName()` under DeltaSkins
     let preferredStem = URL(fileURLWithPath: entry.preferredLocalDownloadFileName()).deletingPathExtension().lastPathComponent.lowercased()
-    if !preferredStem.isEmpty, let match = skins.first(where: {
+    if !preferredStem.isEmpty, let match = unlinked.first(where: {
         $0.fileURL.deletingPathExtension().lastPathComponent.lowercased() == preferredStem
     }) {
         return match
     }
 
-    // 3. Filename match: compare the download URL stem to the local file stem (manual / legacy installs)
     let catalogStem = entry.downloadURL.deletingPathExtension().lastPathComponent.lowercased()
-    if !catalogStem.isEmpty, let match = skins.first(where: {
+    if !catalogStem.isEmpty, let match = unlinked.first(where: {
         $0.fileURL.deletingPathExtension().lastPathComponent.lowercased() == catalogStem
     }) {
         return match
     }
 
-    // 4. Name match (case-insensitive fallback)
     let entryNameLower = entry.name.lowercased()
-    return skins.first(where: { $0.name.lowercased() == entryNameLower })
+    return unlinked.first(where: { $0.name.lowercased() == entryNameLower })
 }
 
 /// Checks whether a catalog entry matches any locally installed skin.

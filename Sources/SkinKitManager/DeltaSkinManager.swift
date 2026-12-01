@@ -322,6 +322,7 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
         dispatchPrecondition(condition: .onQueue(queue))
         // A re-imported skin can keep its identifier and path with a new info.json.
         DeltaSkin.clearRepresentationCache()
+        SkinSystemOverrideRegistry.clearCatalogLinks()
 
         // Prevent concurrent scans
         guard !isScanning else {
@@ -660,14 +661,31 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
         let destination = directory.appendingPathComponent(source.lastPathComponent)
 
         let stagedType = try staged.resourceValues(forKeys: [.isDirectoryKey])
+        let isEditedExport = incoming.identifier.hasSuffix(DeltaSkinExporter.editedIdentifierSuffix)
+        let requestedName = destination.lastPathComponent.lowercased()
+        let requestedStem = destination.deletingPathExtension().lastPathComponent.lowercased()
+        let requestedExtension = destination.pathExtension.lowercased()
+        let hasFilenameCollision = files.fileExists(atPath: destination.path)
         let existing = try files.contentsOfDirectory(
             at: directory, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
         ).filter { candidate in
-            guard isProbableSkinPackageInDirectory(candidate),
+            guard isProbableSkinPackageInDirectory(candidate) else { return false }
+            let candidateStem = candidate.deletingPathExtension().lastPathComponent.lowercased()
+            let suffix = candidateStem.dropFirst(requestedStem.count + 1)
+            let isFilenameVariant = hasFilenameCollision
+                && candidate.pathExtension.lowercased() == requestedExtension
+                && candidateStem.hasPrefix(requestedStem + "-")
+                && (Int(suffix) ?? 0) >= 2
+            let sameName = candidate.lastPathComponent.lowercased() == requestedName || isFilenameVariant
+            let metadata = catalogEntryId.flatMap { entryID -> SkinCatalogSidecar? in
+                guard let metadata = overrideRegistry.readSidecar(for: candidate),
+                      metadata.catalogEntryId == entryID else { return nil }
+                return metadata
+            }
+            guard isEditedExport || sameName || metadata != nil,
                   let previous = try? DeltaSkin(fileURL: candidate) else { return false }
             if previous.identifier == incoming.identifier { return true }
-            guard let catalogEntryId, let metadata = overrideRegistry.readSidecar(for: candidate),
-                  metadata.catalogEntryId == catalogEntryId else { return false }
+            guard let metadata else { return false }
             return metadata.skinIdentifier == nil || metadata.skinIdentifier == previous.identifier
         }.sorted { $0.lastPathComponent < $1.lastPathComponent }
 
