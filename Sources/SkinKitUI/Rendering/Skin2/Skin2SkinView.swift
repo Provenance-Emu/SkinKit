@@ -170,8 +170,7 @@ public struct Skin2SkinView: View {
                 let resolution = resolve(size: inner.size, insets: insets)
                 let tester = Skin2HitTester(resolution)
                 let key = LayoutKey(size: inner.size, insets: [insets.top, insets.leading, insets.bottom, insets.trailing],
-                                    orientation: displayPanelsOnly ? (size.height > size.width ? .portrait : .landscape) : nil,
-                                   device: device, displayType: displayType, flags: allFlags, capabilities: capabilities)
+                                    device: device, displayType: displayType, flags: allFlags, capabilities: capabilities)
                 let provided = resolution.provided.keeping(pictures: delivered)
                 TimelineView(.animation(minimumInterval: nil, paused: !isAnimating)) { timeline in
                     let now = timeline.date.timeIntervalSinceReferenceDate
