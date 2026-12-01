@@ -558,7 +558,7 @@ public struct SkinCatalogBrowserView: View {
 
             Group {
                 if let store {
-                    SkinAchievementsCard(store: store)
+                    SkinAchievementsCard(store: store, catalogGeneration: hostCatalogGeneration)
                 } else {
                     SkinAchievementsCard()
                 }

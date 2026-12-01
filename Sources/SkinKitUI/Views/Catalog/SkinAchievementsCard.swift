@@ -52,10 +52,17 @@ public struct SkinAchievementsCard: View {
     private let store: SkinCatalogStoreHost?
     @State private var hostInstalledIDs: Set<String> = []
 
+    private var catalogGeneration = 0
+
     public init() { store = nil }
 
     /// Reads catalog entries and persisted installations from the app that hosts the store.
     public init(store: SkinCatalogStoreHost) { self.store = store }
+
+    init(store: SkinCatalogStoreHost, catalogGeneration: Int) {
+        self.init(store: store)
+        self.catalogGeneration = catalogGeneration
+    }
 
     /// What the card's numbers depend on, so `.task(id:)` recomputes when any of it changes.
     private struct RefreshKey: Hashable {
@@ -112,14 +119,16 @@ public struct SkinAchievementsCard: View {
         #endif
         .accessibilityElement(children: .contain)
         .onStoreInstalledIDs(store) { hostInstalledIDs = $0 }
-        .task {
+        .task(id: catalogGeneration) {
             if let store, var scoped = try? await store.service.catalog() {
                 scoped.skins = SkinStoreListing(entries: scoped.skins, policy: store.policy, device: store.device).entries.map { entry in
                     var facts = entry
                     facts.systems = store.policy.systemCodes(for: entry).sorted()
                     return facts
                 }
+                guard !Task.isCancelled else { return }
                 catalog = scoped
+                refresh()
             } else if store == nil {
                 catalog = try? await SkinCatalogService.shared.visibleCatalog()
             }
