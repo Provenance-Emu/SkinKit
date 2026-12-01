@@ -567,10 +567,10 @@ private struct SkinCreatorFamilyCard: View {
                 .fill(Color.black.opacity(0.4))
                 .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(SkinKitTheme.current.gradient, lineWidth: 1))
         )
-        .task(id: skinManager.loadedSkins.count) {
+        .task(id: skinManager.installedPackages.count) {
             // The variants section does this itself for a multi-file family.
             if !family.isMultiFile {
-                model.refreshInstalled(from: skinManager.loadedSkins)
+                model.refreshInstalled(from: skinManager.installedPackages)
             }
         }
     }

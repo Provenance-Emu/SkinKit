@@ -196,6 +196,28 @@ final class DeltaSkinManagerTests {
         #expect(try await identifiers(manager) == ["com.provenance.test.gba", "com.provenance.test.n64"])
     }
 
+    @Test("An authored filename never takes over a package whose collision marker names a different source")
+    func authoredNameDoesNotTakeOverGeneratedDestination() async throws {
+        let blocker = try TestSupport.zippedFixture("N64-Test", into: scratch, as: "skin.deltaskin")
+        let downloads = scratch.appendingPathComponent("downloads", isDirectory: true)
+        try FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: false)
+        let unsuffixed = try TestSupport.zippedFixture("GBA-Test", into: downloads, as: "skin.deltaskin")
+        let authored = try TestSupport.zippedFixture("GBA-Test", into: downloads, as: "skin-2.deltaskin")
+        let manager = makeManager()
+        try await manager.importSkin(from: blocker)
+        try await manager.importSkin(from: unsuffixed)
+        try await manager.importSkin(from: authored)
+
+        let reopened = makeManager()
+        try await reopened.importSkin(from: unsuffixed)
+        try await reopened.importSkin(from: authored)
+        let packages = try await reopened.availablePackages()
+        #expect(packages.map { $0.fileURL.lastPathComponent } == ["skin-2-2.deltaskin", "skin-2.deltaskin", "skin.deltaskin"])
+        #expect(try await reopened.skin(withIdentifier: "com.provenance.test.gba")?.fileURL.lastPathComponent == "skin-2-2.deltaskin")
+        let coldStart = makeManager()
+        #expect(try await coldStart.skin(withIdentifier: "com.provenance.test.gba")?.fileURL.lastPathComponent == "skin-2-2.deltaskin")
+    }
+
     @Test("Ordinary imports retain separately named packages that happen to share an identifier")
     func unrelatedPackagesWithSameIdentifierStayOnDisk() async throws {
         let manager = makeManager()
@@ -246,9 +268,9 @@ final class DeltaSkinManagerTests {
         }
     }
 
-    @Test("A marked export updates a legacy layout export but preserves an ordinary package with the same identifier",
+    @Test("Unmarked legacy-looking packages survive differently named exports and still reimport by name",
           arguments: ["", "-2"])
-    func reimportRecognizesLegacyEditedExport(collisionSuffix: String) async throws {
+    func reimportPreservesUnmarkedEditedPackages(collisionSuffix: String) async throws {
         let original = try DeltaSkin(fileURL: TestSupport.fixtureURL("GBA-Test"))
         let edits = DeltaSkinLayoutEdits(editsDirectory: scratch.appendingPathComponent("edits"))
         let exported = try await DeltaSkinExporter.export(skin: original, layoutEdits: edits)
@@ -261,20 +283,22 @@ final class DeltaSkinManagerTests {
         #expect(info.removeValue(forKey: "skinKitEditedFrom") as? String == original.identifier)
         let legacyBytes = try JSONSerialization.data(withJSONObject: info)
         try legacyBytes.write(to: legacyInfo)
-        let ordinary = scratch.appendingPathComponent("someone-else.deltaskin", isDirectory: true)
-        try FileManager.default.copyItem(at: legacy, to: ordinary)
-
         let manager = makeManager()
         try await manager.importSkin(from: legacy)
-        try await manager.importSkin(from: ordinary)
         let renamed = scratch.appendingPathComponent("new-share.deltaskin")
         try FileManager.default.copyItem(at: exported, to: renamed)
         try await manager.importSkin(from: renamed)
-        #expect(!FileManager.default.fileExists(atPath: skinsDirectory.appendingPathComponent(renamed.lastPathComponent).path))
-        #expect(try Data(contentsOf: skinsDirectory.appendingPathComponent(ordinary.lastPathComponent)
-            .appendingPathComponent("info.json")) == legacyBytes)
-        let updated = try DeltaSkin(fileURL: skinsDirectory.appendingPathComponent(legacy.lastPathComponent))
-        #expect(updated.jsonRepresentation["skinKitEditedFrom"] as? String == original.identifier)
+
+        let installedLegacy = skinsDirectory.appendingPathComponent(legacy.lastPathComponent)
+        let installedExport = skinsDirectory.appendingPathComponent(renamed.lastPathComponent)
+        #expect(try Data(contentsOf: installedLegacy.appendingPathComponent("info.json")) == legacyBytes)
+        #expect(try DeltaSkin(fileURL: installedExport).jsonRepresentation["skinKitEditedFrom"] as? String == original.identifier)
+
+        info["name"] = "Updated unmarked package (edited)"
+        try JSONSerialization.data(withJSONObject: info).write(to: legacyInfo)
+        try await manager.importSkin(from: legacy)
+        #expect(try DeltaSkin(fileURL: installedLegacy).name == "Updated unmarked package (edited)")
+        #expect(try DeltaSkin(fileURL: installedExport).jsonRepresentation["skinKitEditedFrom"] as? String == original.identifier)
     }
 
     @Test("Catalog metadata follows the installed package when it shares a bundled identifier")

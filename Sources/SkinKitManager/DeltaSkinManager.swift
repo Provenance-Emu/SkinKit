@@ -379,7 +379,7 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
                             at: location,
                             includingPropertiesForKeys: [.isDirectoryKey],
                             options: [.skipsHiddenFiles]
-                        )
+                        ).sorted { $0.lastPathComponent < $1.lastPathComponent }
 
                         for url in contents where isProbableSkinPackageInDirectory(url) {
                             ILOG("skins: Found skin file in directory: \(url.lastPathComponent)")
@@ -679,15 +679,13 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
         let stagedType = try staged.resourceValues(forKeys: [.isDirectoryKey])
         let isEditedExport = DeltaSkinExporter.isLayoutEditsExport(incoming)
         let requestedName = destination.lastPathComponent.lowercased()
-        let collisionPrefix = destination.deletingPathExtension().lastPathComponent.lowercased() + "-"
         let existing = try files.contentsOfDirectory(
             at: directory, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
         ).filter { candidate in
             guard isProbableSkinPackageInDirectory(candidate) else { return false }
             let candidateName = candidate.lastPathComponent.lowercased()
-            let sameName = candidateName == requestedName
-                || (candidateName.hasPrefix(collisionPrefix)
-                    && (try? String(contentsOf: Self.importOriginURL(for: candidate), encoding: .utf8)) == requestedName)
+            let importedName = try? String(contentsOf: Self.importOriginURL(for: candidate), encoding: .utf8)
+            let sameName = (importedName ?? candidateName) == requestedName
             let metadata = catalogEntryId.flatMap { entryID -> SkinCatalogSidecar? in
                 guard let metadata = overrideRegistry.readSidecar(for: candidate),
                       metadata.catalogEntryId == entryID else { return nil }
@@ -754,11 +752,7 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
                 }
                 return sidecar
             })
-            var retiredOrigins = retired.map(Self.importOriginURL(for:))
-            if installed.lastPathComponent.lowercased() == requestedName {
-                // A direct import under this filename makes it an explicit name.
-                retiredOrigins.append(Self.importOriginURL(for: installed))
-            }
+            let retiredOrigins = retired.map(Self.importOriginURL(for:))
             let priorFiles = Array(existing.dropFirst(isSameType ? 1 : 0)) + Array(retiredSidecars)
                 + retiredOrigins.filter { files.fileExists(atPath: $0.path) }
             var backups: [(original: URL, backup: URL)] = []

@@ -35,24 +35,10 @@ public struct DeltaSkinExporter {
     private static let editedSourceKey = "skinKitEditedFrom"
 
     static func isLayoutEditsExport(_ skin: any DeltaSkinProtocol) -> Bool {
-        if let source = skin.jsonRepresentation[editedSourceKey] as? String {
-            return !source.isEmpty && skin.identifier == source + editedIdentifierSuffix
-        }
-
-        // Earlier versions left no provenance key. The name and the full generated filename
-        // are still available when an older archive has kept its original filename.
-        guard skin.identifier.hasSuffix(editedIdentifierSuffix), skin.name.hasSuffix(" (edited)") else { return false }
-        let stem = skin.fileURL.deletingPathExtension().lastPathComponent
-        func hasGeneratedSuffix(_ value: Substring) -> Bool {
-            let hash = value.suffix(8)
-            return hash.count == 8 && hash.allSatisfy { $0.isHexDigit } && value.dropLast(8).hasSuffix("-edited-")
-        }
-        if hasGeneratedSuffix(stem[...]) { return true }
-        guard let separator = stem.lastIndex(of: "-"),
-              let collisionNumber = Int(stem[stem.index(after: separator)...]),
-              collisionNumber >= 2,
-              stem[stem.index(after: separator)...] == String(collisionNumber) else { return false }
-        return hasGeneratedSuffix(stem[..<separator])
+        // Earlier exports had no provenance. Their filename and name can also be
+        // authored independently, so only same-name imports can replace them.
+        guard let source = skin.jsonRepresentation[editedSourceKey] as? String else { return false }
+        return !source.isEmpty && skin.identifier == source + editedIdentifierSuffix
     }
 
     /// Create a new .deltaskin file with `modifiedFrames` applied.

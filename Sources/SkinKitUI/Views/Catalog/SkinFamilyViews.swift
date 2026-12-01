@@ -163,8 +163,8 @@ struct SkinFamilyVariantsSection: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
-        .task(id: skinManager.loadedSkins.count) {
-            model.refreshInstalled(from: skinManager.loadedSkins)
+        .task(id: skinManager.installedPackages.count) {
+            model.refreshInstalled(from: skinManager.installedPackages)
         }
     }
 

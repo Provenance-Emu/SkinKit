@@ -64,7 +64,7 @@ public struct SkinAchievementsCard: View {
 
     private var refreshKey: RefreshKey {
         RefreshKey(
-            installedCount: skinManager.loadedSkins.count,
+            installedCount: skinManager.installedPackages.count,
             selectedSkins: preferences.selectedSkins,
             gameSpecificSkins: preferences.gameSpecificSkins,
             altRepresentations: preferences.gameAltRepresentations,
@@ -119,7 +119,7 @@ public struct SkinAchievementsCard: View {
     private func refresh() {
         let inputs = tracker.currentInputs(
             installedRecord: installedRecord,
-            installedSkins: skinManager.loadedSkins,
+            installedSkins: skinManager.installedPackages,
             catalog: catalog,
             creators: creators ?? .empty,
             preferences: preferences,
