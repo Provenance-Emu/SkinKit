@@ -42,11 +42,11 @@ public struct Skin2Provided: Equatable, Sendable {
 
     /// `opened` is the same layout with every reachable closed shelf (`closed`) open; only nodes of those shelves
     /// are read from it.
-    init(_ resolution: Skin2Resolution, opened: Skin2Resolution?, closed: Set<String>, mountedScale: Skin2Size) {
+    init(_ resolution: Skin2Resolution, opened: Skin2Resolution?, closed: Set<String>, mountedScale: Skin2Size, display: Bool) {
         self = .none
         for panel in resolution.panels { panels[panel.panel.name] = panel.isOpen }
-        collect(resolution.root, opacity: 1, in: resolution.environment, only: nil, scale: mountedScale)
-        if let opened { collect(opened.root, opacity: 1, in: opened.environment, only: closed, scale: mountedScale) }
+        collect(resolution.root, opacity: 1, in: resolution.environment, only: nil, scale: mountedScale, display: display)
+        if let opened { collect(opened.root, opacity: 1, in: opened.environment, only: closed, scale: mountedScale, display: display) }
     }
 
     private static let tolerance = 0.0001
@@ -56,7 +56,7 @@ public struct Skin2Provided: Equatable, Sendable {
             && canvas.outset(Skin2Insets(top: tolerance, left: tolerance, bottom: tolerance, right: tolerance)).contains(frame)
     }
 
-    private mutating func collect(_ r: Skin2ResolvedNode, opacity above: Double, in environment: Skin2Environment, only: Set<String>?, scale: Skin2Size) {
+    private mutating func collect(_ r: Skin2ResolvedNode, opacity above: Double, in environment: Skin2Environment, only: Set<String>?, scale: Skin2Size, display: Bool) {
         let opacity = above * r.opacity
         let counts = only.map { names in r.panelName.map(names.contains) ?? false } ?? true
         if counts, !r.node.duplicate {
@@ -66,10 +66,11 @@ public struct Skin2Provided: Equatable, Sendable {
                Self.fits(r.frame.scaled(by: scale), minimum: Self.minimumPicture, in: canvas) {
                 pictures.insert(source)
             }
-            if let hit = r.hitFrame, Self.fits(hit.scaled(by: scale), minimum: Self.minimumControl, in: canvas) {
+            if let hit = r.hitFrame, !display || r.node.kind?.supportsDisplayPanelFocus == true,
+               Self.fits(hit.scaled(by: scale), minimum: Self.minimumControl, in: canvas) {
                 inputs.formUnion(r.node.semanticInputs)
             }
         }
-        for child in r.children { collect(child, opacity: opacity, in: environment, only: only, scale: scale) }
+        for child in r.children { collect(child, opacity: opacity, in: environment, only: only, scale: scale, display: display) }
     }
 }

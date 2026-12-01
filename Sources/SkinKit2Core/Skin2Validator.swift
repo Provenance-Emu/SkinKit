@@ -257,8 +257,12 @@ public struct Skin2ValidationReport: Sendable {
 
             switch n.type {
             case .control:
-                if doc.display != nil, context.panel == nil {
-                    error(p, "controls cannot appear in ordinary TV artwork" + suffix)
+                if doc.display != nil {
+                    if context.panel == nil {
+                        error(p, "controls cannot appear in ordinary TV artwork" + suffix)
+                    } else if let kind = n.kind, !kind.supportsDisplayPanelFocus {
+                        error(p + "/kind", "display panel controls must be buttons, triggers or actions" + suffix)
+                    }
                 }
                 checkControl(n, at: p, doc: doc, suffix: suffix)
             case .screen:
@@ -554,12 +558,18 @@ public struct Skin2ValidationReport: Sendable {
             let names = Array(Set(shelfNames)).sorted()
             let capabilities = doc.mentionedCapabilities
             var situations: [(capabilities: Set<String>, flags: Set<String>, label: String)] = []
+            let hostFlags: [Set<String>] = doc.display == nil ? [[]] : [[], ["tv.shelf"], ["tv.wide"], ["tv.shelf", "tv.wide"]]
             for mask in 0..<(1 << names.count) {
                 let open = names.enumerated().compactMap { mask & (1 << $0.offset) == 0 ? nil : $0.element }
                 let flags = Set(open.map { "\(Skin2Panel.flagPrefix)\($0).open" })
                 let label = open.isEmpty ? "" : ", open shelves: " + open.joined(separator: ", ")
-                situations.append(([], flags, label))
-                if !capabilities.isEmpty { situations.append((capabilities, flags, ", capabilities on" + label)) }
+                for enabled in hostFlags {
+                    let hostLabel = enabled.isEmpty ? "" : ", flags: " + enabled.sorted().joined(separator: ", ")
+                    situations.append(([], flags.union(enabled), hostLabel + label))
+                    if !capabilities.isEmpty {
+                        situations.append((capabilities, flags.union(enabled), ", capabilities on" + hostLabel + label))
+                    }
+                }
             }
             let traits = doc.display == nil ? Skin2TraitSet.sets(for: doc) : Skin2TraitSet.displayCanvases
             for base in traits { for situation in situations {

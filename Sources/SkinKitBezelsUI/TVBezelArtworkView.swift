@@ -152,28 +152,30 @@ public struct TVBezelStage<Picture: View>: View {
     }
 
     public var body: some View {
-        GeometryReader { geometry in
-            let shelf = panels.capabilities.contains(Skin2Capabilities.picture("vmu.p1"))
-            let layout = bezel.flatMap { TVBezelLayout(bezel: $0, container: geometry.size, pictureAspect: pictureAspect, seat: seat,
-                                                         safeAreaTop: safeAreaTop, shelf: shelf, bottomObscured: bottomObscured) }
-            ZStack {
-                Color.black
-                if let bezel, let layout {
-                    // The artwork goes where the layout put it: in a portrait space that is
-                    // near the top, not the centre an aspect-fit of the whole space gives.
-                    if layout.placement == .behindPicture { artwork(bezel, layout: layout) }
-                    picture(layout.pictureFrame)
-                        .position(x: layout.pictureFrame.midX, y: layout.pictureFrame.midY)
-                    if layout.placement == .abovePicture { artwork(bezel, layout: layout) }
-                    TVBezelPanelsView(bezel: bezel, layout: layout, configuration: panels)
-                } else {
-                    picture(nil)
+        TVBezelPanelLoader(bezel: bezel, preferred: panels.content) { content in
+            GeometryReader { geometry in
+                let shelf = content?.hasVMU == true && panels.capabilities.contains(Skin2Capabilities.picture("vmu.p1"))
+                let layout = bezel.flatMap { TVBezelLayout(bezel: $0, container: geometry.size, pictureAspect: pictureAspect, seat: seat,
+                                                             safeAreaTop: safeAreaTop, shelf: shelf, bottomObscured: bottomObscured) }
+                ZStack {
+                    Color.black
+                    if let bezel, let layout {
+                        // The artwork goes where the layout put it: in a portrait space that is
+                        // near the top, not the centre an aspect-fit of the whole space gives.
+                        if layout.placement == .behindPicture { artwork(bezel, layout: layout) }
+                        picture(layout.pictureFrame)
+                            .position(x: layout.pictureFrame.midX, y: layout.pictureFrame.midY)
+                        if layout.placement == .abovePicture { artwork(bezel, layout: layout) }
+                        TVBezelPanelsView(bezel: bezel, layout: layout, configuration: panels).mounted(content)
+                    } else {
+                        picture(nil)
+                    }
                 }
+                .frame(width: geometry.size.width, height: geometry.size.height)
+                #if os(iOS)
+                .controllerClearanceArtwork(bezel: bezel, layout: layout)
+                #endif
             }
-            .frame(width: geometry.size.width, height: geometry.size.height)
-            #if os(iOS)
-            .controllerClearanceArtwork(bezel: bezel, layout: layout)
-            #endif
         }
     }
 

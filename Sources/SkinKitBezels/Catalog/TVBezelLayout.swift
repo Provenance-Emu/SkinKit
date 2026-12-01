@@ -272,8 +272,18 @@ extension TVBezelPictureShape {
     public static func shelfRect(of bezel: TVBezel, canvas: CGSize, shape: TVBezelPictureShape = .standard,
                                  topInset: CGFloat = 0) -> CGRect? {
         guard bezel.image == nil, bezel.presetID == nil else { return nil }
-        return try? TVBezelArtwork(bezel: bezel, canvas: canvas, shape: shape, topInset: topInset, shelf: true).shelfRect
+        let key = "\(bezel.id)|\(bezel.artwork)|\(canvas.width)x\(canvas.height)|\(shape.rawValue)|\(topInset)"
+        if let known = lock.withLock({ shelves[key] }) { return known }
+        let shelf = try? TVBezelArtwork(bezel: bezel, canvas: canvas, shape: shape, topInset: topInset, shelf: true).shelfRect
+        lock.withLock {
+            if shelves.count >= shelfCacheLimit { shelves.removeAll(keepingCapacity: true) }
+            shelves[key] = .some(shelf)
+        }
+        return shelf
     }
+
+    nonisolated(unsafe) private static var shelves: [String: CGRect?] = [:]
+    private static let shelfCacheLimit = 64
 
     /// How many laid-out tubes are remembered before the cache starts over.
     private static let tubeCacheLimit = 64

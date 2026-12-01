@@ -39,13 +39,6 @@ public struct TVBezelPanelsView: View {
     private let bezel: TVBezel
     private let layout: TVBezelLayout
     private let configuration: TVBezelPanelConfiguration
-    @State private var bundled: Loaded?
-
-    private struct Loaded {
-        let artwork: String
-        let content: TVBezelPanelContent
-    }
-
     public init(bezel: TVBezel, layout: TVBezelLayout, configuration: TVBezelPanelConfiguration) {
         self.bezel = bezel
         self.layout = layout
@@ -58,7 +51,10 @@ public struct TVBezelPanelsView: View {
     }
 
     public var body: some View {
-        let content = configuration.content ?? (bundled?.artwork == bezel.artwork ? bundled?.content : nil)
+        TVBezelPanelLoader(bezel: bezel, preferred: configuration.content, mount: mounted)
+    }
+
+    func mounted(_ content: TVBezelPanelContent?) -> some View {
         let canvas = layout.canvas ?? bezel.image?.size ?? TVBezelArtwork.canvas
         let frame = layout.artworkFrame
         let canMount = content?.canMount == true && canvas.width > 0 && canvas.height > 0
@@ -85,16 +81,6 @@ public struct TVBezelPanelsView: View {
             guard !Task.isCancelled, !canMount else { return }
             configuration.onProvidedChange?(.none)
         }
-        .task(id: configuration.content == nil ? bezel.artwork : nil) {
-            guard configuration.content == nil, !bezel.artwork.isEmpty,
-                  bundled?.artwork != bezel.artwork else { return }
-            let bezel = bezel
-            let document = await Task.detached(priority: .userInitiated) {
-                try? TVBezelArtwork.document(for: bezel)
-            }.value
-            guard !Task.isCancelled, let document, document.display != nil else { return }
-            bundled = Loaded(artwork: bezel.artwork, content: TVBezelPanelContent(document: document))
-        }
     }
 
     private var flags: Set<String> {
@@ -102,6 +88,41 @@ public struct TVBezelPanelsView: View {
         if layout.shape == .wide { flags.insert(TVBezelPictureShape.wideFlag) }
         if layout.shelfFrame != nil { flags.insert(TVBezelArtwork.shelfFlag) }
         return flags
+    }
+}
+/// Both the stage's shelf and the overlay use the same loaded panel content.
+struct TVBezelPanelLoader<Content: View>: View {
+    let bezel: TVBezel?
+    let preferred: TVBezelPanelContent?
+    let mount: (TVBezelPanelContent?) -> Content
+
+    @State private var bundled: Loaded?
+
+    private struct Loaded {
+        let artwork: String
+        let content: TVBezelPanelContent?
+    }
+
+    init(bezel: TVBezel?, preferred: TVBezelPanelContent?,
+         @ViewBuilder mount: @escaping (TVBezelPanelContent?) -> Content) {
+        self.bezel = bezel
+        self.preferred = preferred
+        self.mount = mount
+    }
+
+    var body: some View {
+        let artwork = preferred == nil ? bezel?.artwork : nil
+        let loaded = bundled?.artwork == artwork ? bundled?.content : nil
+        mount(preferred ?? loaded)
+            .task(id: artwork) {
+                guard let bezel, let artwork, !artwork.isEmpty, bundled?.artwork != artwork else { return }
+                let document = await Task.detached(priority: .userInitiated) {
+                    try? TVBezelArtwork.document(for: bezel)
+                }.value
+                guard !Task.isCancelled else { return }
+                let content = document.flatMap { $0.display == nil ? nil : TVBezelPanelContent(document: $0) }
+                bundled = Loaded(artwork: artwork, content: content)
+            }
     }
 }
 #endif

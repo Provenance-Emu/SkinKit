@@ -15,7 +15,7 @@ struct Skin2PanelFocusOverlay: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             ForEach(tester.controls.reversed(), id: \.id) { control in
-                if control.kind == .button || control.kind == .trigger || control.kind == .action {
+                if control.kind.supportsDisplayPanelFocus {
                     target(for: control)
                         .frame(width: control.hitFrame.width, height: control.hitFrame.height)
                         .position(x: control.hitFrame.midX, y: control.hitFrame.midY)

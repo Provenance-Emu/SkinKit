@@ -163,7 +163,7 @@ public struct Skin2Resolver {
         let panelLayer = document.display == nil ? resolution : resolution.displayPanelLayer()
         let openedLayer = document.display == nil ? opened : opened?.displayPanelLayer()
         resolution.provided = Skin2Provided(panelLayer, opened: openedLayer, closed: Set(closed.map(\.name)),
-                                            mountedScale: mountedScale ?? .init(width: 1, height: 1))
+                                            mountedScale: mountedScale ?? .init(width: 1, height: 1), display: document.display != nil)
         return resolution
     }
 
