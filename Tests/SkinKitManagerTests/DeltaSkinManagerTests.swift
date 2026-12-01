@@ -2,6 +2,7 @@ import Foundation
 import SkinCatalogKit
 import SkinKitCore
 import Testing
+import ZIPFoundation
 @testable import SkinKitManager
 
 /// Import, scan, list, delete and the persisted path index, on fixture skins in a temp directory.
@@ -61,6 +62,16 @@ final class DeltaSkinManagerTests {
         #expect(manager.skinsAreLoaded)
     }
 
+    @Test("A late publication from an older scan cannot undo a newer import")
+    @MainActor
+    func lateScanDoesNotOverwriteNewerSnapshot() throws {
+        let manager = makeManager()
+        let imported = try DeltaSkin(fileURL: TestSupport.fixtureURL("GBA-Test"))
+        manager.publishScannedSkins([imported], generation: 2)
+        manager.publishScannedSkins([], generation: 1)
+        #expect(manager.loadedSkins.map(\.identifier) == [imported.identifier])
+    }
+
     @Test("A file that is not a skin is rejected and removed again")
     func rejectsGarbage() async throws {
         let manager = makeManager()
@@ -115,14 +126,23 @@ final class DeltaSkinManagerTests {
         #expect(old.buttons(for: traits)?.first?.frame == button.frame)
 
         // A previous build could have left several edited archives with the same identifier.
-        let duplicate = skinsDirectory.appendingPathComponent("legacy-copy.deltaskin")
+        let earlierDirectory = skinsDirectory.appendingPathComponent("00-legacy.deltaskin", isDirectory: true)
+        try FileManager.default.unzipItem(at: first, to: earlierDirectory)
+        let duplicate = skinsDirectory.appendingPathComponent("zz-legacy-copy.deltaskin")
         try FileManager.default.copyItem(at: first, to: duplicate)
+        let catalog = try TestSupport.entry(
+            id: "catalog-edited", name: "Catalog edited NES", systems: ["sg1000"],
+            url: "https://example.com/catalog-edited.deltaskin"
+        )
+        try await manager.overrideRegistry.writeSidecar(for: duplicate, entry: catalog, skinIdentifier: editedIdentifier)
         let edit = DeltaSkinButtonEdit(dx: 9, dy: -4, scale: 1.25)
         try edits.setEdit(edit, forButton: button.id, skinIdentifier: original.identifier, traitKey: traits.layoutEditKey)
         let latest = try await DeltaSkinExporter.export(skin: original, layoutEdits: edits)
         defer { try? FileManager.default.removeItem(at: latest) }
         #expect(first.lastPathComponent != latest.lastPathComponent)
-        try await manager.importSkin(from: latest)
+        let catalogInstall = try await manager.installCatalogSkin(from: latest, entry: catalog)
+        #expect(catalogInstall?.identifier == editedIdentifier)
+        #expect(catalogInstall?.fileURL.lastPathComponent == earlierDirectory.lastPathComponent)
 
         #expect(try await identifiers(manager) == [original.identifier, editedIdentifier])
         let updated = try #require(try await manager.skin(withIdentifier: editedIdentifier))
@@ -130,6 +150,21 @@ final class DeltaSkinManagerTests {
         #expect(try Data(contentsOf: installedOriginal) == originalBytes)
         let files = try FileManager.default.contentsOfDirectory(at: skinsDirectory, includingPropertiesForKeys: nil)
         #expect(files.filter { $0.pathExtension == "deltaskin" }.count == 2)
+        #expect(!FileManager.default.fileExists(atPath: SkinSystemOverrideRegistry.sidecarURL(for: duplicate).path))
+        #expect(manager.overrideRegistry.readSidecar(for: updated.fileURL)?.catalogEntryId == catalog.id)
+        let newSkinAtRetiredPath = try TestSupport.zippedFixture("N64-Test", into: scratch, as: duplicate.lastPathComponent)
+        try await manager.importSkin(from: newSkinAtRetiredPath)
+        let unrelated = try #require(try await manager.skin(withIdentifier: "com.provenance.test.n64"))
+        let unrelatedOverrides = await manager.overrideRegistry.systemCodes(for: unrelated)
+        #expect(unrelatedOverrides.isEmpty)
+
+        let renamedDirectoryExport = scratch.appendingPathComponent("another-name.deltaskin", isDirectory: true)
+        try FileManager.default.unzipItem(at: first, to: renamedDirectoryExport)
+        try await manager.importSkin(from: renamedDirectoryExport)
+        let restored = try #require(try await manager.skin(withIdentifier: editedIdentifier))
+        #expect(restored.buttons(for: traits)?.first?.frame == button.frame)
+        #expect(try restored.fileURL.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true)
+        #expect(try await identifiers(manager) == [original.identifier, editedIdentifier, unrelated.identifier])
     }
 
     @Test("An invalid replacement leaves the installed archive readable")

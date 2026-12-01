@@ -156,7 +156,7 @@ public actor SkinSystemOverrideRegistry {
 
     // MARK: - Caches
 
-    /// skin.fileURL.standardizedFileURL.path -> override codes.
+    /// Installed package path to override codes.
     ///
     /// Path is the key because installed skins can share or omit an identifier.
     private var overridesByPath: [String: Set<String>] = [:]
@@ -218,7 +218,7 @@ public actor SkinSystemOverrideRegistry {
     /// The codes already known for `skin` without a catalog: the in-memory cache, then its sidecar.
     /// `nil` when neither has any.
     private func storedCodes(for skin: any DeltaSkinProtocol) -> Set<String>? {
-        let pathKey = skin.fileURL.standardizedFileURL.path
+        let pathKey = Self.pathKey(for: skin.fileURL)
         if let cached = overridesByPath[pathKey], !cached.isEmpty {
             return cached
         }
@@ -257,7 +257,7 @@ public actor SkinSystemOverrideRegistry {
         try writeSidecar(sidecar, to: Self.sidecarURL(for: skinFileURL))
 
         let codes = Self.normalize(sidecar.systems)
-        let pathKey = skinFileURL.standardizedFileURL.path
+        let pathKey = Self.pathKey(for: skinFileURL)
         overridesByPath[pathKey] = codes
     }
 
@@ -307,8 +307,17 @@ public actor SkinSystemOverrideRegistry {
     public func removeSidecar(for skinFileURL: URL, skinIdentifier _: String?) async {
         let url = Self.sidecarURL(for: skinFileURL)
         try? FileManager.default.removeItem(at: url)
-        let pathKey = skinFileURL.standardizedFileURL.path
-        overridesByPath.removeValue(forKey: pathKey)
+        forgetOverrides(for: skinFileURL)
+    }
+
+    func forgetOverrides(for skinFileURL: URL) {
+        overridesByPath.removeValue(forKey: Self.pathKey(for: skinFileURL))
+    }
+
+    private static func pathKey(for url: URL) -> String {
+        // Resolve aliases in the parent even after the package itself has been removed.
+        url.deletingLastPathComponent().resolvingSymlinksInPath()
+            .appendingPathComponent(url.lastPathComponent).standardizedFileURL.path
     }
 
     /// Drops every cached override.  Tests and tooling use this to start fresh.

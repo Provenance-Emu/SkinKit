@@ -12,21 +12,14 @@ public extension DeltaSkinManager {
     /// `matchingInstalledSkin(for:in:)` finds the skin again.
     ///
     /// A sidecar failure is logged and does not fail the install.
-    /// - Returns: the installed skin, or `nil` if it could not be matched after the import (then
-    ///   no sidecar is written).
+    /// - Returns: the installed skin.
     @discardableResult
     func installCatalogSkin(
         from file: URL,
         entry: SkinCatalogEntry,
         familyIndex: SkinFamilyIndex? = nil
     ) async throws -> (any DeltaSkinProtocol)? {
-        try await importSkin(from: file)
-
-        let allSkins = try await availableSkins(forceRescan: false)
-        guard let skin = matchingInstalledSkin(for: entry, in: allSkins) else {
-            WLOG("SkinKitManager: Skipping sidecar write — installed skin not found for '\(entry.name)' (id: \(entry.id))")
-            return nil
-        }
+        let skin = try await importSkinPackage(from: file)
         do {
             try await overrideRegistry.writeSidecar(
                 for: skin.fileURL,
