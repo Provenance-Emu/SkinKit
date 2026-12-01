@@ -48,6 +48,35 @@ struct TVBezelPanelContentTests {
         #expect(!artwork.providesVMUShelf(in: layout, capabilities: available))
     }
 
+    @Test("Unchanged shelf inputs reuse the cached result")
+    func shelfEligibilityCache() throws {
+        let cache = TVBezelShelfEligibilityCache()
+        let original = try document(features: #""panels""#)
+        let replacement = try document(features: #""panels","screens.accessory""#)
+        let size = Skin2Size(width: 430, height: 932)
+        var environment = Skin2Environment(size: size, orientation: .portrait, device: .tv, displayType: .standard)
+        var scale = Skin2Size(width: 1, height: 1)
+        var resolutions = 0
+        func result(for document: Skin2Document, then value: Bool) -> Bool {
+            cache.result(document: document, environment: environment, scale: scale) {
+                resolutions += 1
+                return value
+            }
+        }
+
+        #expect(!result(for: original, then: false))
+        #expect(!result(for: original, then: true))
+        #expect(resolutions == 1)
+
+        environment.capabilities.insert("picture.vmu.p1")
+        #expect(result(for: original, then: true))
+        scale = .init(width: 0.5, height: 0.5)
+        #expect(!result(for: original, then: false))
+        #expect(original.identifier == replacement.identifier)
+        #expect(result(for: replacement, then: true))
+        #expect(resolutions == 4)
+    }
+
     @Test("A replacement custom provider gets its own asset cache identity")
     func assetProviderIdentity() throws {
         let document = try document(features: #""panels""#)

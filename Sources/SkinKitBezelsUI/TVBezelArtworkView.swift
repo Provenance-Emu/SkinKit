@@ -127,6 +127,8 @@ public struct TVBezelStage<Picture: View>: View {
     let panels: TVBezelPanelConfiguration
     let picture: (CGRect?) -> Picture
 
+    @State private var shelfEligibility = TVBezelShelfEligibilityCache()
+
     /// - Parameters:
     ///   - pictureAspect: the game picture's shape (only the ratio matters).
     ///   - seat: where the player sits; with one, a built-in TV's room is drawn for this
@@ -183,7 +185,7 @@ public struct TVBezelStage<Picture: View>: View {
                           safeAreaTop: safeAreaTop, shelf: shelf, bottomObscured: bottomObscured)
         }
         if let content, content.canMount, panels.capabilities.contains(Skin2Capabilities.picture("vmu.p1")),
-           let candidate = layout(shelf: true), content.providesVMUShelf(in: candidate, capabilities: panels.capabilities) {
+           let candidate = layout(shelf: true), content.providesVMUShelf(in: candidate, capabilities: panels.capabilities, cache: shelfEligibility) {
             return candidate
         }
         return layout(shelf: false)
