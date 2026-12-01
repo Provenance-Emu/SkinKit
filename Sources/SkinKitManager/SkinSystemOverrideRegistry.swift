@@ -156,8 +156,12 @@ public actor SkinSystemOverrideRegistry {
 
     nonisolated static func prepareCatalogLinks(for skins: [any DeltaSkinProtocol]) {
         catalogLinks.clear()
+        var directoryIndexes: [URL: SidecarSiblingIndex] = [:]
         for skin in skins {
-            _ = catalogLinks.entryId(for: skin)
+            let directory = skin.fileURL.deletingLastPathComponent().standardizedFileURL
+            let siblings = directoryIndexes[directory] ?? SidecarSiblingIndex(directory: directory)
+            directoryIndexes[directory] = siblings
+            _ = catalogLinks.entryId(for: skin, siblings: siblings.siblings(of: skin.fileURL))
         }
     }
 
@@ -210,19 +214,37 @@ public actor SkinSystemOverrideRegistry {
     }
 
     private nonisolated static func sameStemSiblings(of skinFileURL: URL) -> [URL] {
-        let folder = skinFileURL.deletingLastPathComponent()
-        let allowed = DeltaSkinManager.Configuration.defaultSkinExtensions.union(["zip"])
-        let contents = (try? FileManager.default.contentsOfDirectory(
-            at: folder, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
-        )) ?? []
-        let volume = try? folder.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
-        let caseSensitive = volume?.volumeSupportsCaseSensitiveNames ?? true
-        let packageName = skinFileURL.lastPathComponent
-        let stem = skinFileURL.deletingPathExtension().lastPathComponent
-        return contents.filter { candidate in
-            allowed.contains(candidate.pathExtension.lowercased())
-                && !DeltaSkinManager.importNamesMatch(candidate.lastPathComponent, packageName, caseSensitive: caseSensitive)
-                && DeltaSkinManager.importNamesMatch(candidate.deletingPathExtension().lastPathComponent, stem, caseSensitive: caseSensitive)
+        SidecarSiblingIndex(directory: skinFileURL.deletingLastPathComponent()).siblings(of: skinFileURL)
+    }
+
+    /// A directory listing reused while a manager warms links for all its scanned packages.
+    private struct SidecarSiblingIndex {
+        let caseSensitive: Bool
+        let byStem: [String: [URL]]
+
+        init(directory: URL) {
+            let volume = try? directory.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
+            let caseSensitive = volume?.volumeSupportsCaseSensitiveNames ?? true
+            let allowed = DeltaSkinManager.Configuration.defaultSkinExtensions.union(["zip"])
+            let packages = (try? FileManager.default.contentsOfDirectory(
+                at: directory, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
+            )) ?? []
+            self.caseSensitive = caseSensitive
+            self.byStem = Dictionary(grouping: packages.filter { allowed.contains($0.pathExtension.lowercased()) }) {
+                Self.stem(of: $0, caseSensitive: caseSensitive)
+            }
+        }
+
+        func siblings(of package: URL) -> [URL] {
+            let stem = Self.stem(of: package, caseSensitive: caseSensitive)
+            return (byStem[stem] ?? []).filter {
+                !DeltaSkinManager.importNamesMatch($0.lastPathComponent, package.lastPathComponent, caseSensitive: caseSensitive)
+            }
+        }
+
+        private static func stem(of package: URL, caseSensitive: Bool) -> String {
+            let name = package.deletingPathExtension().lastPathComponent
+            return caseSensitive ? name : name.folding(options: .caseInsensitive, locale: nil)
         }
     }
 
@@ -443,7 +465,9 @@ public actor SkinSystemOverrideRegistry {
         readSidecar(for: skinFileURL, skinIdentifier: nil)
     }
 
-    nonisolated func readSidecar(for skinFileURL: URL, skinIdentifier: String?) -> SkinCatalogSidecar? {
+    nonisolated func readSidecar(
+        for skinFileURL: URL, skinIdentifier: String?, knownSiblings: [URL]? = nil
+    ) -> SkinCatalogSidecar? {
         let exact = Self.exactSidecarURL(for: skinFileURL)
         let hasExact = FileManager.default.fileExists(atPath: exact.path)
         let note = hasExact ? exact : Self.legacySidecarURL(for: skinFileURL)
@@ -453,7 +477,7 @@ public actor SkinSystemOverrideRegistry {
            owner != actual { return nil }
         if !hasExact {
             // A legacy note can identify an unqualified package only if no sibling can own it.
-            let siblings = Self.sameStemSiblings(of: skinFileURL)
+            let siblings = knownSiblings ?? Self.sameStemSiblings(of: skinFileURL)
             guard !Self.legacyNoteCanBelongToSibling(sidecar, siblings: siblings) else { return nil }
         }
         return sidecar
@@ -610,13 +634,15 @@ private final class CatalogSidecarLinkCache: @unchecked Sendable {
     private var entryIds: [Key: String] = [:]
     private var revision: UInt64 = 0
 
-    func entryId(for skin: any DeltaSkinProtocol) -> String? {
+    func entryId(for skin: any DeltaSkinProtocol, siblings: [URL]? = nil) -> String? {
         let url = skin.fileURL.standardizedFileURL
         let key = Key(url: url, identifier: skin.identifier)
         let (cached, observedRevision) = lock.withLock { (entryIds[key], revision) }
         if let cached { return cached.isEmpty ? nil : cached }
 
-        let sidecar = SkinSystemOverrideRegistry.shared.readSidecar(for: url, skinIdentifier: skin.identifier)
+        let sidecar = SkinSystemOverrideRegistry.shared.readSidecar(
+            for: url, skinIdentifier: skin.identifier, knownSiblings: siblings
+        )
         let entryId: String?
         if let sidecar, sidecar.skinIdentifier == nil || sidecar.skinIdentifier == skin.identifier {
             entryId = sidecar.catalogEntryId
