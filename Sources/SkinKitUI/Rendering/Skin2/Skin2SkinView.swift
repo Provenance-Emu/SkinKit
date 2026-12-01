@@ -193,7 +193,9 @@ public struct Skin2SkinView: View {
                 .overlay {
                     if usesPanelFocus {
                         Skin2PanelFocusOverlay(tester: tester, resolution: resolution, onInput: onInput,
-                                               onStateChange: applyFocusState) { toggle($0, from: resolution) }
+                                               onStateChange: applyFocusState, onDetach: releaseDetachedFocusPress) {
+                            toggle($0, from: resolution)
+                        }
                     }
                 }
                 #endif
@@ -367,6 +369,10 @@ public struct Skin2SkinView: View {
     }
 
     #if os(iOS) || os(tvOS)
+    private func releaseDetachedFocusPress() {
+        if snapshot.states.isEmpty { onReleaseAll() }
+    }
+
     private func applyFocusState(_ id: String, _ state: Skin2ControlState) {
         var next = snapshot
         next.states[id] = state.isPressed ? state : nil

@@ -103,16 +103,26 @@ struct Format2PanelViewTests {
         let button = Skin2PanelFocusButton()
         var drawnState = Skin2ControlState()
         var events: [Bool] = []
+        var cleanupCounts: [Int] = []
         button.configure(control: control, label: "A", onInput: { event in
             #expect(event.state == drawnState)
             events.append(event.state.isPressed)
         }, onStateChange: { id, state in
             #expect(id == "a")
             drawnState = state
+        }, onDetach: {
+            cleanupCounts.append(events.count)
         }, onToggle: { _ in Issue.record("A game button must not toggle a shelf") })
 
         #expect(button.accessibilityActivate())
         #expect(events == [true, false])
+        #expect(cleanupCounts.isEmpty)
+
+        button.beginPress()
+        button.detach()
+        button.detach()
+        #expect(events == [true, false, true, false])
+        #expect(cleanupCounts == [4])
         #expect(!drawnState.isPressed)
     }
     #endif

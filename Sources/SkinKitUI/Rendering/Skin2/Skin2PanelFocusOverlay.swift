@@ -10,6 +10,7 @@ struct Skin2PanelFocusOverlay: View {
     let resolution: Skin2Resolution
     let onInput: (Skin2InputEvent) -> Void
     let onStateChange: (String, Skin2ControlState) -> Void
+    let onDetach: () -> Void
     let onToggle: (String) -> Void
 
     var body: some View {
@@ -29,7 +30,8 @@ struct Skin2PanelFocusOverlay: View {
         let label = panel.map { "\($0.panel.label ?? $0.panel.name), \($0.isOpen ? "open" : "closed")" }
             ?? control.inputs.first.flatMap { Skin2SemanticInputs.entry($0)?.label }
             ?? control.id
-        return Skin2PanelFocusTarget(control: control, label: label, onInput: onInput, onStateChange: onStateChange, onToggle: onToggle)
+        return Skin2PanelFocusTarget(control: control, label: label, onInput: onInput, onStateChange: onStateChange,
+                                   onDetach: onDetach, onToggle: onToggle)
     }
 }
 
@@ -38,6 +40,7 @@ private struct Skin2PanelFocusTarget: UIViewRepresentable {
     let label: String
     let onInput: (Skin2InputEvent) -> Void
     let onStateChange: (String, Skin2ControlState) -> Void
+    let onDetach: () -> Void
     let onToggle: (String) -> Void
 
     func makeUIView(context: Context) -> Skin2PanelFocusButton {
@@ -45,11 +48,12 @@ private struct Skin2PanelFocusTarget: UIViewRepresentable {
     }
 
     func updateUIView(_ view: Skin2PanelFocusButton, context: Context) {
-        view.configure(control: control, label: label, onInput: onInput, onStateChange: onStateChange, onToggle: onToggle)
+        view.configure(control: control, label: label, onInput: onInput, onStateChange: onStateChange,
+                       onDetach: onDetach, onToggle: onToggle)
     }
 
     static func dismantleUIView(_ view: Skin2PanelFocusButton, coordinator: ()) {
-        view.cancelPress()
+        view.detach()
     }
 }
 
@@ -57,9 +61,10 @@ final class Skin2PanelFocusButton: UIButton {
     private var control: Skin2HitTester.Control?
     private var onInput: ((Skin2InputEvent) -> Void)?
     private var onStateChange: ((String, Skin2ControlState) -> Void)?
+    private var onDetach: (() -> Void)?
     private var onToggle: ((String) -> Void)?
     // A press keeps the control and sink that started it, even if this view is configured again.
-    private var finishPress: ((Bool) -> Void)?
+    private var finishPress: ((_ activate: Bool, _ detached: Bool) -> Void)?
 
     init() {
         super.init(frame: .zero)
@@ -79,7 +84,8 @@ final class Skin2PanelFocusButton: UIButton {
     override var canBecomeFocused: Bool { !isHidden && isEnabled }
 
     func configure(control: Skin2HitTester.Control, label: String, onInput: @escaping (Skin2InputEvent) -> Void,
-                   onStateChange: @escaping (String, Skin2ControlState) -> Void, onToggle: @escaping (String) -> Void) {
+                   onStateChange: @escaping (String, Skin2ControlState) -> Void, onDetach: @escaping () -> Void,
+                   onToggle: @escaping (String) -> Void) {
         if self.control?.kind != control.kind || self.control?.inputs != control.inputs ||
             self.control?.togglesPanel != control.togglesPanel {
             cancelPress()
@@ -87,6 +93,7 @@ final class Skin2PanelFocusButton: UIButton {
         self.control = control
         self.onInput = onInput
         self.onStateChange = onStateChange
+        self.onDetach = onDetach
         self.onToggle = onToggle
         accessibilityLabel = label
         accessibilityIdentifier = control.id
@@ -119,14 +126,15 @@ final class Skin2PanelFocusButton: UIButton {
         return true
     }
 
-    @objc private func beginPress() {
+    @objc func beginPress() {
         guard finishPress == nil, let control else { return }
         backgroundColor = UIColor.white.withAlphaComponent(0.18)
         let onStateChange = onStateChange
         let onInput = onInput
+        let onDetach = onDetach
         let onToggle = onToggle
         let pressed = Skin2ControlState(pressed: true)
-        finishPress = { activate in
+        finishPress = { activate, detached in
             let released = Skin2ControlState()
             onStateChange?(control.id, released)
             if let shelf = control.togglesPanel {
@@ -134,6 +142,7 @@ final class Skin2PanelFocusButton: UIButton {
             } else {
                 onInput?(Skin2InputEvent(control: control, state: released, inputs: []))
             }
+            if detached { onDetach?() }
         }
         onStateChange?(control.id, pressed)
         if control.togglesPanel == nil {
@@ -145,11 +154,13 @@ final class Skin2PanelFocusButton: UIButton {
 
     @objc func cancelPress() { endPress(activate: false) }
 
-    private func endPress(activate: Bool) {
+    func detach() { endPress(activate: false, detached: true) }
+
+    private func endPress(activate: Bool, detached: Bool = false) {
         let finish = finishPress
         finishPress = nil
         backgroundColor = .clear
-        finish?(activate)
+        finish?(activate, detached)
     }
 }
 #endif
