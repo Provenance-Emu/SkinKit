@@ -29,6 +29,9 @@ public struct Skin2BakedBundle {
         let report = Skin2Validator.validate(data: source, hitOverlapPolicy: hitOverlapPolicy, assets: { assets["assets/" + $0] })
         guard report.isValid else { throw Skin2BakeError.invalidSource(report.errors.map(\.description)) }
         let document = try Skin2Document.load(data: source)
+        guard document.display == nil else {
+            throw Skin2BakeError.invalidSource(["A display skin cannot be baked as a classic controller."])
+        }
         let selectable = document.variants.keys.sorted().filter { document.variants[$0]?.isPlayerSelectable == true }
         let traits = Skin2TraitSet.sets(for: document)
         let splitThemes = try document.themeNames.sorted().filter { theme in

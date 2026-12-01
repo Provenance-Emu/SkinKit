@@ -42,6 +42,10 @@ public struct Skin2Rect: Equatable, Hashable, Sendable {
     public var midY: Double { y + height / 2 }
     public var size: Skin2Size { Skin2Size(width: width, height: height) }
 
+    func scaled(by scale: Skin2Size) -> Skin2Rect {
+        Skin2Rect(x: x * scale.width, y: y * scale.height, width: width * scale.width, height: height * scale.height)
+    }
+
     /// Grows each edge outward by the inset (negative values shrink).
     public func outset(_ i: Skin2Insets) -> Skin2Rect {
         Skin2Rect(x: x - i.left, y: y - i.top, width: width + i.left + i.right, height: height + i.top + i.bottom)

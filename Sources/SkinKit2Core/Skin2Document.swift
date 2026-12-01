@@ -135,6 +135,19 @@ public struct Skin2Document: Equatable, Sendable, Decodable {
     /// Screen ids in display order; nil means document order.
     public var screens: [String]?
     public var bake: Skin2Bake?
+    /// Display skins surround a game picture on a TV canvas.
+    public struct Display: Equatable, Sendable, Decodable {
+        public let prefers: [String]
+
+        private enum CodingKeys: String, CodingKey { case prefers }
+
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            prefers = try container.decodeIfPresent([String].self, forKey: .prefers) ?? []
+        }
+    }
+
+    public var display: Display?
     public var root: Skin2Node
     public var variants: [String: Skin2Variant]
     /// Theme names the skin defines.
@@ -143,7 +156,7 @@ public struct Skin2Document: Equatable, Sendable, Decodable {
     public var theme: String?
     public var variant: String?
 
-    enum K: String, CodingKey { case formatVersion, requires, optional, identifier, name, author, gameTypes, reference, screens, bake, root, variants, themes }
+    enum K: String, CodingKey { case formatVersion, requires, optional, identifier, name, author, gameTypes, reference, screens, bake, display, root, variants, themes }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: K.self)
@@ -160,6 +173,7 @@ public struct Skin2Document: Equatable, Sendable, Decodable {
         reference = try c.decode(Skin2Reference.self, forKey: .reference)
         screens = try c.decodeIfPresent([String].self, forKey: .screens)
         bake = try c.decodeIfPresent(Skin2Bake.self, forKey: .bake)
+        display = try c.decodeIfPresent(Display.self, forKey: .display)
         root = try c.decode(Skin2Node.self, forKey: .root)
         try c.ensure(root.type == .group, .root, "root is a group")
         variants = try c.decodeIfPresent([String: Skin2Variant].self, forKey: .variants) ?? [:]

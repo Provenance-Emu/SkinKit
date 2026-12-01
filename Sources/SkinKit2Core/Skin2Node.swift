@@ -2,7 +2,17 @@ import Foundation
 
 @frozen public enum Skin2NodeType: String, Codable, Sendable, CaseIterable { case group, shape, image, text, control, screen }
 
-@frozen public enum Skin2ControlKind: String, Codable, Sendable, CaseIterable { case button, dpad, thumbstick, trigger, touchSurface, action }
+@frozen public enum Skin2ControlKind: String, Codable, Sendable, CaseIterable {
+    case button, dpad, thumbstick, trigger, touchSurface, action
+
+    /// Display panels can receive select presses in native focus mode.
+    public var supportsDisplayPanelFocus: Bool {
+        switch self {
+        case .button, .trigger, .action: true
+        case .dpad, .thumbstick, .touchSurface: false
+        }
+    }
+}
 
 /// What a child of a control is for (6.2): the thumbstick's knob, the part that stays, or art drawn only while
 /// pressed.

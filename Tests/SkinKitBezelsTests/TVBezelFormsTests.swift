@@ -8,6 +8,7 @@
 import CoreGraphics
 import Foundation
 import Testing
+import SkinKit2Core
 @testable import SkinKitBezels
 
 @Suite("TV forms: portrait and widescreen")
@@ -140,6 +141,28 @@ struct TVBezelFormsTests {
                                                seat: .back, safeAreaTop: Self.islandTop))
         #expect(inset == plain)
         #expect(inset.canvasTopInset == 0)
+    }
+
+    @Test("Dorm TV mounts its live memory unit in the shelf only when supplied")
+    func memoryUnitPanel() throws {
+        let folder = try #require(TVBezelCatalog.folderURL)
+        let data = try Data(contentsOf: folder.appendingPathComponent("dorm-tv.skin.json"))
+        let document = try Skin2Document.load(data: data)
+        var environment = Skin2Environment(size: Skin2Size(width: 1080, height: 2200),
+                                           orientation: .portrait, device: .tv, displayType: .standard,
+                                           flags: [TVBezelArtwork.shelfFlag])
+        #expect(Skin2Resolver.resolve(document, in: environment).panels.isEmpty)
+        environment.capabilities.insert("picture.vmu.p1")
+        let resolved = Skin2Resolver.resolve(document, in: environment)
+        let mount = try #require(resolved.node(id: "memory-unit-mount"))
+        let shelf = try #require(resolved.node(id: "console-shelf-screen"))
+        #expect(mount.frame == shelf.frame)
+        #expect(resolved.accessoryScreens.map { $0.node.source } == ["vmu.p1"])
+        #expect(resolved.screens.count == 1)
+
+        let live = Skin2Resolver.resolveDisplayPanels(document, in: environment, mountedScale: .init(width: 0.35, height: 0.35))
+        #expect(live.node(id: "memory-unit-mount")?.frame == shelf.frame)
+        #expect(live.provided.pictures == ["vmu.p1"])
     }
 
     @Test("In portrait every TV has a shelf for the app's second screen, when asked for", arguments: TVBezelCatalog.bundled.map(\.id))

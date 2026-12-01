@@ -16,7 +16,7 @@ import UniformTypeIdentifiers
 /// default 16:9 one).
 ///
 /// The document's one screen node is the tube: its frame is the only statement of where the
-/// picture goes and what shape it has. Everything else in the document is artwork.
+/// picture goes and what shape it has. Display panels mount separately from the artwork.
 public struct TVBezelArtwork {
 
     @frozen public enum ArtworkError: Error, Equatable {
@@ -56,7 +56,10 @@ public struct TVBezelArtwork {
     ///     document has one for this canvas.
     public init(data: Data, canvas: CGSize = TVBezelArtwork.canvas, shape: TVBezelPictureShape = .standard,
                 topInset: CGFloat = 0, shelf: Bool = false) throws {
-        let document = try Skin2Document.load(data: data)
+        try self.init(document: Skin2Document.load(data: data), canvas: canvas, shape: shape, topInset: topInset, shelf: shelf)
+    }
+
+    private init(document: Skin2Document, canvas: CGSize, shape: TVBezelPictureShape, topInset: CGFloat, shelf: Bool) throws {
         let environment = Skin2Environment(size: .init(width: canvas.width, height: canvas.height),
                                            safeArea: Skin2Insets(top: max(0, topInset), left: 0, bottom: 0, right: 0),
                                            orientation: canvas.height > canvas.width ? .portrait : .landscape,
@@ -69,7 +72,7 @@ public struct TVBezelArtwork {
             throw ArtworkError.screenCount(screens.count)
         }
         guard frame.width > 0, frame.height > 0 else { throw ArtworkError.emptyTube }
-        self.resolution = resolution
+        self.resolution = document.display == nil ? resolution : resolution.displayArtworkLayer()
         canvasSize = canvas
         tubeRect = CGRect(x: frame.x, y: frame.y, width: frame.width, height: frame.height)
         shelfRect = shelf ? resolution.node(id: Self.shelfScreenNodeID).map {
@@ -97,10 +100,16 @@ public struct TVBezelArtwork {
     /// The bundled artwork of `bezel`, laid out on `canvas`.
     public init(bezel: TVBezel, canvas: CGSize = TVBezelArtwork.canvas, shape: TVBezelPictureShape = .standard,
                 topInset: CGFloat = 0, shelf: Bool = false) throws {
-        guard let url = TVBezelCatalog.folderURL?.appendingPathComponent(bezel.artwork) else {
+        try self.init(document: Self.document(for: bezel), canvas: canvas, shape: shape, topInset: topInset, shelf: shelf)
+    }
+
+    /// Loads the built-in TV document used by the static artwork and the live panel layer.
+    public static func document(for bezel: TVBezel) throws -> Skin2Document {
+        guard !bezel.artwork.isEmpty,
+              let url = TVBezelCatalog.folderURL?.appendingPathComponent(bezel.artwork) else {
             throw CocoaError(.fileNoSuchFile)
         }
-        try self.init(data: Data(contentsOf: url), canvas: canvas, shape: shape, topInset: topInset, shelf: shelf)
+        return try Skin2Document.load(data: Data(contentsOf: url))
     }
 
     /// The cabinet and room as an image `pixelWidth` pixels wide (the canvas scaled uniformly).

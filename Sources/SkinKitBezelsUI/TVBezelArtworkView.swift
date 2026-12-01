@@ -6,6 +6,7 @@
 //
 
 #if os(iOS) || os(tvOS)
+import SkinKit2Core
 import SkinKitBezels
 import SwiftUI
 
@@ -123,6 +124,7 @@ public struct TVBezelStage<Picture: View>: View {
     let seat: TVBezelSeat?
     let safeAreaTop: CGFloat
     let bottomObscured: CGFloat
+    let panels: TVBezelPanelConfiguration
     let picture: (CGRect?) -> Picture
 
     /// - Parameters:
@@ -134,40 +136,57 @@ public struct TVBezelStage<Picture: View>: View {
     ///   - bottomObscured: how much of the display under this space a clamshell controller
     ///     covers, when the stage is the whole window (`ControllerClearance.coveredHeight`);
     ///     see `TVBezelLayout`. The TV's room is then carried on under the window.
+    ///   - panels: the host's accessory controls and pictures for this TV.
     ///   - picture: the game picture, sized by the caller to the frame it is given. The stage
     ///     positions it; with `nil` it is centred in the whole space.
     public init(bezel: TVBezel?, pictureAspect: CGSize, seat: TVBezelSeat? = nil, safeAreaTop: CGFloat = 0,
-                bottomObscured: CGFloat = 0, @ViewBuilder picture: @escaping (CGRect?) -> Picture) {
+                bottomObscured: CGFloat = 0, panels: TVBezelPanelConfiguration = .init(),
+                @ViewBuilder picture: @escaping (CGRect?) -> Picture) {
         self.bottomObscured = bottomObscured
         self.bezel = bezel
         self.pictureAspect = pictureAspect
         self.seat = seat
         self.safeAreaTop = safeAreaTop
+        self.panels = panels
         self.picture = picture
     }
 
     public var body: some View {
-        GeometryReader { geometry in
-            let layout = bezel.flatMap { TVBezelLayout(bezel: $0, container: geometry.size, pictureAspect: pictureAspect, seat: seat,
-                                                         safeAreaTop: safeAreaTop, bottomObscured: bottomObscured) }
-            ZStack {
-                Color.black
-                if let bezel, let layout {
-                    // The artwork goes where the layout put it: in a portrait space that is
-                    // near the top, not the centre an aspect-fit of the whole space gives.
-                    if layout.placement == .behindPicture { artwork(bezel, layout: layout) }
-                    picture(layout.pictureFrame)
-                        .position(x: layout.pictureFrame.midX, y: layout.pictureFrame.midY)
-                    if layout.placement == .abovePicture { artwork(bezel, layout: layout) }
-                } else {
-                    picture(nil)
+        TVBezelPanelLoader(bezel: bezel, preferred: panels.content) { content in
+            GeometryReader { geometry in
+                let layout = bezel.flatMap { stageLayout(for: $0, in: geometry.size, content: content) }
+                ZStack {
+                    Color.black
+                    if let bezel, let layout {
+                        // The artwork goes where the layout put it: in a portrait space that is
+                        // near the top, not the centre an aspect-fit of the whole space gives.
+                        if layout.placement == .behindPicture { artwork(bezel, layout: layout) }
+                        picture(layout.pictureFrame)
+                            .position(x: layout.pictureFrame.midX, y: layout.pictureFrame.midY)
+                        if layout.placement == .abovePicture { artwork(bezel, layout: layout) }
+                        TVBezelPanelsView(bezel: bezel, layout: layout, configuration: panels).mounted(content)
+                    } else {
+                        picture(nil)
+                    }
                 }
+                .frame(width: geometry.size.width, height: geometry.size.height)
+                #if os(iOS)
+                .controllerClearanceArtwork(bezel: bezel, layout: layout)
+                #endif
             }
-            .frame(width: geometry.size.width, height: geometry.size.height)
-            #if os(iOS)
-            .controllerClearanceArtwork(bezel: bezel, layout: layout)
-            #endif
         }
+    }
+
+    private func stageLayout(for bezel: TVBezel, in container: CGSize, content: TVBezelPanelContent?) -> TVBezelLayout? {
+        func layout(shelf: Bool) -> TVBezelLayout? {
+            TVBezelLayout(bezel: bezel, container: container, pictureAspect: pictureAspect, seat: seat,
+                          safeAreaTop: safeAreaTop, shelf: shelf, bottomObscured: bottomObscured)
+        }
+        if let content, content.canMount, panels.capabilities.contains(Skin2Capabilities.picture("vmu.p1")),
+           let candidate = layout(shelf: true), content.providesVMUShelf(in: candidate, capabilities: panels.capabilities) {
+            return candidate
+        }
+        return layout(shelf: false)
     }
 
     private func artwork(_ bezel: TVBezel, layout: TVBezelLayout) -> some View {

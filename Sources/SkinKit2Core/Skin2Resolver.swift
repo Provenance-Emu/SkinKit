@@ -106,6 +106,7 @@ public struct Skin2Resolver {
     private var screenArea: Skin2Rect?
     private var warnings: [Skin2LayoutWarning] = []
     private var panels: [Skin2ResolvedPanel] = []
+    private var mountedScale: Skin2Size?
 
     /// The panel whose group is being measured or laid out: which of its descendants are absent.
     private struct PanelContext {
@@ -128,21 +129,49 @@ public struct Skin2Resolver {
 
     public static func resolve(_ document: Skin2Document, in environment: Skin2Environment,
                                edits: [String: Skin2Edit] = [:]) -> Skin2Resolution {
-        var resolution = layout(document, in: environment, edits: edits)
+        resolve(document, in: environment, edits: edits, mountedScale: nil, artwork: nil)
+    }
+
+    /// Resolves a display's live layer on its source canvas and measures provision in mounted points.
+    /// If capabilities or shelf state move the static artwork, the two layers cannot share a mount.
+    public static func resolveDisplayPanels(_ document: Skin2Document, in environment: Skin2Environment,
+                                            edits: [String: Skin2Edit] = [:], mountedScale: Skin2Size) -> Skin2Resolution {
+        var staticEnvironment = environment
+        staticEnvironment.capabilities = []
+        staticEnvironment.flags = environment.flags.filter { !$0.hasPrefix(Skin2Panel.flagPrefix) }
+        let artwork = layout(document, in: staticEnvironment, edits: [:], mountedScale: nil).displayArtworkLayer().root
+        return resolve(document, in: environment, edits: edits, mountedScale: mountedScale, artwork: artwork).displayPanelLayer()
+    }
+
+    private static func resolve(_ document: Skin2Document, in environment: Skin2Environment, edits: [String: Skin2Edit],
+                                mountedScale: Skin2Size?, artwork: Skin2ResolvedNode?) -> Skin2Resolution {
+        var resolution = layout(document, in: environment, edits: edits, mountedScale: mountedScale)
+        if let artwork, artwork != resolution.displayArtworkLayer().root {
+            return resolution.displayArtworkLayer()
+        }
+
+        // Static artwork and invisible panel controls cannot claim the host's pictures or inputs.
+        let panelLayer = document.display == nil ? resolution : resolution.displayPanelLayer()
+
         // A closed shelf the player can open still provides what it holds: lay those shelves out open to see what.
-        let closed = resolution.panels.filter { $0.presentation == .shelf && !$0.isOpen && $0.handleReachable }.map(\.panel)
+        let closed = panelLayer.panels.filter { $0.presentation == .shelf && !$0.isOpen && $0.handleReachable }.map(\.panel)
         var opened: Skin2Resolution?
         if !closed.isEmpty {
             var open = environment
             open.flags.formUnion(closed.map(\.openFlag))
-            opened = layout(document, in: open, edits: edits)
+            let candidate = layout(document, in: open, edits: edits, mountedScale: mountedScale)
+            if artwork == nil || artwork == candidate.displayArtworkLayer().root { opened = candidate }
         }
-        resolution.provided = Skin2Provided(resolution, opened: opened, closed: Set(closed.map(\.name)))
+        let openedLayer = document.display == nil ? opened : opened?.displayPanelLayer()
+        resolution.provided = Skin2Provided(panelLayer, opened: openedLayer, closed: Set(closed.map(\.name)),
+                                            mountedScale: mountedScale ?? .init(width: 1, height: 1), display: document.display != nil)
         return resolution
     }
 
-    private static func layout(_ document: Skin2Document, in environment: Skin2Environment, edits: [String: Skin2Edit]) -> Skin2Resolution {
+    private static func layout(_ document: Skin2Document, in environment: Skin2Environment, edits: [String: Skin2Edit],
+                               mountedScale: Skin2Size?) -> Skin2Resolution {
         var r = Skin2Resolver(document: document, environment: environment, edits: edits)
+        r.mountedScale = mountedScale
         let canvas = environment.canvasRect
         let root = r.resolve(document.root, pointer: "/root", parent: canvas)
             ?? Skin2ResolvedNode(pointer: "/root", node: document.root, exactFrame: canvas, frame: canvas, hitFrame: nil,
@@ -417,7 +446,13 @@ public struct Skin2Resolver {
             // Hit frames are rounded to the half point and a live safe area is not, so a handle flush with the
             // safe edge may sit up to half a point past it.
             let slack = Skin2ResolvedPanel.reachSlack
-            reachable = environment.safeRect.outset(Skin2Insets(top: slack, left: slack, bottom: slack, right: slack)).contains(hit)
+            let margin = Skin2Insets(top: slack, left: slack, bottom: slack, right: slack)
+            if let mountedScale {
+                let safeRect = environment.safeRect.scaled(by: mountedScale).outset(margin)
+                reachable = Skin2Provided.fits(hit.scaled(by: mountedScale), minimum: Skin2Provided.minimumControl, in: safeRect)
+            } else {
+                reachable = environment.safeRect.outset(margin).contains(hit)
+            }
         }
         panels.append(Skin2ResolvedPanel(panel: panel, presentation: panel.presentation, isOpen: !(panelContext?.closed ?? false),
                                          handleReachable: reachable, frame: frame))

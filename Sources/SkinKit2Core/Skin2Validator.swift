@@ -148,12 +148,14 @@ public struct Skin2ValidationReport: Sendable {
             for (i, name) in doc.requires.enumerated() where Skin2Features.all.contains(name) && !used.contains(name) {
                 warn("/requires/\(i)", "requires lists \(name), which the skin does not use")
             }
-            if let traits = doc.bake?.traits {
+            if doc.display != nil, doc.bake != nil {
+                error("/bake", "a display skin is never baked as a controller")
+            } else if let traits = doc.bake?.traits {
                 for family in Skin2TraitSet.requiredFamilies where !traits.contains(family) {
                     error("/bake/traits", "bake.traits must include \(family): the base representations must be a complete classic skin")
                 }
             }
-            for (i, gt) in doc.gameTypes.enumerated() where Skin2Inputs.inputs(forGameType: gt) == nil {
+            for (i, gt) in doc.gameTypes.enumerated() where doc.display == nil && Skin2Inputs.inputs(forGameType: gt) == nil {
                 warn("/gameTypes/\(i)", "no input table for game type \"\(gt)\"; its inputs are not checked")
             }
             if let screens = doc.screens {
@@ -203,6 +205,7 @@ public struct Skin2ValidationReport: Sendable {
             var ids: [String: String] = [:]
             var seenScreen = false
             visit(doc.root, pointer: "/root", context: Context(), doc: doc, ids: &ids, seenScreen: &seenScreen, suffix: suffix)
+            if doc.display != nil, !seenScreen { error("/root", "a display skin needs a game screen") }
         }
 
         mutating func visit(_ n: Skin2Node, pointer p: String, context: Context, doc: Skin2Document,
@@ -245,10 +248,23 @@ public struct Skin2ValidationReport: Sendable {
                     ids[id] = p
                 }
             }
-            if n.type == .screen, !n.isAccessoryScreen { seenScreen = true }
+            if n.type == .screen, !n.isAccessoryScreen {
+                if doc.display != nil, context.panel != nil {
+                    error(p, "a TV game screen belongs outside accessory panels" + suffix)
+                }
+                seenScreen = true
+            }
 
             switch n.type {
-            case .control: checkControl(n, at: p, doc: doc, suffix: suffix)
+            case .control:
+                if doc.display != nil {
+                    if context.panel == nil {
+                        error(p, "controls cannot appear in ordinary TV artwork" + suffix)
+                    } else if let kind = n.kind, !kind.supportsDisplayPanelFocus {
+                        error(p + "/kind", "display panel controls must be buttons, triggers or actions" + suffix)
+                    }
+                }
+                checkControl(n, at: p, doc: doc, suffix: suffix)
             case .screen:
                 if n.id == nil { error(p, "a screen needs an id\(suffix)") }
                 if n.isAccessoryScreen, let source = n.source {
@@ -405,6 +421,8 @@ public struct Skin2ValidationReport: Sendable {
             guard let kind = n.kind else { return }
             if n.id == nil { error(p, "a control needs an id\(suffix)") }
             let names = n.inputNames
+            // Display skins can surround the game picture of any host system.
+            let gameTypes = doc.display == nil ? doc.gameTypes : []
             if case .directions? = n.input, kind != .dpad {
                 error(p + "/input", "only a d-pad takes {up, down, left, right}\(suffix)")
             }
@@ -439,7 +457,7 @@ public struct Skin2ValidationReport: Sendable {
                     error(p, "\"\(name)\" is not an app action (\(Skin2Inputs.actions.sorted().joined(separator: ", ")))\(suffix)")
                 }
             case .button, .trigger, .dpad, .thumbstick:
-                for gt in doc.gameTypes {
+                for gt in gameTypes {
                     guard let system = Skin2Inputs.inputs(forGameType: gt) else { continue }
                     for name in names where !system.contains(name) && !Skin2Inputs.common.contains(name) && !Skin2Inputs.actions.contains(name)
                         && !Skin2SemanticInputs.isSemantic(name) {
@@ -455,7 +473,7 @@ public struct Skin2ValidationReport: Sendable {
                 } else {
                     if click.isEmpty { error(p + "/click", "click names an input, like l3 or r3\(suffix)") }
                     if names.contains(click) { error(p + "/click", "click \"\(click)\" is also one of the stick's axes\(suffix)") }
-                    for gt in doc.gameTypes {
+                    for gt in gameTypes {
                         guard let system = Skin2Inputs.inputs(forGameType: gt) else { continue }
                         if !click.isEmpty, !system.contains(click), !Skin2Inputs.common.contains(click), !Skin2Inputs.actions.contains(click) {
                             error(p + "/click", "\"\(click)\" is not an input of game type \(gt)\(suffix)")
@@ -542,14 +560,21 @@ public struct Skin2ValidationReport: Sendable {
             let names = Array(Set(shelfNames)).sorted()
             let capabilities = doc.mentionedCapabilities
             var situations: [(capabilities: Set<String>, flags: Set<String>, label: String)] = []
+            let hostFlags: [Set<String>] = doc.display == nil ? [[]] : [[], ["tv.shelf"], ["tv.wide"], ["tv.shelf", "tv.wide"]]
             for mask in 0..<(1 << names.count) {
                 let open = names.enumerated().compactMap { mask & (1 << $0.offset) == 0 ? nil : $0.element }
                 let flags = Set(open.map { "\(Skin2Panel.flagPrefix)\($0).open" })
                 let label = open.isEmpty ? "" : ", open shelves: " + open.joined(separator: ", ")
-                situations.append(([], flags, label))
-                if !capabilities.isEmpty { situations.append((capabilities, flags, ", capabilities on" + label)) }
+                for enabled in hostFlags {
+                    let hostLabel = enabled.isEmpty ? "" : ", flags: " + enabled.sorted().joined(separator: ", ")
+                    situations.append(([], flags.union(enabled), hostLabel + label))
+                    if !capabilities.isEmpty {
+                        situations.append((capabilities, flags.union(enabled), ", capabilities on" + hostLabel + label))
+                    }
+                }
             }
-            for base in Skin2TraitSet.sets(for: doc) { for situation in situations {
+            let traits = doc.display == nil ? Skin2TraitSet.sets(for: doc) : Skin2TraitSet.displayCanvases
+            for base in traits { for situation in situations {
                 var environment = base.environment
                 environment.capabilities = situation.capabilities
                 environment.flags = situation.flags

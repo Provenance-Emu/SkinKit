@@ -59,6 +59,9 @@ public struct Skin2SkinView: View {
     public var assetIdentity: AnyHashable?
 
     private let extendsIntoSafeArea: Bool
+    private let displayPanelsOnly: Bool
+    private let usesPanelFocus: Bool
+    private let mountedScale: Skin2Size
     /// Tests: controls drawn as held, as if a finger were on them.
     var heldForTesting: [String: Skin2ControlState] = [:]
     /// Tests: the cache to draw through, so they can read its counters; and the switch to draw without one.
@@ -87,6 +90,8 @@ public struct Skin2SkinView: View {
     @State private var tick = 0
 
     /// Set `extendsIntoSafeArea` to false when embedding the skin in a bounded view.
+    /// A display mount sets `displayPanelsOnly` to keep the cabinet and game screen in the host's own layers.
+    /// Its `mountedScale` converts the source canvas to the host's mounted points for provision reporting.
     public init(document: Skin2Document, device: Skin2Device = .iphone, displayType: Skin2DisplayType = .edgeToEdge,
                 flags: Set<String> = [], edits: [String: Skin2Edit] = [:], screenPlaceholders: Bool = false,
                 showHitFrames: Bool = false, selected: Set<String> = [], playsHaptics: Bool = true,
@@ -96,7 +101,18 @@ public struct Skin2SkinView: View {
                 onReleaseAll: @escaping () -> Void = {}, safeAreaOverride: Skin2Insets? = nil,
                 capabilities: Set<String> = [], pictures: Skin2PictureStore? = nil, skinIdentifier: String? = nil,
                 onProvidedChange: ((Skin2Provided) -> Void)? = nil, extendsIntoSafeArea: Bool = true,
-                assetIdentity: AnyHashable? = nil) {
+                assetIdentity: AnyHashable? = nil, displayPanelsOnly: Bool = false,
+                focusPanelControls: Bool = false, mountedScale: Skin2Size = .init(width: 1, height: 1)) {
+        #if os(tvOS)
+        let panelFocus = displayPanelsOnly
+        #elseif os(iOS)
+        let panelFocus = displayPanelsOnly && focusPanelControls
+        #else
+        let panelFocus = false
+        #endif
+        usesPanelFocus = panelFocus
+        self.mountedScale = mountedScale
+        self.displayPanelsOnly = displayPanelsOnly
         self.extendsIntoSafeArea = extendsIntoSafeArea
         self.assetIdentity = assetIdentity
         self.capabilities = capabilities
@@ -106,7 +122,10 @@ public struct Skin2SkinView: View {
         // Seeded from the store, so a view that replaces another (a rotation that rebuilds it) reports the picture
         // in its first report and the app's own copy does not flash.
         _delivered = State(initialValue: pictures?.delivered ?? [])
-        _panelState = StateObject(wrappedValue: Skin2PanelState(document: document, skinIdentifier: skinIdentifier))
+        _panelState = StateObject(wrappedValue: Skin2PanelState(
+            document: document, skinIdentifier: skinIdentifier,
+            canToggle: panelFocus || Skin2PanelState.platformCanToggle
+        ))
         self.safeAreaOverride = safeAreaOverride
         self.document = document
         self.device = device
@@ -165,6 +184,20 @@ public struct Skin2SkinView: View {
                                       onClick: onInput, onReleaseAll: onReleaseAll)
                 )
                 .overlay(handleAccessibility(resolution, tester: tester))
+                .allowsHitTesting(!usesPanelFocus)
+                .accessibilityHidden(usesPanelFocus)
+                // Detach the previous input surface so a held press is released when modes change.
+                .id(usesPanelFocus)
+                #endif
+                #if os(iOS) || os(tvOS)
+                .overlay {
+                    if usesPanelFocus {
+                        Skin2PanelFocusOverlay(tester: tester, resolution: resolution, onInput: onInput,
+                                               onStateChange: applyFocusState, onDetach: releaseDetachedFocusPress) {
+                            toggle($0, from: resolution)
+                        }
+                    }
+                }
                 #endif
                 .task(id: key) { onLayout?(resolution) }
                 .task(id: provided) {
@@ -260,6 +293,17 @@ public struct Skin2SkinView: View {
     /// Opens or closes a shelf. The new layout arrives on the next pass; the touch layer lets go of any control
     /// the new layout no longer has, which releases the app's inputs.
     private func toggle(_ panel: String, from resolution: Skin2Resolution) {
+        if displayPanelsOnly, let current = resolution.panels.first(where: { $0.panel.name == panel }) {
+            var destination = resolution.environment
+            if current.isOpen {
+                destination.flags.remove(current.panel.openFlag)
+            } else {
+                destination.flags.insert(current.panel.openFlag)
+            }
+            let next = Skin2Resolver.resolveDisplayPanels(document, in: destination, edits: edits, mountedScale: mountedScale)
+            // An independently rendered cabinet must stay aligned after toggling the shelf.
+            guard !next.panels.isEmpty else { return }
+        }
         if !reduceMotion {
             transition = Transition(from: resolution, start: Self.now)
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.shelfDuration + 0.02) {
@@ -302,7 +346,11 @@ public struct Skin2SkinView: View {
     func resolve(size: CGSize, insets: EdgeInsets) -> Skin2Resolution {
         let env = Skin2Environment(size: Skin2Size(width: size.width, height: size.height),
                                    safeArea: Skin2Insets(top: insets.top, left: insets.leading, bottom: insets.bottom, right: insets.trailing),
+                                   orientation: displayPanelsOnly ? (size.height > size.width ? .portrait : .landscape) : nil,
                                    device: device, displayType: displayType, flags: allFlags, capabilities: capabilities)
+        if displayPanelsOnly {
+            return Skin2Resolver.resolveDisplayPanels(document, in: env, edits: edits, mountedScale: mountedScale)
+        }
         return Skin2Resolver.resolve(document, in: env, edits: edits)
     }
 
@@ -320,21 +368,37 @@ public struct Skin2SkinView: View {
         Dictionary(uniqueKeysWithValues: selected.map { ($0, Skin2ControlState(selected: true)) })
     }
 
-    #if os(iOS)
-    /// A touch change: ease the scales, play haptics, tell the host.
-    private func apply(_ new: Skin2TouchSnapshot, tester: Skin2HitTester, resolution: Skin2Resolution) {
-        let old = snapshot
-        guard new != old else { return }
+    #if os(iOS) || os(tvOS)
+    private func releaseDetachedFocusPress() {
+        if snapshot.states.isEmpty { onReleaseAll() }
+    }
+
+    private func applyFocusState(_ id: String, _ state: Skin2ControlState) {
+        var next = snapshot
+        next.states[id] = state.isPressed ? state : nil
+        updateDrawnSnapshot(next)
+    }
+    #endif
+
+    private func updateDrawnSnapshot(_ new: Skin2TouchSnapshot) {
+        guard new != snapshot else { return }
         snapshot = new
-        // A shelf's handle belongs to this view: it toggles the shelf and is never an input event.
-        for panel in skin2PanelToggles(from: old, to: new, tester: tester) { toggle(panel, from: resolution) }
-        let now = Self.now
-        easing.update(pressed: Set(new.states.filter { $0.value.isPressed }.keys), at: now)
+        easing.update(pressed: Set(new.states.filter { $0.value.isPressed }.keys), at: Self.now)
         // Re-evaluate once the ease is over so the timeline pauses again.
         DispatchQueue.main.asyncAfter(deadline: .now() + Skin2ScaleEasing.duration + 0.02) {
             easing.prune(at: Self.now)
             tick &+= 1
         }
+    }
+
+    #if os(iOS)
+    /// A touch change: ease the scales, play haptics, tell the host.
+    private func apply(_ new: Skin2TouchSnapshot, tester: Skin2HitTester, resolution: Skin2Resolution) {
+        let old = snapshot
+        guard new != old else { return }
+        updateDrawnSnapshot(new)
+        // A shelf's handle belongs to this view: it toggles the shelf and is never an input event.
+        for panel in skin2PanelToggles(from: old, to: new, tester: tester) { toggle(panel, from: resolution) }
         if playsHaptics {
             for h in Skin2Haptics.requests(from: old, to: new, tester: tester) {
                 DeltaSkinHaptic(style: h.style, intensity: h.intensity).play()
