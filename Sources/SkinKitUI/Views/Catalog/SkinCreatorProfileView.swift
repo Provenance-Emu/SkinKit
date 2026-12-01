@@ -20,6 +20,7 @@ final class SkinCreatorProfileModel: ObservableObject {
     }
 
     @Published private(set) var creator: SkinCreator
+    @Published private(set) var canFollow: Bool
     @Published private(set) var families: [SkinFamily] = []
     /// Family facts over the whole catalog, so install labels match the store's.
     @Published private(set) var familyIndex: SkinFamilyIndex?
@@ -38,6 +39,7 @@ final class SkinCreatorProfileModel: ObservableObject {
         service: SkinCatalogService = .shared
     ) {
         self.credit = credit
+        self.canFollow = credit.entry.creatorSlug != nil || credit.creator.isClaimed
         self.creator = credit.creator
         self.directory = directory
         self.service = service
@@ -47,6 +49,7 @@ final class SkinCreatorProfileModel: ObservableObject {
     /// Fixture data for previews: nothing is fetched.
     init(creator: SkinCreator, families: [SkinFamily], familyIndex: SkinFamilyIndex?) {
         self.credit = nil
+        self.canFollow = true
         self.creator = creator
         self.families = families
         self.familyIndex = familyIndex
@@ -64,17 +67,15 @@ final class SkinCreatorProfileModel: ObservableObject {
         guard !isPreloaded else { return }
         phase = .loading
 
-        var index = SkinCreatorIndex.empty
-        if let fetched = try? await directory.index() {
-            index = fetched
-        } else if let cached = await directory.cachedIndex() {
-            index = cached
+        var directoryIndex = try? await directory.index()
+        if directoryIndex == nil {
+            directoryIndex = await directory.cachedIndex()
         }
-        if let credit {
-            creator = index.resolve(credit)
-        } else if let known = index.creator(for: creator.slug) {
-            creator = known
+        if let directoryIndex, let credit {
+            creator = directoryIndex.resolve(credit)
+            canFollow = true
         }
+        let index = directoryIndex ?? .empty
 
         do {
             let catalog = try await service.catalog()
@@ -255,6 +256,7 @@ public struct SkinCreatorProfileView: View {
     private var followSlot: some View {
         HStack(spacing: 12) {
             SkinCreatorFollowButton(slug: model.creator.slug, displayName: model.creator.displayName)
+                .disabled(!model.canFollow)
             if !followStore.isFollowing(model.creator.slug) {
                 Text("Follow to see new skins here")
                     .font(.system(size: 12))
@@ -271,14 +273,16 @@ public struct SkinCreatorProfileView: View {
         let badges = SkinBadgeCatalog.bundled.displayBadges(for: creator).filter {
             creator.isClaimed || $0.id == "creator.first-release" || $0.stem == "creator.systems"
         }
-        if !badges.isEmpty {
+        if !badges.isEmpty || !creator.isClaimed {
             VStack(alignment: .leading, spacing: 10) {
-                sectionHeader("BADGES")
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: avatarSize * 2), alignment: .leading)], alignment: .leading) {
-                    ForEach(badges) { badge in
-                        Label(badge.title, systemImage: badge.symbol ?? SkinBadgeCatalog.genericSymbol)
-                            .font(.subheadline)
-                            .accessibilityHint(Text(badge.detail ?? ""))
+                if !badges.isEmpty {
+                    sectionHeader("BADGES")
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: avatarSize * 2), alignment: .leading)], alignment: .leading) {
+                        ForEach(badges) { badge in
+                            Label(badge.title, systemImage: badge.symbol ?? SkinBadgeCatalog.genericSymbol)
+                                .font(.subheadline)
+                                .accessibilityHint(Text(badge.detail ?? ""))
+                        }
                     }
                 }
                 if !creator.isClaimed {

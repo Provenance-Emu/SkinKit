@@ -92,14 +92,15 @@ public struct TVOSSkinCatalogBrowserView: View {
             } label: {
                 Label("View \(credit.creator.displayName)'s profile", systemImage: "person.crop.circle")
             }
-            let slug = credit.creator.slug
-            if followStore.isFollowing(slug) {
-                Button { followStore.unfollow(slug) } label: {
-                    Label("Unfollow \(credit.creator.displayName)", systemImage: "person.badge.minus")
-                }
-            } else {
-                Button { followStore.follow(slug) } label: {
-                    Label("Follow \(credit.creator.displayName)", systemImage: "person.badge.plus")
+            if let slug = credit.entry.creatorSlug ?? creatorIndex?.slug(for: credit.entry) {
+                if followStore.isFollowing(slug) {
+                    Button { followStore.unfollow(slug) } label: {
+                        Label("Unfollow \(credit.creator.displayName)", systemImage: "person.badge.minus")
+                    }
+                } else {
+                    Button { followStore.follow(slug) } label: {
+                        Label("Follow \(credit.creator.displayName)", systemImage: "person.badge.plus")
+                    }
                 }
             }
         }
