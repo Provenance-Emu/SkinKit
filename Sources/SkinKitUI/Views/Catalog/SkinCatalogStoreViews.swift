@@ -1,4 +1,4 @@
-#if canImport(UIKit) && !os(tvOS)
+#if canImport(UIKit)
 import SkinCatalogKit
 import SkinKitManager
 import SwiftUI
@@ -17,6 +17,18 @@ struct SkinStoreInstallerReader<Content: View>: View {
 
     var body: some View {
         content(installer)
+    }
+}
+
+extension View {
+    /// Delivers the host's persisted catalog IDs, initially and after installs or removals.
+    @ViewBuilder
+    func onStoreInstalledIDs(_ store: SkinCatalogStoreHost?, perform: @escaping (Set<String>) -> Void) -> some View {
+        if let store {
+            onReceive(store.installer.$installedIds, perform: perform)
+        } else {
+            self
+        }
     }
 }
 

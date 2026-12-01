@@ -160,12 +160,11 @@ public struct SkinCatalogDetailView: View {
         }
         .skinCreatorProfile(
             $profileCreator,
+            store: store,
             activationContextSystemIdentifier: activationContextSystemIdentifier,
             activationContextGameId: activationContextGameId
         )
         .task {
-            // Creator profiles install into Provenance's library, so a store keeps plain credits.
-            guard store == nil else { return }
             creatorIndex = try? await SkinCreatorDirectory.shared.index()
             if let creatorIndex { CreatorFollowStore.shared.resolveAuthors(using: creatorIndex) }
         }
@@ -190,22 +189,15 @@ public struct SkinCatalogDetailView: View {
     /// own download into `DeltaSkinManager`.
     @ViewBuilder
     private var installSection: some View {
-        #if os(tvOS)
-        actionSection
-        #else
         if let store {
             SkinStoreDetailActionSection(entry: entry, store: store, installer: store.installer)
         } else {
             actionSection
         }
-        #endif
     }
 
     @ViewBuilder
     private var variantsSection: some View {
-        #if os(tvOS)
-        familySection
-        #else
         if let store {
             let shown = family ?? familyModel.family
             if shown.isMultiFile || entry.hasPackedVariants {
@@ -220,7 +212,6 @@ public struct SkinCatalogDetailView: View {
         } else {
             familySection
         }
-        #endif
     }
 
     private func memberDestination(_ member: SkinCatalogEntry) -> AnyView {
@@ -363,7 +354,7 @@ public struct SkinCatalogDetailView: View {
     /// Follow / Following for the entry's creator (follow creators spec §3), on the credit row.
     @ViewBuilder
     private var followButton: some View {
-        if store == nil, let creator = (creatorIndex ?? SkinCreatorIndex.empty).creator(for: entry) {
+        if let creator = (creatorIndex ?? SkinCreatorIndex.empty).creator(for: entry) {
             SkinCreatorFollowButton(slug: creator.slug, displayName: creator.displayName,
                                     unresolvedAuthor: (creatorIndex ?? .empty).unresolvedAuthor(for: entry))
                 .padding(.leading, 6)
@@ -378,7 +369,7 @@ public struct SkinCatalogDetailView: View {
         let label = Text("by \(entry.author ?? "Unknown")")
             .font(.system(size: 14))
             .foregroundColor(.white.opacity(0.7))
-        if store == nil, let creator = (creatorIndex ?? SkinCreatorIndex.empty).creator(for: entry) {
+        if let creator = (creatorIndex ?? SkinCreatorIndex.empty).creator(for: entry) {
             Button {
                 profileCreator = SkinCreatorCredit(creator: creator, entry: entry)
             } label: {

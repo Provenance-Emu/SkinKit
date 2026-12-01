@@ -96,12 +96,22 @@ enum SkinFollowShelf {
             guard let slug = directory.slug(for: entry), following.contains(slug) else { return false }
             return isCatalogSkinInstalled(entry, in: loadedSkins)
         }.map(\.id))
+        return SkinFollowFeed.make(in: catalog, creators: directory, following: following,
+                                   since: store.shelfSeenThrough, installed: installed, policy: policy)
+    }
+
+    /// Store hosts track installations by catalog entry ID in their own library.
+    static func feed(
+        catalog: SkinCatalog, creators: SkinCreatorIndex?, store: CreatorFollowStore,
+        policy: SkinStorePolicy?, installedIDs: Set<String>
+    ) -> SkinFollowFeed {
+        if let creators { store.resolveAuthors(using: creators) }
         return SkinFollowFeed.make(
             in: catalog,
-            creators: directory,
-            following: following,
+            creators: creators ?? .empty,
+            following: store.followedSlugs,
             since: store.shelfSeenThrough,
-            installed: installed,
+            installed: installedIDs,
             policy: policy
         )
     }

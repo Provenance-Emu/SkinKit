@@ -25,6 +25,7 @@ import SwiftUI
 /// Download and install is handled by `SkinCatalogDetailView` via `DeltaSkinManager`.
 public struct TVOSSkinCatalogBrowserView: View {
 
+    private var store: SkinCatalogStoreHost?
     private let activationContextSystemIdentifier: DeltaSkinSystem?
     private let activationContextGameId: String?
 
@@ -33,6 +34,10 @@ public struct TVOSSkinCatalogBrowserView: View {
     @State private var catalog: [SkinCatalogEntry] = []
     /// Family facts over the whole catalog; rows group their entries with it.
     @State private var familyIndex = SkinFamilyIndex(entries: [])
+    @State private var storeListing: SkinStoreListing?
+    @State private var hostCatalogGeneration = 0
+    @State private var hostIsRefreshing = false
+    @State private var offlineMessage: String?
     @State private var availableSystems: [String] = []
     @State private var isLoading = true
     @State private var errorMessage: String?
@@ -70,12 +75,18 @@ public struct TVOSSkinCatalogBrowserView: View {
         self.activationContextGameId = activationContextGameId
     }
 
+    public init(store: SkinCatalogStoreHost) {
+        self.init()
+        self.store = store
+    }
+
     @ViewBuilder
     private func catalogDetailDestination(for family: SkinFamily) -> some View {
         SkinCatalogDetailView(
             entry: family.primary,
             family: family,
             familyIndex: familyIndex,
+            store: store,
             activationContextSystemIdentifier: activationContextSystemIdentifier,
             activationContextGameId: activationContextGameId
         )
@@ -120,13 +131,13 @@ public struct TVOSSkinCatalogBrowserView: View {
 
     /// Catalog entries after applying the optional selected-system filter.
     private var filteredCatalog: [SkinCatalogEntry] {
-        var base = catalog
+        var base = storeListing?.entries(inSection: selectedSystem) ?? catalog
         if followingOnly {
             let following = followStore.followedSlugs
             let directory = creatorIndex ?? .empty
             base = base.filter { directory.slug(for: $0).map(following.contains) ?? false }
         }
-        guard let filterCodes = selectedSystemFilterCodes else { return base }
+        guard store == nil, let filterCodes = selectedSystemFilterCodes else { return base }
         return base.filter { entry in
             let entryCodes = Set(entry.systems.map { $0.lowercased() })
             return !entryCodes.isDisjoint(with: filterCodes)
@@ -177,6 +188,18 @@ public struct TVOSSkinCatalogBrowserView: View {
     // MARK: - Body
 
     public var body: some View {
+        if let store {
+            SkinStoreInstallerReader(installer: store.installer) { installer in
+                browser(hostInstalledIDs: installer.installedIds)
+            }
+            .environment(\.skinStorePolicy, store.policy)
+            .environment(\.skinStoreInstalledRecord, store.installer.installedRecord)
+        } else {
+            browser(hostInstalledIDs: [])
+        }
+    }
+
+    private func browser(hostInstalledIDs: Set<String>) -> some View {
         ZStack {
             SkinKitTheme.current.background()
                 .ignoresSafeArea()
@@ -192,7 +215,17 @@ public struct TVOSSkinCatalogBrowserView: View {
             }
         }
         .skinKitBackdropColorScheme()
-        .navigationTitle("Browse Skins")
+        .navigationTitle(store == nil ? "Browse Skins" : "Skin Store")
+        .toolbar {
+            if store != nil {
+                Button {
+                    Task { await loadCatalog(forceRefresh: true) }
+                } label: {
+                    Label("Refresh", systemImage: "arrow.clockwise")
+                }
+                .disabled(hostIsRefreshing)
+            }
+        }
         .searchable(text: $searchText, prompt: "Search by name, author, or tag")
         .onAppear {
             withAnimation(.easeInOut(duration: 1.5).repeatForever(autoreverses: true)) {
@@ -201,7 +234,7 @@ public struct TVOSSkinCatalogBrowserView: View {
             Task { await loadCatalog() }
             // The scan is deferred by default, so loadedSkins may be empty. The follow row leaves out
             // installed skins, so scan before it is built (it rebuilds when the count changes).
-            if !skinManager.skinsAreLoaded {
+            if store == nil && !skinManager.skinsAreLoaded {
                 Task {
                     _ = try? await skinManager.availableSkins(forceRescan: false)
                 }
@@ -209,6 +242,7 @@ public struct TVOSSkinCatalogBrowserView: View {
         }
         .skinCreatorProfile(
             $profileCreator,
+            store: store,
             activationContextSystemIdentifier: activationContextSystemIdentifier,
             activationContextGameId: activationContextGameId
         )
@@ -216,8 +250,8 @@ public struct TVOSSkinCatalogBrowserView: View {
             creatorIndex = try? await SkinCreatorDirectory.shared.index()
             if let creatorIndex { followStore.resolveAuthors(using: creatorIndex) }
         }
-        .task(id: followShelfKey) {
-            await refreshFollowShelf()
+        .task(id: followShelfKey(hostInstalledIDs)) {
+            await refreshFollowShelf(hostInstalledIDs)
         }
         .onChange(of: searchText) { _ in
             scheduleSearchUpdate()
@@ -230,7 +264,10 @@ public struct TVOSSkinCatalogBrowserView: View {
         ScrollView(.vertical) {
             LazyVStack(alignment: .leading, spacing: 40) {
                 // System filter chips (horizontal)
-                if !availableSystems.isEmpty {
+                if let offlineMessage {
+                    Text(offlineMessage).padding(.horizontal, 60)
+                }
+                if !availableSystems.isEmpty || storeListing != nil {
                     systemFilterRow
                 }
 
@@ -250,13 +287,25 @@ public struct TVOSSkinCatalogBrowserView: View {
                 }
 
                 // Your skins: stats and badges, above the long by-system rows
-                SkinAchievementsCard()
-                    .padding(.horizontal, 60)
-
-                // By System sections
-                ForEach(familiesBySystem, id: \.system) { item in
-                    if selectedSystem == nil || selectedSystemFilterCodes?.contains(item.system) == true {
-                        sectionRow(title: DeltaSkinSystemDirectory.current.displayNameForCatalogCode(item.system), designs: item.families.map(SkinCatalogDesign.family))
+                if let store, let listing = storeListing {
+                    SkinAchievementsCard(store: store)
+                        .padding(.horizontal, 60)
+                    ForEach(listing.categories) { category in
+                        if selectedSystem == nil || selectedSystem == category.id {
+                            let members = filteredCatalog.filter { listing.sectionId(for: $0) == category.id }
+                            let families = familyIndex.families(containing: members, in: catalog)
+                            if !families.isEmpty {
+                                sectionRow(title: store.categoryTitle(category.section), designs: families.map(SkinCatalogDesign.family))
+                            }
+                        }
+                    }
+                } else {
+                    SkinAchievementsCard()
+                        .padding(.horizontal, 60)
+                    ForEach(familiesBySystem, id: \.system) { item in
+                        if selectedSystem == nil || selectedSystemFilterCodes?.contains(item.system) == true {
+                            sectionRow(title: DeltaSkinSystemDirectory.current.displayNameForCatalogCode(item.system), designs: item.families.map(SkinCatalogDesign.family))
+                        }
                     }
                 }
             }
@@ -317,6 +366,8 @@ public struct TVOSSkinCatalogBrowserView: View {
     private struct FollowShelfKey: Hashable {
         var followed: Set<String>
         var seenThrough: Date?
+        var hostCatalogGeneration: Int
+        var hostInstalledIDs: Set<String>
         var installedCount: Int
         var skinsAreLoaded: Bool
         var creatorCount: Int
@@ -324,12 +375,14 @@ public struct TVOSSkinCatalogBrowserView: View {
         var policyShelves: [String]
     }
 
-    private var followShelfKey: FollowShelfKey {
+    private func followShelfKey(_ hostInstalledIDs: Set<String>) -> FollowShelfKey {
         FollowShelfKey(
             followed: followStore.followedSlugs,
             seenThrough: followStore.shelfSeenThrough,
-            installedCount: skinManager.loadedSkins.count,
-            skinsAreLoaded: skinManager.skinsAreLoaded,
+            hostCatalogGeneration: hostCatalogGeneration,
+            hostInstalledIDs: hostInstalledIDs,
+            installedCount: store == nil ? skinManager.loadedSkins.count : 0,
+            skinsAreLoaded: store != nil || skinManager.skinsAreLoaded,
             creatorCount: creatorIndex?.creators.count ?? -1,
             isLoading: isLoading,
             policyShelves: storePolicy?.sections.map(\.id) ?? []
@@ -337,9 +390,19 @@ public struct TVOSSkinCatalogBrowserView: View {
     }
 
     @MainActor
-    private func refreshFollowShelf() async {
+    private func refreshFollowShelf(_ hostInstalledIDs: Set<String>) async {
         guard !followStore.followedSlugs.isEmpty else {
             followFeed = SkinFollowFeed(items: [])
+            return
+        }
+        if let store {
+            followFeed = SkinFollowShelf.feed(
+                catalog: SkinCatalog(skins: catalog),
+                creators: creatorIndex,
+                store: followStore,
+                policy: store.policy,
+                installedIDs: hostInstalledIDs
+            )
             return
         }
         // Until the local skins are scanned the shelf can't tell what is installed.
@@ -365,16 +428,24 @@ public struct TVOSSkinCatalogBrowserView: View {
 
     private var systemFilterRow: some View {
         VStack(alignment: .leading, spacing: 12) {
-            sectionHeader("FILTER BY SYSTEM")
+            sectionHeader(store == nil ? "FILTER BY SYSTEM" : "CATEGORIES")
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 16) {
                     systemChip("All", isSelected: selectedSystem == nil) {
                         withAnimation { selectedSystem = nil }
                     }
-                    ForEach(availableSystems, id: \.self) { system in
-                        systemChip(DeltaSkinSystemDirectory.current.displayNameForCatalogCode(system), isSelected: selectedSystem == system) {
-                            withAnimation { selectedSystem = (selectedSystem == system) ? nil : system }
+                    if let store, let listing = storeListing {
+                        ForEach(listing.categories) { category in
+                            systemChip(store.categoryTitle(category.section), isSelected: selectedSystem == category.id) {
+                                withAnimation { selectedSystem = selectedSystem == category.id ? nil : category.id }
+                            }
+                        }
+                    } else {
+                        ForEach(availableSystems, id: \.self) { system in
+                            systemChip(DeltaSkinSystemDirectory.current.displayNameForCatalogCode(system), isSelected: selectedSystem == system) {
+                                withAnimation { selectedSystem = (selectedSystem == system) ? nil : system }
+                            }
                         }
                     }
                     // Only creators the user follows. Shown once they follow someone (or while it is on).
@@ -429,7 +500,7 @@ public struct TVOSSkinCatalogBrowserView: View {
                         switch design {
                         case .line(let line, let layouts):
                             SkinCatalogLineLink(line: line, layouts: layouts, isInstalled: { layout in
-                                layout.members.contains { isCatalogSkinInstalled($0, in: skinManager.loadedSkins) }
+                                store?.isInstalled(layout) ?? layout.members.contains { isCatalogSkinInstalled($0, in: skinManager.loadedSkins) }
                             }) { layout in
                                 catalogDetailDestination(for: layout)
                             }
@@ -591,10 +662,30 @@ public struct TVOSSkinCatalogBrowserView: View {
 
     // MARK: - Data loading
 
-    private func loadCatalog() async {
+    @MainActor
+    private func loadCatalog(forceRefresh: Bool = false) async {
         await MainActor.run {
-            isLoading = true
+            isLoading = storeListing == nil
             errorMessage = nil
+        }
+
+        if let store {
+            guard !hostIsRefreshing else { return }
+            hostIsRefreshing = true
+            defer { hostIsRefreshing = false }
+            if storeListing == nil, let cached = await store.service.cachedCatalog() {
+                applyStoreCatalog(cached, store: store)
+            }
+            do {
+                let loaded = try await store.service.load(forceRefresh: forceRefresh)
+                applyStoreCatalog(loaded.catalog, store: store)
+                offlineMessage = loaded.error.map(store.describeError) ?? loaded.networkError
+            } catch {
+                if storeListing == nil { errorMessage = store.describeError(error) }
+                else { offlineMessage = store.describeError(error) }
+            }
+            isLoading = false
+            return
         }
 
         do {
@@ -615,6 +706,21 @@ public struct TVOSSkinCatalogBrowserView: View {
                 isLoading = false
             }
         }
+    }
+
+    @MainActor
+    private func applyStoreCatalog(_ source: SkinCatalog, store: SkinCatalogStoreHost) {
+        let listing = SkinStoreListing(entries: source.skins, policy: store.policy, device: store.device)
+        let index = source.familyIndex
+        storeListing = listing
+        catalog = listing.entries
+        hostCatalogGeneration += 1
+        familyIndex = index
+        store.installer.familyIndex = index
+        if let selectedSystem, !listing.categories.contains(where: { $0.id == selectedSystem }) {
+            self.selectedSystem = nil
+        }
+        isLoading = false
     }
 
     private func scheduleSearchUpdate() {

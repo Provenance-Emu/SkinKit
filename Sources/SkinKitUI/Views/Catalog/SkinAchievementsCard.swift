@@ -48,10 +48,17 @@ public struct SkinAchievementsCard: View {
     @State private var creators: SkinCreatorIndex?
     @State private var themeChanges = 0
 
-    public init() {}
+    private let store: SkinCatalogStoreHost?
+    @State private var hostInstalledIDs: Set<String> = []
+
+    public init() { store = nil }
+
+    /// Reads catalog entries and persisted installations from the app that hosts the store.
+    public init(store: SkinCatalogStoreHost) { self.store = store }
 
     /// What the card's numbers depend on, so `.task(id:)` recomputes when any of it changes.
     private struct RefreshKey: Hashable {
+        var hostInstalledIDs: Set<String>
         var installedCount: Int
         var selectedSkins: [SkinSystemID: [SkinOrientation: String]]
         var gameSpecificSkins: [String: [SkinOrientation: String]]
@@ -64,7 +71,8 @@ public struct SkinAchievementsCard: View {
 
     private var refreshKey: RefreshKey {
         RefreshKey(
-            installedCount: skinManager.loadedSkins.count,
+            hostInstalledIDs: hostInstalledIDs,
+            installedCount: store == nil ? skinManager.loadedSkins.count : 0,
             selectedSkins: preferences.selectedSkins,
             gameSpecificSkins: preferences.gameSpecificSkins,
             altRepresentations: preferences.gameAltRepresentations,
@@ -102,8 +110,9 @@ public struct SkinAchievementsCard: View {
         .focusable()
         #endif
         .accessibilityElement(children: .contain)
+        .onStoreInstalledIDs(store) { hostInstalledIDs = $0 }
         .task {
-            catalog = try? await SkinCatalogService.shared.visibleCatalog()
+            catalog = try? await (store?.service ?? .shared).visibleCatalog()
         }
         .task {
             creators = try? await SkinCreatorDirectory.shared.index()
@@ -118,8 +127,8 @@ public struct SkinAchievementsCard: View {
 
     private func refresh() {
         let inputs = tracker.currentInputs(
-            installedRecord: installedRecord,
-            installedSkins: skinManager.loadedSkins,
+            installedRecord: store?.installer.installedRecord ?? installedRecord,
+            installedSkins: store == nil ? skinManager.loadedSkins : [],
             catalog: catalog,
             creators: creators ?? .empty,
             preferences: preferences,

@@ -17,10 +17,11 @@ import SwiftUI
 ///   never read or written;
 /// - a cached catalog paints first and a failed download says so in a banner.
 ///
-/// Not shown in a store: the device and orientation filters, "Set as active skin", Send to
-/// RetroArch, creator profiles and the follow shelf. Those read Provenance's skin library.
+/// Creator profiles and the Following shelf use the host's policy, device and installer.
+/// The achievements card reads the host's installed record. Provenance's default browser
+/// additionally offers device and orientation filters, activation and RetroArch export.
 ///
-/// Strings the screen draws itself are `Text` literals, so the app's main bundle localizes them;
+////// Strings the screen draws itself are `Text` literals, so the app's main bundle localizes them;
 /// the strings that depend on the app come in here already localized.
 @MainActor
 public struct SkinCatalogStoreHost {
