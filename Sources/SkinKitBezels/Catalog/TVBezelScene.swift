@@ -10,13 +10,13 @@ import Foundation
 
 /// Everything a slang filter chain needs to draw one TV on one display.
 ///
-/// The scene is drawn in two stages. The game goes through the tube look into a texture the
-/// size of the tube; then the preset named here runs over the whole scene (`canvas`) with that
+/// The scene is drawn in two stages. The host prepares a tube-sized texture according to
+/// `screenInput`; then the preset named here runs over the whole scene (`canvas`) with that
 /// texture as its picture, `values` as its parameters and `borderPNG` as its `BORDER` texture.
 /// The package runs no shader: the app's own chain does.
 public struct TVBezelScene: Sendable, Equatable {
-    /// Identifies this TV at this size, room light and glass. A chain loaded for another key
-    /// must reload: its `BORDER` texture differs.
+    /// Identifies this TV at this size, room light, glass and screen effect. A chain loaded for
+    /// another key must reload its preset, parameters and artwork.
     public let key: String
     /// The canvas the scene is laid out on, in points: the scene's proportions.
     public let canvas: CGSize
@@ -29,15 +29,24 @@ public struct TVBezelScene: Sendable, Equatable {
     /// The cabinet and room as PNG data, for the preset's `TVBezelShader.borderTextureName`
     /// texture. `nil` for a standalone preset, which brings its own.
     public let borderPNG: Data?
+    /// The frame the host should supply to the bezel preset.
+    public let screenInput: TVBezelScreenInput
 
     public init(key: String, tubeRect: CGRect, presetID: String, values: [String: Float], borderPNG: Data?,
                 canvas: CGSize = TVBezelArtwork.canvas) {
+        self.init(key: key, tubeRect: tubeRect, presetID: presetID, values: values, borderPNG: borderPNG,
+                  canvas: canvas, screenInput: .legacy)
+    }
+
+    private init(key: String, tubeRect: CGRect, presetID: String, values: [String: Float], borderPNG: Data?,
+                 canvas: CGSize, screenInput: TVBezelScreenInput) {
         self.key = key
         self.canvas = canvas
         self.tubeRect = tubeRect
         self.presetID = presetID
         self.values = values
         self.borderPNG = borderPNG
+        self.screenInput = screenInput
     }
 
     /// The tube's width over its height: the shape the picture is fitted into.
@@ -47,6 +56,17 @@ public struct TVBezelScene: Sendable, Equatable {
     public static func key(bezel: TVBezel, lightsRoom: Bool, flatGlass: Bool, scenePixelWidth: CGFloat,
                            canvas: CGSize = TVBezelArtwork.canvas, shape: TVBezelPictureShape = .standard) -> String {
         let base = "\(bezel.id)|\(Int(scenePixelWidth))|\(lightsRoom)|\(flatGlass)"
+        return layoutKey(base: base, bezel: bezel, canvas: canvas, shape: shape)
+    }
+
+    /// Includes the explicit screen effect in the scene's cache key.
+    public static func key(bezel: TVBezel, screenEffect: TVBezelScreenEffect, scenePixelWidth: CGFloat,
+                           canvas: CGSize = TVBezelArtwork.canvas, shape: TVBezelPictureShape = .standard) -> String {
+        let base = "\(bezel.id)|\(Int(scenePixelWidth))|\(screenEffect.rawValue)"
+        return layoutKey(base: base, bezel: bezel, canvas: canvas, shape: shape)
+    }
+
+    private static func layoutKey(base: String, bezel: TVBezel, canvas: CGSize, shape: TVBezelPictureShape) -> String {
         // A standalone preset draws its own scene, so neither the canvas nor the picture's shape changes it.
         guard bezel.presetID == nil else { return base }
         let shaped = shape == .standard ? base : base + "|\(shape.rawValue)"
@@ -72,17 +92,57 @@ public struct TVBezelScene: Sendable, Equatable {
     public static func make(bezel: TVBezel, lightsRoom: Bool, flatGlass: Bool, scenePixelWidth: CGFloat, key: String,
                             canvas: CGSize = TVBezelArtwork.canvas, shape: TVBezelPictureShape = .standard,
                             hasPreset: (String) -> Bool = BezelEnvironment.current.hasShaderPreset) -> TVBezelScene? {
+        let rendering = Rendering(lightsRoom: lightsRoom, flatGlass: flatGlass, screenInput: .legacy)
+        return make(bezel: bezel, scenePixelWidth: scenePixelWidth, key: key, canvas: canvas, shape: shape,
+                    rendering: rendering, hasPreset: hasPreset)
+    }
+
+    /// Prepares a scene for an explicit screen effect. Use the `flatGlass` overload for automatic mode.
+    /// Explicit modes use the bezel-only compositor for cabinet artwork. It preserves the frame
+    /// and reflections. Animated room light requires the legacy ambient chain with its CRT pass.
+    /// For standalone presets, `.builtin` keeps the full chain. The other modes use the checked
+    /// artwork fallback, or return `nil` if the preset's artwork cannot be separated.
+    public static func make(bezel: TVBezel, screenEffect: TVBezelScreenEffect, scenePixelWidth: CGFloat, key: String,
+                            canvas: CGSize = TVBezelArtwork.canvas, shape: TVBezelPictureShape = .standard,
+                            hasPreset: (String) -> Bool = BezelEnvironment.current.hasShaderPreset) -> TVBezelScene? {
+        let rendering = Rendering(lightsRoom: false, flatGlass: screenEffect != .builtin,
+                                  screenInput: bezel.screenInput(for: screenEffect))
+        return make(bezel: bezel, scenePixelWidth: scenePixelWidth, key: key, canvas: canvas, shape: shape,
+                    rendering: rendering, hasPreset: hasPreset)
+    }
+
+    private struct Rendering {
+        let lightsRoom: Bool
+        let flatGlass: Bool
+        let screenInput: TVBezelScreenInput
+    }
+
+    private static func make(bezel: TVBezel, scenePixelWidth: CGFloat, key: String,
+                             canvas: CGSize, shape: TVBezelPictureShape, rendering: Rendering,
+                             hasPreset: (String) -> Bool) -> TVBezelScene? {
         if let presetID = bezel.presetID {
-            guard hasPreset(presetID) else { return nil }
-            // Both standalone presets place a centred 4:3 tube at 37.8% of the scene width.
+            let scenePresetID: String
+            let values: [String: Float]
+            if rendering.flatGlass && rendering.screenInput != .legacy {
+                guard var artworkValues = TVBezelCatalog.standaloneArtworkValues(for: presetID) else { return nil }
+                artworkValues[TVBezelShader.glassCurvatureName] = 0
+                scenePresetID = TVBezelShader.bezelOnlyID
+                values = artworkValues
+            } else {
+                scenePresetID = presetID
+                values = [:]
+            }
+            guard hasPreset(scenePresetID) else { return nil }
+            // The standalone presets and their artwork fallback place a centred 4:3 tube at 37.8% of the scene width.
             let canvas = TVBezelArtwork.canvas
             let height = canvas.width * 0.378
             let width = height * 4 / 3
             let tube = CGRect(x: (canvas.width - width) / 2, y: (canvas.height - height) / 2,
                               width: width, height: height)
-            return TVBezelScene(key: key, tubeRect: tube, presetID: presetID, values: [:], borderPNG: nil)
+            return TVBezelScene(key: key, tubeRect: tube, presetID: scenePresetID, values: values,
+                                borderPNG: nil, canvas: canvas, screenInput: rendering.screenInput)
         }
-        let lit = lightsRoom && hasPreset(TVBezelShader.ambientID)
+        let lit = rendering.lightsRoom && hasPreset(TVBezelShader.ambientID)
         let presetID = TVBezelShader.presetID(lightsRoom: lit)
         guard hasPreset(presetID) else {
             BezelLog.error("TV bezels: the shader library has no \(presetID)")
@@ -91,7 +151,8 @@ public struct TVBezelScene: Sendable, Equatable {
         let artwork: TVBezelArtwork
         do {
             // A canvas too narrow for the wide tube keeps the 4:3 one.
-            artwork = try TVBezelArtwork(bezel: bezel, canvas: canvas, shape: shape.fitting(bezel: bezel, canvas: canvas))
+            artwork = try TVBezelArtwork(bezel: bezel, canvas: canvas,
+                                         shape: shape.fitting(bezel: bezel, canvas: canvas))
         } catch {
             BezelLog.error("TV bezels: artwork of '\(bezel.id)' is unusable: \(error)")
             return nil
@@ -102,10 +163,10 @@ public struct TVBezelScene: Sendable, Equatable {
         }
         var values = TVBezelShader.values(frame: bezel.frame, tubeAspect: artwork.tubeAspect,
                                           tubeHeightOverSceneWidth: artwork.tubeHeightOverCanvasWidth, lightsRoom: lit)
-        if flatGlass {
+        if rendering.flatGlass {
             values[TVBezelShader.glassCurvatureName] = 0
         }
         return TVBezelScene(key: key, tubeRect: artwork.tubeRect, presetID: presetID, values: values, borderPNG: png,
-                            canvas: canvas)
+                            canvas: canvas, screenInput: rendering.screenInput)
     }
 }

@@ -172,22 +172,42 @@ public struct TVBezel: Decodable, Identifiable, Equatable, Sendable {
         }
     }()
 
-    /// Standalone presets that showed a usable picture and frame at both preview sizes and at 1080p.
-    private static let checkedShaderPresets: [(path: String, name: String)] = [
-        ("bezel/uborder/uborder-bezel-reflections", "uBorder Reflections"),
-        ("bezel/uborder/uborder-koko-ambi", "uBorder Ambient"),
-        ("bezel/uborder/base_presets/uborder-bezel-reflections/crt/crt-geom", "uBorder CRT Geom"),
-        ("bezel/uborder/base_presets/uborder-bezel-reflections/crt/phosphor-persistence", "uBorder Phosphor Persistence"),
-        ("bezel/uborder/base_presets/uborder-bezel-reflections/vector/uborder-bezel-reflections-vector", "uBorder Vector"),
-        ("bezel/uborder/base_presets/uborder-koko-ambi/crt/crt-geom", "uBorder Ambient CRT Geom")
+    private struct StandalonePreset {
+        let path: String
+        let name: String
+        var artworkValues: [String: Float] = [:]
+
+        var id: String { TVBezelShader.presetID(libraryPath: "bezel/uborder/\(path)") }
+    }
+
+    private static let crtNobodyFrame: [String: Float] = [
+        "bz_shine": 0.1, "bz_shine_size": 0.9, "bz_ambient": 0.1, "bz_ambient_size": 0.9
     ]
+
+    /// Standalone presets that showed a usable picture and frame at both preview sizes and at 1080p.
+    private static let checkedShaderPresets: [StandalonePreset] = [
+        .init(path: "uborder-bezel-reflections", name: "uBorder Reflections", artworkValues: crtNobodyFrame),
+        .init(path: "uborder-koko-ambi", name: "uBorder Ambient", artworkValues: crtNobodyFrame),
+        .init(path: "base_presets/uborder-bezel-reflections/crt/crt-geom", name: "uBorder CRT Geom"),
+        .init(path: "base_presets/uborder-bezel-reflections/crt/phosphor-persistence",
+              name: "uBorder Phosphor Persistence"),
+        .init(path: "base_presets/uborder-bezel-reflections/vector/uborder-bezel-reflections-vector",
+              name: "uBorder Vector", artworkValues: ["bz_shine_enable": 0, "bz_ambient_enable": 0]),
+        .init(path: "base_presets/uborder-koko-ambi/crt/crt-geom", name: "uBorder Ambient CRT Geom")
+    ]
+
+    /// The checked standalone presets use the same BORDER and LAYER2 textures as the
+    /// bezel-only preset. Preserve their frame styling where it differs.
+    static func standaloneArtworkValues(for presetID: String) -> [String: Float]? {
+        checkedShaderPresets.first { $0.id == presetID }?.artworkValues
+    }
 
     /// The checked standalone presets the app's shader library has
     /// (`BezelEnvironment.hasShaderPreset`): none in an app without a slang runtime.
     public static let shaderPresets: [TVBezel] = {
         let hasPreset = BezelEnvironment.current.hasShaderPreset
         return checkedShaderPresets
-            .map { TVBezel(presetID: TVBezelShader.presetID(libraryPath: $0.path), name: $0.name) }
+            .map { TVBezel(presetID: $0.id, name: $0.name) }
             .filter { hasPreset($0.id) }
     }()
 
