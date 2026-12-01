@@ -150,8 +150,11 @@ public struct Skin2Resolver {
             return resolution.displayArtworkLayer()
         }
 
+        // Static artwork and invisible panel controls cannot claim the host's pictures or inputs.
+        let panelLayer = document.display == nil ? resolution : resolution.displayPanelLayer()
+
         // A closed shelf the player can open still provides what it holds: lay those shelves out open to see what.
-        let closed = resolution.panels.filter { $0.presentation == .shelf && !$0.isOpen && $0.handleReachable }.map(\.panel)
+        let closed = panelLayer.panels.filter { $0.presentation == .shelf && !$0.isOpen && $0.handleReachable }.map(\.panel)
         var opened: Skin2Resolution?
         if !closed.isEmpty {
             var open = environment
@@ -159,8 +162,6 @@ public struct Skin2Resolver {
             let candidate = layout(document, in: open, edits: edits, mountedScale: mountedScale)
             if artwork == nil || artwork == candidate.displayArtworkLayer().root { opened = candidate }
         }
-        // A display mounts only its panel layer. Static artwork cannot claim the host's pictures or inputs.
-        let panelLayer = document.display == nil ? resolution : resolution.displayPanelLayer()
         let openedLayer = document.display == nil ? opened : opened?.displayPanelLayer()
         resolution.provided = Skin2Provided(panelLayer, opened: openedLayer, closed: Set(closed.map(\.name)),
                                             mountedScale: mountedScale ?? .init(width: 1, height: 1), display: document.display != nil)

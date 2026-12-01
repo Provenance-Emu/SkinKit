@@ -82,4 +82,28 @@ struct DisplayPanelLayerTests {
         #expect(openSmall.provided.pictures.isEmpty && openSmall.provided.inputs.isEmpty)
         #expect(openSmall.node(id: "vmuPanel.lcd")?.frame == open.node(id: "vmuPanel.lcd")?.frame)
     }
+
+    @Test("Invisible mounted buttons and shelf handles give up input and provision")
+    func hiddenControlsAreNotInteractive() throws {
+        let hiddenButton = ProvidedTests.coin("hidden", frame: "[0,60,60,60]", extra: #","opacity":0"#)
+        let fadedAncestor = #"{"type":"group","opacity":0,"children":[\#(ProvidedTests.coin("faded", frame: "[60,60,60,60]"))]}"#
+        let visibleButton = ProvidedTests.coin("visible", frame: "[60,0,60,60]", input: "arcade.coin2")
+        let hiddenTab = #"{"type":"control","id":"tab","kind":"action","input":"togglePanel","opacity":0,"layout":{"frame":[0,0,48,48]}}"#
+        let children = #"{"type":"screen","id":"tube"},"#
+            + PanelTests.panel(tab: hiddenTab, extraChildren: [hiddenButton, fadedAncestor, visibleButton].joined(separator: ","))
+        let document = try Skin2Document.inline(skinJSON(children: children, extra: #""display":{}"#))
+        var environment = Skin2Environment(size: .init(width: 400, height: 300), device: .tv,
+                                          capabilities: ["picture.vmu.p1", "input.arcade.coin1", "input.arcade.coin2"])
+        let scale = Skin2Size(width: 1, height: 1)
+
+        let closed = Skin2Resolver.resolveDisplayPanels(document, in: environment, mountedScale: scale)
+        #expect(closed.panels.first?.handleReachable == false)
+        #expect(closed.provided.pictures.isEmpty)
+        #expect(closed.controls.allSatisfy { $0.hitFrame == nil })
+
+        environment.flags = ["panel.vmu.open"]
+        let open = Skin2Resolver.resolveDisplayPanels(document, in: environment, mountedScale: scale)
+        #expect(open.controls.filter { $0.hitFrame != nil }.map(\.id) == ["visible"])
+        #expect(open.provided.inputs == ["arcade.coin2"])
+    }
 }
