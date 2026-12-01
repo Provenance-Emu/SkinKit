@@ -21,7 +21,7 @@ import SwiftUI
 /// The achievements card reads the host's installed record. Provenance's default browser
 /// additionally offers device and orientation filters, activation and RetroArch export.
 ///
-////// Strings the screen draws itself are `Text` literals, so the app's main bundle localizes them;
+/// Strings the screen draws itself are `Text` literals, so the app's main bundle localizes them;
 /// the strings that depend on the app come in here already localized.
 @MainActor
 public struct SkinCatalogStoreHost {
