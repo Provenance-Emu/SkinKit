@@ -103,8 +103,10 @@ public struct Skin2SkinView: View {
                 focusPanelControls: Bool = false) {
         #if os(tvOS)
         let panelFocus = displayPanelsOnly
-        #else
+        #elseif os(iOS)
         let panelFocus = displayPanelsOnly && focusPanelControls
+        #else
+        let panelFocus = false
         #endif
         usesPanelFocus = panelFocus
         self.displayPanelsOnly = displayPanelsOnly
@@ -184,11 +186,13 @@ public struct Skin2SkinView: View {
                 // Detach the previous input surface so a held press is released when modes change.
                 .id(usesPanelFocus)
                 #endif
+                #if os(iOS) || os(tvOS)
                 .overlay {
                     if usesPanelFocus {
                         Skin2PanelFocusOverlay(tester: tester, resolution: resolution, onInput: onInput) { toggle($0, from: resolution) }
                     }
                 }
+                #endif
                 .task(id: key) { onLayout?(resolution) }
                 .task(id: provided) {
                     // A task cancelled before it ran belongs to a view that is already gone.
