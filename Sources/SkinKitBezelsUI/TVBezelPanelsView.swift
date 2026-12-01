@@ -59,7 +59,7 @@ public struct TVBezelPanelsView: View {
         let frame = layout.artworkFrame
         let canMount = content?.canMount == true && canvas.width > 0 && canvas.height > 0
             && frame.width > 0 && frame.height > 0
-        ZStack {
+        return ZStack {
             if let content, canMount {
                 let scale = Skin2Size(width: frame.width / canvas.width, height: frame.height / canvas.height)
                 Skin2SkinView(
