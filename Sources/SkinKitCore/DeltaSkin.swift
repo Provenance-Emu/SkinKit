@@ -11,6 +11,9 @@ public struct DeltaSkin: DeltaSkinProtocol {
     /// The URL to the .deltaskin file
     public let fileURL: URL
 
+    /// The file revision observed during decoding, for resource caches that use this snapshot.
+    public let packageRevision: String
+
     /// The raw dictionary from info.json
     private let rawDictionary: [String: Any]
     private let infoIdentity: Int
@@ -58,7 +61,13 @@ public struct DeltaSkin: DeltaSkinProtocol {
         }
 
         (self.info, self.rawDictionary) = try Info.decodeWithRawDictionary(infoData, options: options)
-        self.infoIdentity = infoData.hashValue
+        let infoRevision = infoData.hashValue
+        self.infoIdentity = infoRevision
+        let attributes = (try? FileManager.default.attributesOfItem(atPath: fileURL.path)) ?? [:]
+        let inode = (attributes[.systemFileNumber] as? NSNumber)?.stringValue ?? ""
+        let created = (attributes[.creationDate] as? Date)?.timeIntervalSinceReferenceDate ?? 0
+        let modified = (attributes[.modificationDate] as? Date)?.timeIntervalSinceReferenceDate ?? 0
+        self.packageRevision = "\(fileURL.standardizedFileURL.path)|\(inode)|\(created)|\(modified)|\(infoRevision)"
 
         DLOG("Successfully loaded skin info: \(info.name)")
     }

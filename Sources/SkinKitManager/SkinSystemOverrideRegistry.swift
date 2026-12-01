@@ -247,8 +247,7 @@ public actor SkinSystemOverrideRegistry {
         let legacyURL = Self.legacySidecarURL(for: skinFileURL)
         let siblings = Self.sameStemSiblings(of: skinFileURL)
         guard !siblings.isEmpty else { return [exact, legacyURL] }
-        guard !FileManager.default.fileExists(atPath: exact.path),
-              let legacy = decodeSidecar(at: legacyURL),
+        guard let legacy = decodeSidecar(at: legacyURL),
               let installed = try? DeltaSkin(fileURL: skinFileURL),
               legacy.skinIdentifier == nil || legacy.skinIdentifier == installed.identifier,
               !Self.legacyNoteCanBelongToSibling(legacy, siblings: siblings) else { return [exact] }
@@ -312,7 +311,7 @@ public actor SkinSystemOverrideRegistry {
         if let cached = overridesByPath[pathKey], !cached.isEmpty {
             return cached
         }
-        if let sidecar = readSidecar(for: skin.fileURL) {
+        if let sidecar = readSidecar(for: skin.fileURL, skinIdentifier: skin.identifier) {
             let codes = Self.normalize(sidecar.systems)
             if !codes.isEmpty {
                 overridesByPath[pathKey] = codes
@@ -380,7 +379,7 @@ public actor SkinSystemOverrideRegistry {
         var result: [String: SkinFamilyMembership] = [:]
         var index: SkinFamilyIndex?
         for skin in skins {
-            guard let sidecar = readSidecar(for: skin.fileURL) else { continue }
+            guard let sidecar = readSidecar(for: skin.fileURL, skinIdentifier: skin.identifier) else { continue }
             if let membership = sidecar.familyMembership {
                 if !membership.isStandalone {
                     result[skin.identifier] = membership
@@ -392,7 +391,7 @@ public actor SkinSystemOverrideRegistry {
                 index = catalog.familyIndex
             }
             let current = withSidecarAccess { () -> SkinCatalogSidecar? in
-                guard let current = readSidecar(for: skin.fileURL) else { return nil }
+                guard let current = readSidecar(for: skin.fileURL, skinIdentifier: skin.identifier) else { return nil }
                 guard let migrated = current.migrated(using: catalog, index: index) else { return current }
                 do {
                     try writeSidecar(migrated, to: Self.sidecarURL(for: skin.fileURL))
@@ -441,17 +440,23 @@ public actor SkinSystemOverrideRegistry {
     /// Errors are swallowed (and logged) since a malformed sidecar should not
     /// prevent the rest of the skin system from functioning.
     nonisolated public func readSidecar(for skinFileURL: URL) -> SkinCatalogSidecar? {
-        let exact = Self.exactSidecarURL(for: skinFileURL)
-        if FileManager.default.fileExists(atPath: exact.path) {
-            return decodeSidecar(at: exact)
-        }
-        guard let legacy = decodeSidecar(at: Self.legacySidecarURL(for: skinFileURL)) else { return nil }
+        readSidecar(for: skinFileURL, skinIdentifier: nil)
+    }
 
-        // A legacy note can still identify the sole package without an exact note, or
-        // the only package with its recorded identifier. Leave ambiguous notes untouched.
-        let siblings = Self.sameStemSiblings(of: skinFileURL)
-        guard !Self.legacyNoteCanBelongToSibling(legacy, siblings: siblings) else { return nil }
-        return legacy
+    nonisolated func readSidecar(for skinFileURL: URL, skinIdentifier: String?) -> SkinCatalogSidecar? {
+        let exact = Self.exactSidecarURL(for: skinFileURL)
+        let hasExact = FileManager.default.fileExists(atPath: exact.path)
+        let note = hasExact ? exact : Self.legacySidecarURL(for: skinFileURL)
+        guard let sidecar = decodeSidecar(at: note) else { return nil }
+        if let owner = sidecar.skinIdentifier,
+           let actual = skinIdentifier ?? (try? DeltaSkin(fileURL: skinFileURL))?.identifier,
+           owner != actual { return nil }
+        if !hasExact {
+            // A legacy note can identify an unqualified package only if no sibling can own it.
+            let siblings = Self.sameStemSiblings(of: skinFileURL)
+            guard !Self.legacyNoteCanBelongToSibling(sidecar, siblings: siblings) else { return nil }
+        }
+        return sidecar
     }
 
     private nonisolated func decodeSidecar(at url: URL) -> SkinCatalogSidecar? {
@@ -611,7 +616,7 @@ private final class CatalogSidecarLinkCache: @unchecked Sendable {
         let (cached, observedRevision) = lock.withLock { (entryIds[key], revision) }
         if let cached { return cached.isEmpty ? nil : cached }
 
-        let sidecar = SkinSystemOverrideRegistry.shared.readSidecar(for: url)
+        let sidecar = SkinSystemOverrideRegistry.shared.readSidecar(for: url, skinIdentifier: skin.identifier)
         let entryId: String?
         if let sidecar, sidecar.skinIdentifier == nil || sidecar.skinIdentifier == skin.identifier {
             entryId = sidecar.catalogEntryId

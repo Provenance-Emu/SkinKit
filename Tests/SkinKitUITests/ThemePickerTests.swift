@@ -147,14 +147,14 @@ extension UIKitSerial {
         func thumbnailKeyIncludesTheme() throws {
             let skin = try themedSkin()
             defer { DeltaSkinThemeSelection.setSelectedThemeId(nil, for: skin.identifier) }
-            let base = SkinPreviewThumbnailCache.key(for: skin.identifier, traits: traits, packageURL: skin.fileURL)
+            let base = SkinPreviewThumbnailCache.key(for: skin.identifier, traits: traits, packageRevision: skin.packageRevision)
             DeltaSkinThemeSelection.setSelectedThemeId("neon", for: skin.identifier)
-            let neon = SkinPreviewThumbnailCache.key(for: skin.identifier, traits: traits, packageURL: skin.fileURL)
+            let neon = SkinPreviewThumbnailCache.key(for: skin.identifier, traits: traits, packageRevision: skin.packageRevision)
             DeltaSkinThemeSelection.setSelectedThemeId("ocean", for: skin.identifier)
-            let ocean = SkinPreviewThumbnailCache.key(for: skin.identifier, traits: traits, packageURL: skin.fileURL)
+            let ocean = SkinPreviewThumbnailCache.key(for: skin.identifier, traits: traits, packageRevision: skin.packageRevision)
             #expect(Set([base, neon, ocean]).count == 3)
             DeltaSkinThemeSelection.setSelectedThemeId(nil, for: skin.identifier)
-            #expect(SkinPreviewThumbnailCache.key(for: skin.identifier, traits: traits, packageURL: skin.fileURL) == base)
+            #expect(SkinPreviewThumbnailCache.key(for: skin.identifier, traits: traits, packageRevision: skin.packageRevision) == base)
         }
 
         @Test("No theme and a theme whose id is \"default\" get different thumbnail keys")
@@ -163,9 +163,9 @@ extension UIKitSerial {
             let packageURL = URL(fileURLWithPath: "/test/keycollision.deltaskin")
             defer { DeltaSkinThemeSelection.setSelectedThemeId(nil, for: id) }
             DeltaSkinThemeSelection.setSelectedThemeId(nil, for: id)
-            let none = SkinPreviewThumbnailCache.key(for: id, traits: traits, packageURL: packageURL)
+            let none = SkinPreviewThumbnailCache.key(for: id, traits: traits, packageRevision: packageURL.path)
             DeltaSkinThemeSelection.setSelectedThemeId("default", for: id)
-            let literalDefault = SkinPreviewThumbnailCache.key(for: id, traits: traits, packageURL: packageURL)
+            let literalDefault = SkinPreviewThumbnailCache.key(for: id, traits: traits, packageRevision: packageURL.path)
             #expect(none != literalDefault)
         }
 
@@ -174,8 +174,8 @@ extension UIKitSerial {
             let skin = try themedSkin()
             let path = skin.fileURL
             let sibling = path.deletingLastPathComponent().appendingPathComponent("sibling.deltaskin")
-            #expect(SkinPreviewThumbnailCache.key(for: skin.identifier, traits: traits, packageURL: path)
-                != SkinPreviewThumbnailCache.key(for: skin.identifier, traits: traits, packageURL: sibling))
+            #expect(SkinPreviewThumbnailCache.key(for: skin.identifier, traits: traits, packageRevision: skin.packageRevision)
+                != SkinPreviewThumbnailCache.key(for: skin.identifier, traits: traits, packageRevision: sibling.path))
         }
 
         @Test("A theme choice changes the preview thumbnail's artwork")

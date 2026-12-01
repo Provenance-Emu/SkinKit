@@ -47,6 +47,7 @@ extension UIKitSerial {
 
             let first = try makeSkin(at: "first", color: .red)
             let sibling = try makeSkin(at: "sibling", color: .green)
+            let revision = try DeltaSkin(fileURL: first).packageRevision
             try await expectArtwork(in: first, channel: .red)
             try await expectArtwork(in: sibling, channel: .green)
             try await expectArtwork(in: first, channel: .red)
@@ -54,6 +55,7 @@ extension UIKitSerial {
             let replacement = try makeSkin(at: "replacement", color: .blue)
             try FileManager.default.removeItem(at: first)
             try FileManager.default.moveItem(at: replacement, to: first)
+            #expect(try DeltaSkin(fileURL: first).packageRevision != revision)
             try await expectArtwork(in: first, channel: .blue)
             try await expectArtwork(in: sibling, channel: .green)
         }

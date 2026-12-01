@@ -558,6 +558,37 @@ final class DeltaSkinManagerTests {
         #expect(await reopened.overrideRegistry.systemCodes(for: sibling).isEmpty)
     }
 
+    @Test("A sibling cannot read or inherit another package’s stale legacy note")
+    func legacyNoteRequiresMatchingSkinIdentifier() async throws {
+        let entry = try TestSupport.entry(
+            id: "legacy-owner", name: "Legacy owner", systems: ["sg1000"],
+            url: "https://example.com/catalog-owner.deltaskin"
+        )
+        let ownerSource = try TestSupport.zippedFixture("GBA-Test", into: scratch, as: "shared.deltaskin")
+        let siblingSource = try TestSupport.zippedFixture("N64-Test", into: scratch, as: "shared.manicskin")
+        let manager = makeManager()
+        let owner = try #require(try await manager.installCatalogSkin(from: ownerSource, entry: entry))
+        let legacy = SkinSystemOverrideRegistry.sidecarURL(for: owner.fileURL)
+        let exact = owner.fileURL.appendingPathExtension("skinmeta")
+        try FileManager.default.copyItem(at: legacy, to: exact)
+        try await manager.importSkin(from: siblingSource)
+
+        let reopened = makeManager()
+        let packages = try await reopened.availablePackages()
+        let sibling = try #require(packages.first { $0.fileURL.lastPathComponent == siblingSource.lastPathComponent })
+        #expect(reopened.overrideRegistry.readSidecar(for: sibling.fileURL) == nil)
+        #expect(await reopened.overrideRegistry.systemCodes(for: sibling).isEmpty)
+        #expect(matchingInstalledSkin(for: entry, in: packages)?.fileURL == owner.fileURL)
+
+        try await reopened.deleteSkin(at: owner.fileURL)
+        #expect(!FileManager.default.fileExists(atPath: legacy.path))
+        #expect(!FileManager.default.fileExists(atPath: exact.path))
+        try await reopened.importSkin(from: ownerSource)
+        let remaining = try await reopened.availablePackages()
+        #expect(remaining.count == 2)
+        #expect(matchingInstalledSkin(for: entry, in: remaining) == nil)
+    }
+
     @Test("A catalog update can replace its own skin when the archive identifier changes")
     func catalogInstallReplacesPreviousIdentifier() async throws {
         let manager = makeManager()
