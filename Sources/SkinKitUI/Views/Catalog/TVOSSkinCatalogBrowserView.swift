@@ -412,7 +412,8 @@ public struct TVOSSkinCatalogBrowserView: View {
                 creators: creatorIndex,
                 store: followStore,
                 policy: store.policy,
-                installedIDs: hostInstalledIDs
+                installedIDs: hostInstalledIDs,
+                familyIndex: familyIndex
             )
             return
         }
@@ -518,7 +519,7 @@ public struct TVOSSkinCatalogBrowserView: View {
                             .skinKitFocusButtonStyle(focusScale: 1.08, cornerRadius: 16)
                         case .family(let family):
                             NavigationLink(destination: catalogDetailDestination(for: family)) {
-                                TVOSSkinCard(family: family, glowIntensity: glowIntensity)
+                                TVOSSkinCard(family: family, glowIntensity: glowIntensity, installed: store?.isInstalled(family) ?? false)
                             }
                             .skinKitFocusButtonStyle(focusScale: 1.08, cornerRadius: 16)
                             .contextMenu { creatorProfileMenu(for: family) }
@@ -545,7 +546,7 @@ public struct TVOSSkinCatalogBrowserView: View {
                     ) {
                         ForEach(familyIndex.families(containing: searchResults, in: familyScope)) { family in
                             NavigationLink(destination: catalogDetailDestination(for: family)) {
-                                TVOSSkinCard(family: family, glowIntensity: glowIntensity)
+                                TVOSSkinCard(family: family, glowIntensity: glowIntensity, installed: store?.isInstalled(family) ?? false)
                             }
                             .skinKitFocusButtonStyle(focusScale: 1.08, cornerRadius: 16)
                             .contextMenu { creatorProfileMenu(for: family) }
@@ -753,12 +754,22 @@ private struct TVOSSkinCard: View {
 
     private var entry: SkinCatalogEntry { family.primary }
 
+    var installed = false
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             thumbnailView
                 .frame(width: 280, height: 180)
                 .clipped()
                 .clipShape(RoundedRectangle(cornerRadius: 12))
+                .overlay(alignment: .topTrailing) {
+                    if installed {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(.white, .green)
+                            .padding(8)
+                            .accessibilityLabel("Installed")
+                    }
+                }
                 .overlay(alignment: .bottomLeading) {
                     SkinFamilyBadge(family: family, fontSize: 14)
                         .padding(8)

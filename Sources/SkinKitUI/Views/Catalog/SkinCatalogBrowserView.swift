@@ -717,7 +717,7 @@ public struct SkinCatalogBrowserView: View {
         if let store {
             let catalog = SkinCatalog(skins: storeListing?.entries ?? [])
             followFeed = SkinFollowShelf.feed(catalog: catalog, creators: creatorIndex, store: followStore,
-                                              policy: store.policy, installedIDs: hostInstalledIDs)
+                                              policy: store.policy, installedIDs: hostInstalledIDs, familyIndex: familyIndex)
             return
         }
         // Until the local skins are scanned the shelf can't tell what is installed.

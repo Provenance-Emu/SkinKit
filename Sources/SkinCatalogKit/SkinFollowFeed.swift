@@ -59,7 +59,8 @@ public struct SkinFollowFeed: Sendable {
         following: Set<String>,
         since: Date?,
         installed: Set<String>,
-        policy: SkinStorePolicy? = nil
+        policy: SkinStorePolicy? = nil,
+        familyIndex: SkinFamilyIndex? = nil
     ) -> SkinFollowFeed {
         guard !following.isEmpty else { return SkinFollowFeed(items: []) }
 
@@ -80,7 +81,7 @@ public struct SkinFollowFeed: Sendable {
         guard !matches.isEmpty else { return SkinFollowFeed(items: []) }
 
         // Families come out whole (every eligible member), as on every other card.
-        let families = catalog.familyIndex.families(containing: matches, in: eligible)
+        let families = (familyIndex ?? catalog.familyIndex).families(containing: matches, in: eligible)
 
         let built = families.map { family -> Item in
             let new = family.members.filter { slugs[$0.id] != nil }

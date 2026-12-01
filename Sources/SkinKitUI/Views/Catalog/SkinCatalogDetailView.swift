@@ -35,9 +35,7 @@ public struct SkinCatalogDetailView: View {
     private let family: SkinFamily?
     /// The whole catalog's family index, so installs store the label the store showed.
     private let familyIndex: SkinFamilyIndex?
-    /// The host's store, when the browser is scoped to one: installs go through its installer, and
-    /// the parts that read Provenance's skin library (activation, Send to RetroArch, creator
-    /// profiles) are not shown.
+    /// The browser's store routes installations, including those started from creator profiles.
     private let store: SkinCatalogStoreHost?
 
     // MARK: - State

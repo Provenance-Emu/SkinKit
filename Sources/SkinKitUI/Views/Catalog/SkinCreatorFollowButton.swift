@@ -103,7 +103,7 @@ enum SkinFollowShelf {
     /// Store hosts track installations by catalog entry ID in their own library.
     static func feed(
         catalog: SkinCatalog, creators: SkinCreatorIndex?, store: CreatorFollowStore,
-        policy: SkinStorePolicy?, installedIDs: Set<String>
+        policy: SkinStorePolicy?, installedIDs: Set<String>, familyIndex: SkinFamilyIndex? = nil
     ) -> SkinFollowFeed {
         if let creators { store.resolveAuthors(using: creators) }
         return SkinFollowFeed.make(
@@ -112,7 +112,8 @@ enum SkinFollowShelf {
             following: store.followedSlugs,
             since: store.shelfSeenThrough,
             installed: installedIDs,
-            policy: policy
+            policy: policy,
+            familyIndex: familyIndex
         )
     }
 }

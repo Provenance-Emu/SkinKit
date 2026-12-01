@@ -79,9 +79,8 @@ final class SkinCreatorProfileModel: ObservableObject {
         let index = directoryIndex ?? .empty
 
         do {
-            var catalog = try await service.catalog()
-            catalog.skins = SkinStorePolicy.filtered(catalog.skins, for: device)
-            families = index.families(by: creator, in: catalog, policy: policy)
+            let catalog = try await service.catalog()
+            families = index.families(by: creator, in: catalog, policy: policy, device: device)
             familyIndex = catalog.familyIndex
             phase = .loaded
         } catch {

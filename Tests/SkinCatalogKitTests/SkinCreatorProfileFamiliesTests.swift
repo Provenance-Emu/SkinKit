@@ -37,6 +37,24 @@ final class SkinCreatorProfileFamiliesTests: XCTestCase {
         )
     }
 
+    func testPhoneProfileRetainsFamilyLabelsFromTabletPrimary() throws {
+        var entries = ["Fixture Pad", "Fixture Pad Green", "Fixture Pad Blue"].enumerated().map { offset, name in
+            var skin = entry("variant-\(offset)", author: "starvingartist", systems: ["gba"],
+                             groupId: "fixture", groupOrder: offset)
+            skin.name = name
+            skin.deviceSupport = [offset == 0 ? "ipad" : "iphone"]
+            return skin
+        }
+        let catalog = SkinCatalog(skins: entries)
+        let shown = try XCTUnwrap(index.families(by: creator("starvingartist"), in: catalog,
+                                                policy: policy([Self.everything]), device: .iPhone).first)
+        let full = try XCTUnwrap(catalog.families.first)
+        XCTAssertEqual(shown.name, full.name)
+        entries.removeFirst()
+        XCTAssertEqual(shown.members.map(\.id), entries.map(\.id))
+        XCTAssertEqual(shown.members.map { shown.label(for: $0) }, entries.map { full.label(for: $0) })
+    }
+
     private func creator(_ slug: String) throws -> SkinCreator {
         try XCTUnwrap(index.creator(for: slug), "missing \(slug)")
     }

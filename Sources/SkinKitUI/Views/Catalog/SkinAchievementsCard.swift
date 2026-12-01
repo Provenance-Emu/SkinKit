@@ -114,7 +114,11 @@ public struct SkinAchievementsCard: View {
         .onStoreInstalledIDs(store) { hostInstalledIDs = $0 }
         .task {
             if let store, var scoped = try? await store.service.catalog() {
-                scoped.skins = SkinStoreListing(entries: scoped.skins, policy: store.policy, device: store.device).entries
+                scoped.skins = SkinStoreListing(entries: scoped.skins, policy: store.policy, device: store.device).entries.map { entry in
+                    var facts = entry
+                    facts.systems = store.policy.systemCodes(for: entry).sorted()
+                    return facts
+                }
                 catalog = scoped
             } else if store == nil {
                 catalog = try? await SkinCatalogService.shared.visibleCatalog()
