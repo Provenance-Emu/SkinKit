@@ -154,6 +154,13 @@ public actor SkinSystemOverrideRegistry {
         catalogLinks.clear()
     }
 
+    nonisolated static func prepareCatalogLinks(for skins: [any DeltaSkinProtocol]) {
+        catalogLinks.clear()
+        for skin in skins {
+            _ = catalogLinks.entryId(for: skin)
+        }
+    }
+
     private static let catalogLinks = CatalogSidecarLinkCache()
 
     nonisolated static func catalogEntryId(for skin: any DeltaSkinProtocol) -> String? {
@@ -340,12 +347,12 @@ public actor SkinSystemOverrideRegistry {
         withSidecarAccess {
             _ = try? FileManager.default.removeItem(at: url)
         }
+        Self.clearCatalogLinks()
         forgetOverrides(for: skinFileURL)
     }
 
     func forgetOverrides(for skinFileURL: URL) {
         overridesByPath.removeValue(forKey: Self.pathKey(for: skinFileURL))
-        Self.clearCatalogLinks()
     }
 
     private static func pathKey(for url: URL) -> String {
@@ -514,26 +521,34 @@ private final class CatalogSidecarLinkCache: @unchecked Sendable {
 
     private let lock = NSLock()
     private var entryIds: [Key: String] = [:]
+    private var revision: UInt64 = 0
 
     func entryId(for skin: any DeltaSkinProtocol) -> String? {
         let url = skin.fileURL.standardizedFileURL
         let key = Key(url: url, identifier: skin.identifier)
-        return lock.withLock {
-            if let entryId = entryIds[key] { return entryId.isEmpty ? nil : entryId }
-            let sidecar = SkinSystemOverrideRegistry.shared.readSidecar(for: url)
-            let entryId: String?
-            if let sidecar, sidecar.skinIdentifier == nil || sidecar.skinIdentifier == skin.identifier {
-                entryId = sidecar.catalogEntryId
-            } else {
-                entryId = nil
-            }
-            entryIds[key] = entryId ?? ""
-            return entryId
+        let (cached, observedRevision) = lock.withLock { (entryIds[key], revision) }
+        if let cached { return cached.isEmpty ? nil : cached }
+
+        let sidecar = SkinSystemOverrideRegistry.shared.readSidecar(for: url)
+        let entryId: String?
+        if let sidecar, sidecar.skinIdentifier == nil || sidecar.skinIdentifier == skin.identifier {
+            entryId = sidecar.catalogEntryId
+        } else {
+            entryId = nil
         }
+
+        lock.withLock {
+            // A sidecar may have changed while this read was in progress.
+            if observedRevision == revision { entryIds[key] = entryId ?? "" }
+        }
+        return entryId
     }
 
     func clear() {
-        lock.withLock { entryIds.removeAll() }
+        lock.withLock {
+            revision &+= 1
+            entryIds.removeAll()
+        }
     }
 }
 

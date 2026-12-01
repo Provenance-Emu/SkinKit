@@ -330,7 +330,6 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
         dispatchPrecondition(condition: .onQueue(queue))
         // A re-imported skin can keep its identifier and path with a new info.json.
         DeltaSkin.clearRepresentationCache()
-        SkinSystemOverrideRegistry.clearCatalogLinks()
 
         // Prevent concurrent scans
         guard !isScanning else {
@@ -416,8 +415,8 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
             }
         }
 
-        // Retire any lookups made against an earlier snapshot while scanning.
-        SkinSystemOverrideRegistry.clearCatalogLinks()
+        // Prepare catalog links on the scan queue for consumers rendering the published list.
+        SkinSystemOverrideRegistry.prepareCatalogLinks(for: scannedSkins)
 
         // Log results
         ILOG("skins: Scan complete. Found \(scannedSkins.count) total skins. Available skins by type:")
@@ -627,8 +626,9 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
     }
 
     /// Import a skin from a URL, handling spaces in paths.
-    /// After this method returns, `loadedSkins` is guaranteed to contain the
-    /// newly imported skin (the MainActor update is awaited, not fire-and-forget).
+    /// After this method returns, `installedPackages` contains the imported package.
+    /// Identifier-based selection keeps the first match, with bundled locations first and
+    /// filenames sorted within each scanned folder. The Skins grid shows each package.
     public func importSkin(from url: URL) async throws {
         _ = try await importSkinPackage(from: url)
     }
@@ -794,8 +794,9 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
         return skin.fileURL.resolvingSymlinksInPath().path.hasPrefix(root.hasSuffix("/") ? root : root + "/")
     }
 
-    /// Delete a skin by its identifier.
-    /// After this method returns, `loadedSkins` is guaranteed to reflect the deletion.
+    /// Delete the package selected by this identifier, if deletable.
+    /// A bundled match remains protected. Use `deleteSkin(at:)` to remove a different
+    /// package that shares its identifier. Published collections reflect the deletion on return.
     public func deleteSkin(_ identifier: String) async throws {
         try await deleteSkin { $0.identifier == identifier }
     }

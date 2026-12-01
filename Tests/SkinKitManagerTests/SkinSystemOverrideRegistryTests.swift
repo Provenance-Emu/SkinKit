@@ -162,11 +162,14 @@ struct SkinSystemOverrideRegistryTests {
 
         let sidecarURL = SkinSystemOverrideRegistry.sidecarURL(for: skinURL)
         #expect(FileManager.default.fileExists(atPath: sidecarURL.path))
+        let stub = StubSkin(identifier: "tester.id", name: "Local Skin", gameType: .nes, fileURL: skinURL)
+        SkinSystemOverrideRegistry.prepareCatalogLinks(for: [stub])
+        #expect(matchingInstalledSkin(for: entry, in: [stub])?.fileURL == skinURL)
 
         await registry.removeSidecar(for: skinURL, skinIdentifier: "tester.id")
         #expect(!FileManager.default.fileExists(atPath: sidecarURL.path))
 
-        let stub = StubSkin(identifier: "tester.id", name: "Tester", gameType: .nes, fileURL: skinURL)
+        #expect(matchingInstalledSkin(for: entry, in: [stub]) == nil)
         let codes = await registry.systemCodes(for: stub)
         /// No sidecar, no catalog entry that matches a temp-only file, so empty set.
         #expect(codes.isEmpty)

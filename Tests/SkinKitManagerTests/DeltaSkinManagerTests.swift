@@ -321,12 +321,16 @@ final class DeltaSkinManagerTests {
         #expect(manager.overrideRegistry.readSidecar(for: visible) == nil)
         #expect(selectable.map { $0.fileURL.resolvingSymlinksInPath() } == [bundledURL])
         #expect(packages.map { $0.fileURL.resolvingSymlinksInPath() } == [bundledURL, installedURL])
-        let published = await manager.installedPackages
+        let published = await MainActor.run { manager.installedPackages }
         #expect(published.map { $0.fileURL.resolvingSymlinksInPath() } == [bundledURL, installedURL])
         #expect(matchingInstalledSkin(for: entry, in: packages)?.fileURL.resolvingSymlinksInPath() == installedURL)
 
         let reopened = makeManager(bundled: [visible])
         #expect(try await reopened.skin(withIdentifier: "com.provenance.test.gba")?.fileURL == visible)
+        await #expect(throws: DeltaSkinError.deletionNotAllowed) {
+            try await manager.deleteSkin("com.provenance.test.gba")
+        }
+        #expect(FileManager.default.fileExists(atPath: installedURL.path))
         try await manager.deleteSkin(at: installedURL)
         #expect(try await manager.availablePackages().map(\.fileURL) == [visible])
         #expect(manager.overrideRegistry.readSidecar(for: installedURL) == nil)
