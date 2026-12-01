@@ -163,9 +163,14 @@ struct DeltaSkinAnimatedBackgroundView: View {
         let count = CGImageSourceGetCount(source)
         guard count > 0 else { return [] }
 
-        let scale = UIScreen.main.scale
+        let scale = UIGraphicsImageRendererFormat.default().scale
+        #if os(visionOS)
+        // Spatial windows have no single screen. Bound decoded animation textures.
+        let screenMax: CGFloat = 2048
+        #else
         // Cap decoded frame size to the largest screen dimension to limit memory use.
         let screenMax = max(UIScreen.main.bounds.width, UIScreen.main.bounds.height) * scale
+        #endif
         let thumbnailOptions: CFDictionary = [
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceCreateThumbnailFromImageIfAbsent: true,

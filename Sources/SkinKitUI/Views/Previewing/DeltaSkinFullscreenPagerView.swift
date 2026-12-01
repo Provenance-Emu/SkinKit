@@ -71,9 +71,12 @@ public struct DeltaSkinFullscreenPagerView: View {
         _currentTraits = State(initialValue: validTraits)
     }
 
-    private func updateTraitsForCurrentOrientation() {
+    private func updateTraitsForCurrentOrientation(windowSize: CGSize? = nil) {
         let currentSkin = skins[currentPage]
-        #if os(tvOS)
+        #if os(visionOS)
+        guard let windowSize else { return }
+        let desiredOrientation: DeltaSkinOrientation = windowSize.width >= windowSize.height ? .landscape : .portrait
+        #elseif os(tvOS)
         let desiredOrientation: DeltaSkinOrientation = .landscape
         #else
         let deviceOrientation = UIDevice.current.orientation
@@ -126,6 +129,11 @@ public struct DeltaSkinFullscreenPagerView: View {
                     controlBar(geometry: geometry)
                 }
             }
+            #if os(visionOS)
+            .onChange(of: geometry.size, initial: true) { _, size in
+                updateTraitsForCurrentOrientation(windowSize: size)
+            }
+            #endif
             .overlay(alignment: .bottom) {
                 // The current page's themes. Choosing one redraws that page's `DeltaSkinView` in place.
                 if showControls, !currentSkin.availableThemes.isEmpty {
@@ -142,7 +150,7 @@ public struct DeltaSkinFullscreenPagerView: View {
         .onAppear {
             updateTraitsForCurrentOrientation()
         }
-        #if !os(tvOS)
+        #if !os(tvOS) && !os(visionOS)
         .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
             updateTraitsForCurrentOrientation()
         }

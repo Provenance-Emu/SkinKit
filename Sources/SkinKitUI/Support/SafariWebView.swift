@@ -15,7 +15,9 @@ struct SafariWebView: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> SFSafariViewController {
         let config = SFSafariViewController.Configuration()
+        #if !os(visionOS)
         config.barCollapsingEnabled = true
+        #endif
         config.entersReaderIfAvailable = entersReaderIfAvailable
         return SFSafariViewController(url: url, configuration: config)
     }

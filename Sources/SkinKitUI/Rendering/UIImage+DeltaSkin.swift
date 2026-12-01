@@ -21,6 +21,8 @@ extension UIImage {
 
         let pageRect = page.getBoxRect(.mediaBox)
 
+        let format = UIGraphicsImageRendererFormat.default()
+        format.opaque = !preserveTransparency
         let finalSize: CGSize
         let scale: CGFloat
 
@@ -43,7 +45,7 @@ extension UIImage {
             // No explicit size – use native PDF dimensions, capped at 4096 physical pixels.
             // The cap must be in points (not pixels) since UIGraphicsImageRenderer works in points
             // and will apply the renderer scale when rasterizing.
-            let rendererScale = UIScreen.main.scale
+            let rendererScale = format.scale
             let maxPoints: CGFloat = 4096 / rendererScale
             let capScale = min(
                 maxPoints / pageRect.width,
@@ -57,15 +59,7 @@ extension UIImage {
             )
         }
 
-        let renderer = UIGraphicsImageRenderer(
-            size: finalSize,
-            format: {
-                let format = UIGraphicsImageRendererFormat()
-                format.scale = UIScreen.main.scale
-                format.opaque = !preserveTransparency // Opaque when not preserving transparency
-                return format
-            }()
-        )
+        let renderer = UIGraphicsImageRenderer(size: finalSize, format: format)
 
         let image = renderer.image { context in
             // Fill background based on preserveTransparency flag

@@ -3,6 +3,7 @@ import UIKit
 import SkinKitCore
 
 public extension DeltaSkinHaptic {
+    #if !os(visionOS)
     /// Map style string to UIImpactFeedbackGenerator.FeedbackStyle
     var feedbackStyle: UIImpactFeedbackGenerator.FeedbackStyle {
         switch style.lowercased() {
@@ -14,9 +15,12 @@ public extension DeltaSkinHaptic {
         }
     }
 
+    #endif
+
     /// Play this haptic, respecting user preferences (`DeltaSkinInteractionSettings.isButtonVibrationEnabled`;
     /// Provenance gated this on `Defaults[.buttonVibration]`).
     func play() {
+        #if !os(visionOS)
         guard DeltaSkinInteractionSettings.current.isButtonVibrationEnabled() else { return }
         if style.lowercased() == "selection" {
             let generator = UISelectionFeedbackGenerator()
@@ -27,6 +31,7 @@ public extension DeltaSkinHaptic {
             generator.prepare()
             generator.impactOccurred(intensity: CGFloat(max(0.0, min(1.0, intensity))))
         }
+        #endif
     }
 }
 #endif

@@ -17,7 +17,7 @@ struct DeltaSkinThumbstick: View {
     @GestureState private var isDragging = false
 
     // Use softer haptics for thumbstick
-    #if !os(tvOS)
+    #if !os(tvOS) && !os(visionOS)
     private let impactGenerator = UIImpactFeedbackGenerator(style: .soft)
     private let edgeGenerator = UIImpactFeedbackGenerator(style: .medium)
     #endif
@@ -32,7 +32,7 @@ struct DeltaSkinThumbstick: View {
         let distanceDelta = abs(distance - lastHapticDistance)
         guard distanceDelta >= hapticDistanceThreshold else { return }
 
-        #if !os(tvOS)
+        #if !os(tvOS) && !os(visionOS)
         // The app's scaled haptics preference (`scaledHapticIntensity`), when it supplies one, gates and
         // scales these; without it they play at their fixed intensity.
         let scaled = DeltaSkinInteractionSettings.current.scaledHapticIntensity
@@ -132,7 +132,7 @@ struct DeltaSkinThumbstick: View {
             }
             .position(x: scaledFrame.midX, y: scaledFrame.midY)
             .onAppear {
-                #if !os(tvOS)
+                #if !os(tvOS) && !os(visionOS)
                 // Prepare haptics
                 impactGenerator.prepare()
                 edgeGenerator.prepare()
