@@ -428,7 +428,9 @@ public struct TVOSSkinCatalogBrowserView: View {
                     ForEach(designs) { design in
                         switch design {
                         case .line(let line, let layouts):
-                            SkinCatalogLineLink(line: line, layouts: layouts) { layout in
+                            SkinCatalogLineLink(line: line, layouts: layouts, isInstalled: { layout in
+                                layout.members.contains { isCatalogSkinInstalled($0, in: skinManager.loadedSkins) }
+                            }) { layout in
                                 catalogDetailDestination(for: layout)
                             }
                             .skinKitFocusButtonStyle(focusScale: 1.08, cornerRadius: 16)

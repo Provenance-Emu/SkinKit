@@ -6,7 +6,7 @@ import SwiftUI
 struct SkinCatalogLineLink<Destination: View>: View {
     let line: SkinCatalogLine
     let layouts: [SkinFamily]
-    var isInstalled: (SkinFamily) -> Bool = { _ in false }
+    let isInstalled: (SkinFamily) -> Bool
     @ViewBuilder var destination: (SkinFamily) -> Destination
 
     var body: some View {
@@ -38,13 +38,17 @@ struct SkinCatalogLineLink<Destination: View>: View {
                     if layouts.contains(where: isInstalled) { installedMark }
                 }
                 Text(line.name).font(.headline)
-                if let credit = layouts.first?.creditLine {
-                    Text(credit).font(.caption)
-                }
+                Text(creditLine).font(.caption)
                 (layouts.count == 1 ? Text(catalog: "1 layout") : Text(catalog: "\(layouts.count) layouts"))
                     .font(.caption)
             }
         }
+    }
+
+    private var creditLine: String {
+        var seen = Set<String>()
+        let authors = layouts.flatMap(\.authors).filter { seen.insert($0.lowercased()).inserted }
+        return SkinFamily.creditLine(for: authors)
     }
 
     private var installedMark: some View {
