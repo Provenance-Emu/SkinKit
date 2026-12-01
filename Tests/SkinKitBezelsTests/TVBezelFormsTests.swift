@@ -159,6 +159,10 @@ struct TVBezelFormsTests {
         #expect(mount.frame == shelf.frame)
         #expect(resolved.accessoryScreens.map { $0.node.source } == ["vmu.p1"])
         #expect(resolved.screens.count == 1)
+
+        let live = Skin2Resolver.resolveDisplayPanels(document, in: environment, mountedScale: .init(width: 0.35, height: 0.35))
+        #expect(live.node(id: "memory-unit-mount")?.frame == shelf.frame)
+        #expect(live.provided.pictures == ["vmu.p1"])
     }
 
     @Test("In portrait every TV has a shelf for the app's second screen, when asked for", arguments: TVBezelCatalog.bundled.map(\.id))
