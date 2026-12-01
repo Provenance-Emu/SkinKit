@@ -218,15 +218,15 @@ public actor SkinSystemOverrideRegistry {
     }
 
     /// A directory listing reused while a manager warms links for all its scanned packages.
-    private struct SidecarSiblingIndex {
+    struct SidecarSiblingIndex {
         let caseSensitive: Bool
         let byStem: [String: [URL]]
 
-        init(directory: URL) {
+        init(directory: URL, contents: [URL]? = nil) {
             let volume = try? directory.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
             let caseSensitive = volume?.volumeSupportsCaseSensitiveNames ?? true
             let allowed = DeltaSkinManager.Configuration.defaultSkinExtensions.union(["zip"])
-            let packages = (try? FileManager.default.contentsOfDirectory(
+            let packages = contents ?? (try? FileManager.default.contentsOfDirectory(
                 at: directory, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
             )) ?? []
             self.caseSensitive = caseSensitive

@@ -117,7 +117,8 @@ final class DeltaSkinManagerTests {
         defer { try? FileManager.default.removeItem(at: firstArchive) }
         let revisedArchive = try await DeltaSkinExporter.export(skin: original, traits: traits, modifiedFrames: [0: revisedFrame])
         defer { try? FileManager.default.removeItem(at: revisedArchive) }
-        #expect(firstArchive.lastPathComponent != revisedArchive.lastPathComponent)
+        #expect(firstArchive != revisedArchive)
+        #expect(firstArchive.lastPathComponent == revisedArchive.lastPathComponent)
 
         try await manager.importSkin(from: firstArchive)
         let first = try #require(try await manager.skin(withIdentifier: editedID))
@@ -181,8 +182,8 @@ final class DeltaSkinManagerTests {
         #expect(secondInstalled.buttons(for: traits)?.first?.frame == secondEdit)
     }
 
-    @Test("Importing another export replaces the edited skin and preserves the original")
-    func reimportEditedSkinReplacesPreviousExports() async throws {
+    @Test("Saved layout revisions share a name and replace one edited package")
+    func reimportSavedLayoutRevision() async throws {
         let manager = makeManager()
         let fixture = try TestSupport.zippedFixture("Backbone-NES", into: scratch)
         let original = try DeltaSkin(fileURL: fixture)
@@ -190,65 +191,62 @@ final class DeltaSkinManagerTests {
         let traits = DeltaSkinTraits(device: .iphone, displayType: .standard, orientation: .landscape)
         let button = try #require(original.buttons(for: traits)?.first)
         let edits = DeltaSkinLayoutEdits(editsDirectory: scratch.appendingPathComponent("edits"))
-
         try await manager.importSkin(from: fixture)
         let installedOriginal = skinsDirectory.appendingPathComponent(fixture.lastPathComponent)
         let originalBytes = try Data(contentsOf: installedOriginal)
 
         let first = try await DeltaSkinExporter.export(skin: original, layoutEdits: edits)
-        defer { try? FileManager.default.removeItem(at: first) }
-        // A recipient can rename the shared archive to an existing skin's filename.
-        let renamedDirectory = scratch.appendingPathComponent("renamed")
-        try FileManager.default.createDirectory(at: renamedDirectory, withIntermediateDirectories: false)
-        let renamed = renamedDirectory.appendingPathComponent(fixture.lastPathComponent)
-        try FileManager.default.copyItem(at: first, to: renamed)
-        try await manager.importSkin(from: renamed)
-        #expect(try await identifiers(manager) == [original.identifier, editedIdentifier])
-        #expect(try Data(contentsOf: installedOriginal) == originalBytes)
+        defer { try? FileManager.default.removeItem(at: first.deletingLastPathComponent()) }
+        try await manager.importSkin(from: first)
         let old = try #require(try await manager.skin(withIdentifier: editedIdentifier))
         #expect(old.buttons(for: traits)?.first?.frame == button.frame)
 
-        // A previous build could have left several edited archives with the same identifier.
-        let earlierDirectory = skinsDirectory.appendingPathComponent("00-legacy.deltaskin", isDirectory: true)
-        try FileManager.default.unzipItem(at: first, to: earlierDirectory)
-        let duplicate = skinsDirectory.appendingPathComponent("zz-legacy-copy.deltaskin")
-        try FileManager.default.copyItem(at: first, to: duplicate)
-        let catalog = try TestSupport.entry(
-            id: "catalog-edited", name: "Catalog edited NES", systems: ["sg1000"],
-            url: "https://example.com/catalog-edited.deltaskin"
-        )
-        try await manager.overrideRegistry.writeSidecar(for: duplicate, entry: catalog, skinIdentifier: editedIdentifier)
         let edit = DeltaSkinButtonEdit(dx: 9, dy: -4, scale: 1.25)
         try edits.setEdit(edit, forButton: button.id, skinIdentifier: original.identifier, traitKey: traits.layoutEditKey)
         let latest = try await DeltaSkinExporter.export(skin: original, layoutEdits: edits)
-        defer { try? FileManager.default.removeItem(at: latest) }
-        #expect(first.lastPathComponent != latest.lastPathComponent)
-        let catalogInstall = try await manager.installCatalogSkin(from: latest, entry: catalog)
-        #expect(catalogInstall?.identifier == editedIdentifier)
-        #expect(catalogInstall?.fileURL.lastPathComponent == duplicate.lastPathComponent)
+        defer { try? FileManager.default.removeItem(at: latest.deletingLastPathComponent()) }
+        #expect(first != latest)
+        #expect(first.lastPathComponent == latest.lastPathComponent)
+        try await manager.importSkin(from: latest)
 
-        #expect(try await identifiers(manager) == [original.identifier, editedIdentifier])
         let updated = try #require(try await manager.skin(withIdentifier: editedIdentifier))
+        #expect(updated.fileURL == old.fileURL)
         #expect(updated.buttons(for: traits)?.first?.frame == edit.applying(to: button.frame))
         #expect(try Data(contentsOf: installedOriginal) == originalBytes)
-        let files = try FileManager.default.contentsOfDirectory(at: skinsDirectory, includingPropertiesForKeys: nil)
-        #expect(files.filter { $0.pathExtension == "deltaskin" }.count == 2)
-        #expect(!FileManager.default.fileExists(atPath: earlierDirectory.path))
-        #expect(manager.overrideRegistry.readSidecar(for: updated.fileURL)?.catalogEntryId == catalog.id)
-        #expect(matchingInstalledSkin(for: catalog, in: try await manager.availableSkins())?.fileURL == updated.fileURL)
-        let newSkinAtRetiredPath = try TestSupport.zippedFixture("N64-Test", into: scratch, as: earlierDirectory.lastPathComponent)
-        try await manager.importSkin(from: newSkinAtRetiredPath)
-        let unrelated = try #require(try await manager.skin(withIdentifier: "com.provenance.test.n64"))
-        let unrelatedOverrides = await manager.overrideRegistry.systemCodes(for: unrelated)
-        #expect(unrelatedOverrides.isEmpty)
+        #expect(try await manager.availablePackages().count == 2)
+    }
 
-        let renamedDirectoryExport = scratch.appendingPathComponent("another-name.deltaskin", isDirectory: true)
-        try FileManager.default.unzipItem(at: first, to: renamedDirectoryExport)
-        try await manager.importSkin(from: renamedDirectoryExport)
-        let restored = try #require(try await manager.skin(withIdentifier: editedIdentifier))
-        #expect(restored.buttons(for: traits)?.first?.frame == button.frame)
-        #expect(try restored.fileURL.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true)
-        #expect(try await identifiers(manager) == [original.identifier, editedIdentifier, unrelated.identifier])
+    @Test("A renamed edited share keeps its own package and can be edited again")
+    func renamedEditorForkPreservesOriginalRevision() async throws {
+        let manager = makeManager()
+        let source = try DeltaSkin(fileURL: TestSupport.zippedFixture("Backbone-NES", into: scratch))
+        let traits = DeltaSkinTraits(device: .iphone, displayType: .standard, orientation: .landscape)
+        let frame = try #require(source.buttons(for: traits)?.first?.frame)
+        let firstFrame = frame.offsetBy(dx: 2, dy: 2)
+        let first = try await DeltaSkinExporter.export(skin: source, traits: traits, modifiedFrames: [0: firstFrame])
+        defer { try? FileManager.default.removeItem(at: first.deletingLastPathComponent()) }
+        let forkName = "deliberate-fork.deltaskin"
+        let forkSource = scratch.appendingPathComponent(forkName)
+        try FileManager.default.copyItem(at: first, to: forkSource)
+        try await manager.importSkin(from: first)
+        try await manager.importSkin(from: forkSource)
+        let packages = try await manager.availablePackages()
+        let canonical = try #require(packages.first { $0.fileURL.lastPathComponent == first.lastPathComponent })
+        let fork = try #require(packages.first { $0.fileURL.lastPathComponent == forkName })
+        #expect(canonical.identifier == fork.identifier)
+        let canonicalBytes = try Data(contentsOf: canonical.fileURL)
+
+        let newFrame = frame.offsetBy(dx: 7, dy: 7)
+        let revised = try await DeltaSkinExporter.export(skin: fork, traits: traits, modifiedFrames: [0: newFrame])
+        defer { try? FileManager.default.removeItem(at: revised.deletingLastPathComponent()) }
+        #expect(revised.lastPathComponent == forkName)
+        try await manager.importSkin(from: revised)
+
+        let installed = try await manager.availablePackages()
+        #expect(installed.count == 2)
+        #expect(try Data(contentsOf: canonical.fileURL) == canonicalBytes)
+        let updatedFork = try #require(installed.first { $0.fileURL.lastPathComponent == forkName })
+        #expect(updatedFork.buttons(for: traits)?.first?.frame == newFrame)
     }
 
     @Test("An invalid replacement leaves the installed archive readable")
@@ -274,6 +272,9 @@ final class DeltaSkinManagerTests {
         try await manager.importSkin(from: collision)
         let reopened = makeManager()
         try await reopened.importSkin(from: collision)
+        let collisionSkin = try #require(try await reopened.skin(withIdentifier: "com.provenance.test.n64"))
+        #expect(collisionSkin.fileURL.lastPathComponent != collision.lastPathComponent)
+        try await reopened.importSkin(from: collisionSkin.fileURL)
         let files = try FileManager.default.contentsOfDirectory(at: skinsDirectory, includingPropertiesForKeys: nil)
         #expect(files.filter { $0.pathExtension == "deltaskin" }.count == 2)
         #expect(try await identifiers(manager) == ["com.provenance.test.gba", "com.provenance.test.n64"])
@@ -426,12 +427,13 @@ final class DeltaSkinManagerTests {
         let edits = DeltaSkinLayoutEdits(editsDirectory: scratch.appendingPathComponent("edits"))
         let exported = try await DeltaSkinExporter.export(skin: original, layoutEdits: edits)
         defer { try? FileManager.default.removeItem(at: exported) }
-        let legacyName = exported.deletingPathExtension().lastPathComponent + collisionSuffix + ".deltaskin"
+        let legacyName = "older-skin-edited-AB12CD34" + collisionSuffix + ".deltaskin"
         let legacy = scratch.appendingPathComponent(legacyName, isDirectory: true)
         try FileManager.default.unzipItem(at: exported, to: legacy)
         let legacyInfo = legacy.appendingPathComponent("info.json")
         var info = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: legacyInfo)) as? [String: Any])
         #expect(info.removeValue(forKey: "skinKitEditedFrom") as? String == original.identifier)
+        info.removeValue(forKey: "skinKitEditedSourcePackage")
         let legacyBytes = try JSONSerialization.data(withJSONObject: info)
         try legacyBytes.write(to: legacyInfo)
         let manager = makeManager()

@@ -172,7 +172,7 @@ struct DeltaSkinExporterTests {
         let outputURL = try await DeltaSkinExporter.export(skin: source, layoutEdits: edits)
         defer { try? fm.removeItem(at: outputURL) }
         #expect(outputURL.pathExtension == "deltaskin")
-        #expect(outputURL.lastPathComponent.hasPrefix("\(sourceURL.deletingPathExtension().lastPathComponent)-edited-"))
+        #expect(outputURL.lastPathComponent.hasPrefix("skin-\(source.identifier)-edited-"))
 
         let exported = try DeltaSkin(fileURL: outputURL)
         #expect(exported.identifier == "com.test.exporter.edited")

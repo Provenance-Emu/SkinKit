@@ -677,18 +677,25 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
         let destination = directory.appendingPathComponent(source.lastPathComponent)
 
         let stagedType = try staged.resourceValues(forKeys: [.isDirectoryKey])
-        let isEditedExport = DeltaSkinExporter.isLayoutEditsExport(incoming)
         let requestedName = destination.lastPathComponent
         let volume = try? directory.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
         let caseSensitive = volume?.volumeSupportsCaseSensitiveNames ?? true
-        let existing = try files.contentsOfDirectory(
+        let sourcePath = source.resolvingSymlinksInPath().path
+        let contents = try files.contentsOfDirectory(
             at: directory, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
-        ).compactMap { candidate -> (url: URL, catalogMatch: Bool)? in
+        )
+        let siblingIndex = catalogEntryId.map { _ in
+            SkinSystemOverrideRegistry.SidecarSiblingIndex(directory: directory, contents: contents)
+        }
+        let existing = contents.compactMap { candidate -> (url: URL, catalogMatch: Bool)? in
             guard isProbableSkinPackageInDirectory(candidate) else { return nil }
             let sourceName = Self.importOrigin(for: candidate)?.requestedName ?? candidate.lastPathComponent
-            let sameName = Self.importNamesMatch(sourceName, requestedName, caseSensitive: caseSensitive)
-            let sidecar = catalogEntryId == nil ? nil : overrideRegistry.readSidecar(for: candidate)
-            guard isEditedExport || sameName || sidecar != nil,
+            let exactSource = Self.importNamesMatch(candidate.resolvingSymlinksInPath().path, sourcePath, caseSensitive: caseSensitive)
+            let sameName = exactSource || Self.importNamesMatch(sourceName, requestedName, caseSensitive: caseSensitive)
+            let sidecar = siblingIndex.flatMap {
+                overrideRegistry.readSidecar(for: candidate, skinIdentifier: nil, knownSiblings: $0.siblings(of: candidate))
+            }
+            guard sameName || sidecar != nil,
                   let previous = try? DeltaSkin(fileURL: candidate) else { return nil }
             let linkedEntry = sidecar.flatMap { metadata in
                 metadata.skinIdentifier == nil || metadata.skinIdentifier == previous.identifier ? metadata.catalogEntryId : nil
@@ -697,8 +704,7 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
                 return nil
             }
             let catalogMatch = linkedEntry != nil && linkedEntry == catalogEntryId
-            let matchingSkin = previous.identifier == incoming.identifier
-                && (sameName || (isEditedExport && DeltaSkinExporter.shareEditedSource(incoming, previous)))
+            let matchingSkin = previous.identifier == incoming.identifier && sameName
             return matchingSkin || catalogMatch ? (candidate, catalogMatch) : nil
         }.sorted {
             if $0.catalogMatch != $1.catalogMatch { return $0.catalogMatch }
@@ -854,6 +860,10 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
     private static func writeImportOrigin(_ name: String, identityOf package: URL, to markerURL: URL) throws {
         let origin = ImportOrigin(requestedName: name, identity: try PackageIdentity(fileURL: package))
         try JSONEncoder().encode(origin).write(to: markerURL, options: .atomic)
+    }
+
+    static func importedSourceName(for package: URL) -> String? {
+        importOrigin(for: package)?.requestedName
     }
 
     private static func importOriginURL(for package: URL) -> URL {

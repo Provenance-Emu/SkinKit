@@ -29,24 +29,20 @@ import SkinKitCore
 
 /// Exports a modified copy of a DeltaSkin with updated button frame positions.
 ///
-/// The original skin file is never modified. A new `-edited.deltaskin` file is
-/// written to the temporary directory and returned for sharing.
+/// The original file is never modified. Each revision has a stable filename
+/// in a separate temporary directory so it can be shared and reimported.
 public struct DeltaSkinExporter {
     static let editedIdentifierSuffix = ".edited"
     private static let editedSourceKey = "skinKitEditedFrom"
     private static let sourcePackageKey = "skinKitEditedSourcePackage"
 
-    static func isLayoutEditsExport(_ skin: any DeltaSkinProtocol) -> Bool {
-        // Earlier exports had no provenance. Their filename and name can also be
-        // authored independently, so only same-name imports can replace them.
-        guard let source = skin.jsonRepresentation[editedSourceKey] as? String else { return false }
+    private static func isLayoutEditsExport(_ skin: any DeltaSkinProtocol) -> Bool {
+        guard let source = skin.jsonRepresentation[editedSourceKey] as? String,
+              let fingerprint = skin.jsonRepresentation[sourcePackageKey] as? String,
+              fingerprint.utf8.count == 64,
+              fingerprint.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
+        else { return false }
         return !source.isEmpty && skin.identifier == source + editedIdentifierSuffix
-    }
-
-    static func shareEditedSource(_ first: any DeltaSkinProtocol, _ second: any DeltaSkinProtocol) -> Bool {
-        guard isLayoutEditsExport(first), isLayoutEditsExport(second),
-              let package = first.jsonRepresentation[sourcePackageKey] as? String, !package.isEmpty else { return false }
-        return package == second.jsonRepresentation[sourcePackageKey] as? String
     }
 
     /// Export a separate edited skin with `modifiedFrames` applied to the selected traits.
@@ -63,7 +59,7 @@ public struct DeltaSkinExporter {
     ) async throws -> URL {
         var jsonDict = editedJSON(for: skin)
         try patchItems(&jsonDict, traits: traits, modifiedFrames: modifiedFrames)
-        return try writeArchive(from: skin.fileURL, with: jsonDict)
+        return try writeArchive(from: skin, with: jsonDict)
     }
 
     /// Export a separate classic skin with the saved moves and scales applied to every edited trait.
@@ -85,14 +81,14 @@ public struct DeltaSkinExporter {
                 return applying(document, to: tree)
             }
         }
-        return try writeArchive(from: skin.fileURL, with: json)
+        return try writeArchive(from: skin, with: json)
     }
 
     // MARK: - Private helpers
 
     private static func editedJSON(for skin: any DeltaSkinProtocol) -> [String: Any] {
         var json = skin.jsonRepresentation
-        if isLayoutEditsExport(skin), let package = json[sourcePackageKey] as? String, !package.isEmpty {
+        if isLayoutEditsExport(skin) {
             // Editing an exported revision keeps its original source and installed identity.
             return json
         }
@@ -189,7 +185,23 @@ public struct DeltaSkinExporter {
         return changed ? editedItems : nil
     }
 
-    private static func writeArchive(from sourceURL: URL, with json: [String: Any]) throws -> URL {
+    private static func archiveFilename(for skin: any DeltaSkinProtocol, json: [String: Any]) -> String {
+        if isLayoutEditsExport(skin) {
+            let existingName = DeltaSkinManager.importedSourceName(for: skin.fileURL) ?? skin.fileURL.lastPathComponent
+            if existingName.lowercased().hasSuffix(".deltaskin"),
+               URL(fileURLWithPath: existingName).lastPathComponent == existingName {
+                return existingName
+            }
+        }
+
+        let source = json[editedSourceKey] as? String ?? "skin"
+        let fingerprint = json[sourcePackageKey] as? String ?? ""
+        let filenameCharacters = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-")
+        let label = source.unicodeScalars.prefix(64).map { filenameCharacters.contains($0) ? String($0) : "-" }.joined()
+        return "skin-\(label)-edited-\(fingerprint.prefix(24)).deltaskin"
+    }
+
+    private static func writeArchive(from skin: any DeltaSkinProtocol, with json: [String: Any]) throws -> URL {
         guard let jsonData = try? JSONSerialization.data(
             withJSONObject: json,
             options: [.prettyPrinted, .sortedKeys]
@@ -198,29 +210,25 @@ public struct DeltaSkinExporter {
         }
 
         let fm = FileManager.default
-        let tempDir = fm.temporaryDirectory
-        let baseName = sourceURL.deletingPathExtension().lastPathComponent
-        let uniqueID = UUID().uuidString.prefix(8)
-        let outputURL = tempDir.appendingPathComponent("\(baseName)-edited-\(uniqueID).deltaskin")
+        let tempDir = fm.temporaryDirectory.appendingPathComponent("DeltaSkinExport-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: tempDir, withIntermediateDirectories: false)
+        let outputURL = tempDir.appendingPathComponent(archiveFilename(for: skin, json: json))
+        let sourceURL = skin.fileURL
+        let isDirectory = (try? sourceURL.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
 
-        let isDirectory = (try? sourceURL.resourceValues(
-            forKeys: [.isDirectoryKey])
-        )?.isDirectory ?? false
-
-        if isDirectory {
-            try exportFromDirectory(
-                sourceDir: sourceURL,
-                jsonData: jsonData,
-                outputURL: outputURL,
-                fm: fm
-            )
-        } else {
-            try exportFromArchive(
-                archiveURL: sourceURL,
-                jsonData: jsonData,
-                outputURL: outputURL,
-                fm: fm
-            )
+        do {
+            if isDirectory {
+                try exportFromDirectory(
+                    sourceDir: sourceURL, jsonData: jsonData, outputURL: outputURL, fm: fm
+                )
+            } else {
+                try exportFromArchive(
+                    archiveURL: sourceURL, jsonData: jsonData, outputURL: outputURL, fm: fm
+                )
+            }
+        } catch {
+            try? fm.removeItem(at: tempDir)
+            throw error
         }
 
         ILOG("DeltaSkinExporter: exported to \(outputURL.lastPathComponent)")
