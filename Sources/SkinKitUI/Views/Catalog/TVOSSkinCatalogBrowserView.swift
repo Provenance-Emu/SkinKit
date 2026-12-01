@@ -298,9 +298,15 @@ public struct TVOSSkinCatalogBrowserView: View {
                 }
 
                 // Your skins: stats and badges, above the long by-system rows
-                if let store, let listing = storeListing {
+                if let store {
                     SkinAchievementsCard(store: store)
                         .padding(.horizontal, 60)
+                } else {
+                    SkinAchievementsCard()
+                        .padding(.horizontal, 60)
+                }
+
+                if let store, let listing = storeListing {
                     ForEach(listing.categories) { category in
                         if selectedSystem == nil || selectedSystem == category.id {
                             let members = filteredCatalog.filter { listing.sectionId(for: $0) == category.id }
@@ -310,9 +316,7 @@ public struct TVOSSkinCatalogBrowserView: View {
                             }
                         }
                     }
-                } else {
-                    SkinAchievementsCard()
-                        .padding(.horizontal, 60)
+                } else if store == nil {
                     ForEach(familiesBySystem, id: \.system) { item in
                         if selectedSystem == nil || selectedSystemFilterCodes?.contains(item.system) == true {
                             sectionRow(title: DeltaSkinSystemDirectory.current.displayNameForCatalogCode(item.system), designs: item.families.map(SkinCatalogDesign.family))
