@@ -489,8 +489,8 @@ final class DeltaSkinManagerTests {
         #expect(try Data(contentsOf: second.fileURL) == secondData)
     }
 
-    @Test("Same-stem package types keep separate sidecars and independent deletion")
-    func sameStemPackagesKeepSeparateCatalogSidecars() async throws {
+    @Test("Same-stem package types keep separate sidecars and independent deletion", arguments: [false, true])
+    func sameStemPackagesKeepSeparateCatalogSidecars(uppercaseExtensions: Bool) async throws {
         let manager = makeManager()
         let firstEntry = try TestSupport.entry(
             id: "sidecar-a", name: "Sidecar A", systems: ["gba"], url: "https://example.com/first.deltaskin"
@@ -498,14 +498,16 @@ final class DeltaSkinManagerTests {
         let secondEntry = try TestSupport.entry(
             id: "sidecar-b", name: "Sidecar B", systems: ["sg1000"], url: "https://example.com/second.manicskin"
         )
-        let firstSource = try TestSupport.zippedFixture("GBA-Test", into: scratch, as: "shared.deltaskin")
-        let secondSource = try TestSupport.zippedFixture("GBA-Test", into: scratch, as: "shared.manicskin")
+        let firstName = uppercaseExtensions ? "shared.DELTASKIN" : "shared.deltaskin"
+        let secondName = uppercaseExtensions ? "shared.MANICSKIN" : "shared.manicskin"
+        let firstSource = try TestSupport.zippedFixture("GBA-Test", into: scratch, as: firstName)
+        let secondSource = try TestSupport.zippedFixture("GBA-Test", into: scratch, as: secondName)
         let first = try #require(try await manager.installCatalogSkin(from: firstSource, entry: firstEntry))
         let legacySidecar = SkinSystemOverrideRegistry.sidecarURL(for: first.fileURL)
         #expect(legacySidecar.lastPathComponent == "shared.skinmeta")
         let second = try #require(try await manager.installCatalogSkin(from: secondSource, entry: secondEntry))
         let secondSidecar = SkinSystemOverrideRegistry.sidecarURL(for: second.fileURL)
-        #expect(secondSidecar.lastPathComponent == "shared.manicskin.skinmeta")
+        #expect(secondSidecar.lastPathComponent == secondName + ".skinmeta")
 
         let packages = try await manager.availablePackages()
         #expect(matchingInstalledSkin(for: firstEntry, in: packages)?.fileURL == first.fileURL)
@@ -514,6 +516,15 @@ final class DeltaSkinManagerTests {
         #expect(!FileManager.default.fileExists(atPath: secondSidecar.path))
         #expect(FileManager.default.fileExists(atPath: legacySidecar.path))
         #expect(manager.overrideRegistry.readSidecar(for: first.fileURL)?.catalogEntryId == firstEntry.id)
+
+        let secondAgain = try #require(try await manager.installCatalogSkin(from: secondSource, entry: secondEntry))
+        try await manager.deleteSkin(at: first.fileURL)
+        #expect(!FileManager.default.fileExists(atPath: legacySidecar.path))
+        #expect(manager.overrideRegistry.readSidecar(for: secondAgain.fileURL)?.catalogEntryId == secondEntry.id)
+        try await manager.importSkin(from: firstSource)
+        let packagesAfterDeletion = try await manager.availablePackages()
+        #expect(matchingInstalledSkin(for: firstEntry, in: packagesAfterDeletion) == nil)
+        #expect(matchingInstalledSkin(for: secondEntry, in: packagesAfterDeletion)?.fileURL == secondAgain.fileURL)
     }
 
     @Test("A catalog update can replace its own skin when the archive identifier changes")

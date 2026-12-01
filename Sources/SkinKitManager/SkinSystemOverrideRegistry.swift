@@ -210,18 +210,43 @@ public actor SkinSystemOverrideRegistry {
     }
 
     private nonisolated static func sameStemSiblings(of skinFileURL: URL) -> [URL] {
-        let stem = skinFileURL.deletingPathExtension()
+        let folder = skinFileURL.deletingLastPathComponent()
         let allowed = DeltaSkinManager.Configuration.defaultSkinExtensions.union(["zip"])
-        return allowed.subtracting([skinFileURL.pathExtension.lowercased()]).compactMap { ext in
-            let candidate = stem.appendingPathExtension(ext)
-            return FileManager.default.fileExists(atPath: candidate.path) ? candidate : nil
+        let contents = (try? FileManager.default.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
+        )) ?? []
+        let volume = try? folder.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
+        let caseSensitive = volume?.volumeSupportsCaseSensitiveNames ?? true
+        let packageName = skinFileURL.lastPathComponent
+        let stem = skinFileURL.deletingPathExtension().lastPathComponent
+        return contents.filter { candidate in
+            allowed.contains(candidate.pathExtension.lowercased())
+                && !DeltaSkinManager.importNamesMatch(candidate.lastPathComponent, packageName, caseSensitive: caseSensitive)
+                && DeltaSkinManager.importNamesMatch(candidate.deletingPathExtension().lastPathComponent, stem, caseSensitive: caseSensitive)
         }
     }
 
-    nonisolated static func sidecarURLsForRemoval(for skinFileURL: URL) -> [URL] {
-        let exact = exactSidecarURL(for: skinFileURL)
-        if !sameStemSiblings(of: skinFileURL).isEmpty { return [exact] }
-        return [exact, legacySidecarURL(for: skinFileURL)]
+    nonisolated func sidecarURLsForRemoval(for skinFileURL: URL) -> [URL] {
+        let exact = Self.exactSidecarURL(for: skinFileURL)
+        let legacyURL = Self.legacySidecarURL(for: skinFileURL)
+        let siblings = Self.sameStemSiblings(of: skinFileURL)
+        guard !siblings.isEmpty else { return [exact, legacyURL] }
+        guard !FileManager.default.fileExists(atPath: exact.path),
+              let legacy = decodeSidecar(at: legacyURL),
+              let installed = try? DeltaSkin(fileURL: skinFileURL),
+              legacy.skinIdentifier == nil || legacy.skinIdentifier == installed.identifier,
+              !Self.legacyNoteCanBelongToSibling(legacy, siblings: siblings) else { return [exact] }
+        return [exact, legacyURL]
+    }
+
+    private nonisolated static func legacyNoteCanBelongToSibling(
+        _ legacy: SkinCatalogSidecar, siblings: [URL]
+    ) -> Bool {
+        siblings.contains { sibling in
+            guard !FileManager.default.fileExists(atPath: exactSidecarURL(for: sibling).path) else { return false }
+            guard let owner = legacy.skinIdentifier, let skin = try? DeltaSkin(fileURL: sibling) else { return true }
+            return skin.identifier == owner
+        }
     }
 
     // MARK: - Public API
@@ -371,7 +396,7 @@ public actor SkinSystemOverrideRegistry {
     /// associated with the skin.  Safe to call even when no sidecar exists.
     public func removeSidecar(for skinFileURL: URL, skinIdentifier _: String?) async {
         withSidecarAccess {
-            for url in Self.sidecarURLsForRemoval(for: skinFileURL) {
+            for url in sidecarURLsForRemoval(for: skinFileURL) {
                 try? FileManager.default.removeItem(at: url)
             }
         }
@@ -408,12 +433,8 @@ public actor SkinSystemOverrideRegistry {
 
         // A legacy note can still identify the sole package without an exact note, or
         // the only package with its recorded identifier. Leave ambiguous notes untouched.
-        for sibling in Self.sameStemSiblings(of: skinFileURL) {
-            let siblingExact = FileManager.default.fileExists(atPath: Self.exactSidecarURL(for: sibling).path)
-            guard !siblingExact else { continue }
-            guard let owner = legacy.skinIdentifier, let skin = try? DeltaSkin(fileURL: sibling),
-                  skin.identifier != owner else { return nil }
-        }
+        let siblings = Self.sameStemSiblings(of: skinFileURL)
+        guard !Self.legacyNoteCanBelongToSibling(legacy, siblings: siblings) else { return nil }
         return legacy
     }
 

@@ -751,7 +751,7 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
                    catalogEntryId == nil || metadata?.catalogEntryId != catalogEntryId {
                     return []
                 }
-                return SkinSystemOverrideRegistry.sidecarURLsForRemoval(for: package).filter {
+                return overrideRegistry.sidecarURLsForRemoval(for: package).filter {
                     !Self.importNamesMatch($0.path, retainedSidecar.path, caseSensitive: caseSensitive)
                         && files.fileExists(atPath: $0.path)
                 }
@@ -880,7 +880,7 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
             DLOG("Deleting skin at: \(skin.fileURL.path)")
             // Keep disk changes on the same queue as catalog installation.
             try overrideRegistry.withSidecarAccess {
-                let sidecars = SkinSystemOverrideRegistry.sidecarURLsForRemoval(for: skin.fileURL)
+                let sidecars = overrideRegistry.sidecarURLsForRemoval(for: skin.fileURL)
                 try FileManager.default.removeItem(at: skin.fileURL)
                 for sidecar in sidecars {
                     try? FileManager.default.removeItem(at: sidecar)
