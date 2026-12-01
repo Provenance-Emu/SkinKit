@@ -23,6 +23,7 @@ import SwiftUI
 public struct SkinCatalogBrowserView: View {
 
     #if os(tvOS)
+    private var store: SkinCatalogStoreHost?
     private let preselectedSystem: String?
     private let activationContextSystemIdentifier: DeltaSkinSystem?
     private let activationContextGameId: String?
@@ -35,12 +36,21 @@ public struct SkinCatalogBrowserView: View {
         self.activationContextSystemIdentifier = activationContextSystemIdentifier
         self.activationContextGameId = activationContextGameId
     }
+    public init(store: SkinCatalogStoreHost) {
+        self.init()
+        self.store = store
+    }
+
     public var body: some View {
-        TVOSSkinCatalogBrowserView(
-            preselectedSystem: preselectedSystem,
-            activationContextSystemIdentifier: activationContextSystemIdentifier,
-            activationContextGameId: activationContextGameId
-        )
+        if let store {
+            TVOSSkinCatalogBrowserView(store: store)
+        } else {
+            TVOSSkinCatalogBrowserView(
+                preselectedSystem: preselectedSystem,
+                activationContextSystemIdentifier: activationContextSystemIdentifier,
+                activationContextGameId: activationContextGameId
+            )
+        }
     }
     #else
 
@@ -52,6 +62,8 @@ public struct SkinCatalogBrowserView: View {
     // MARK: - State
 
     /// What the store lists from the loaded catalog. `nil` without a store, and until it loads.
+    @State private var hostCatalogGeneration = 0
+    @State private var hostInstalledIDs: Set<String> = []
     @State private var storeListing: SkinStoreListing?
     /// The selected category chip (a shelf id); `nil` is "All".
     @State private var selectedCategory: String?
@@ -228,17 +240,16 @@ public struct SkinCatalogBrowserView: View {
         }
         .skinCreatorProfile(
             $profileCreator,
+            store: store,
             activationContextSystemIdentifier: activationContextSystemIdentifier,
             activationContextGameId: activationContextGameId
         )
         .task {
-            // Creator profiles and follows install into Provenance's library: not in a store.
-            guard store == nil else { return }
             creatorIndex = try? await SkinCreatorDirectory.shared.index()
             if let creatorIndex { followStore.resolveAuthors(using: creatorIndex) }
         }
+        .onStoreInstalledIDs(store) { hostInstalledIDs = $0 }
         .task(id: followShelfKey) {
-            guard store == nil else { return }
             await refreshFollowShelf()
         }
         .onChange(of: selectedCategory) { _, _ in
@@ -426,6 +437,12 @@ public struct SkinCatalogBrowserView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     storeCategoryChip(Text(catalog: "All"), count: storeListing?.entries.count, id: nil)
+                    if followingOnly || !followStore.followedSlugs.isEmpty {
+                        filterChip("Following", isSelected: followingOnly) {
+                            followingOnly.toggle()
+                            if followingOnly { markShelfSeen() }
+                        }
+                    }
                     ForEach(storeListing?.categories ?? []) { category in
                         storeCategoryChip(
                             Text(verbatim: store?.categoryTitle(category.section) ?? category.section.title),
@@ -539,11 +556,15 @@ public struct SkinCatalogBrowserView: View {
             }
             .padding()
 
-            if store == nil {
-                SkinAchievementsCard()
-                    .padding(.horizontal)
-                    .padding(.bottom, 24)
+            Group {
+                if let store {
+                    SkinAchievementsCard(store: store, listing: storeListing, catalogGeneration: hostCatalogGeneration)
+                } else {
+                    SkinAchievementsCard()
+                }
             }
+            .padding(.horizontal)
+            .padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
         .refreshable {
@@ -562,14 +583,15 @@ public struct SkinCatalogBrowserView: View {
     private func familyCard(_ family: SkinFamily) -> some View {
         let entry = family.primary
         if let store {
-            // Installed marks are the installer's; credits stay plain text.
+            // Installed marks follow the host's installer.
             SkinStoreInstallerReader(installer: store.installer) { _ in
                 CatalogSkinCard(
                     entry: entry,
                     family: family,
                     glowIntensity: glowIntensity,
                     isInstalled: store.isInstalled(family),
-                    onOpenCreator: { _ in },
+                    creators: (creatorIndex ?? .empty).credits(in: family),
+                    onOpenCreator: { profileCreator = $0 },
                     destination: { catalogDetailDestination(for: entry, family: family) }
                 )
             }
@@ -591,9 +613,8 @@ public struct SkinCatalogBrowserView: View {
 
     /// The shelf sits above the grid while nothing narrows it: no search, system or Following filter.
     private var showsFollowShelf: Bool {
-        !followFeed.isEmpty && !followingOnly && selectedSystem == nil && selectedDevice == nil &&
+        !followFeed.isEmpty && !followingOnly && selectedCategory == nil && selectedSystem == nil && selectedDevice == nil &&
             searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var followShelfView: some View {
@@ -631,7 +652,7 @@ public struct SkinCatalogBrowserView: View {
                             entry: family.primary,
                             family: family,
                             glowIntensity: glowIntensity,
-                            isInstalled: family.members.contains(where: isSkinInstalled),
+                            isInstalled: store?.isInstalled(family) ?? family.members.contains(where: isSkinInstalled),
                             creators: (creatorIndex ?? .empty).credits(in: family),
                             onOpenCreator: { profileCreator = $0 },
                             destination: {
@@ -662,6 +683,8 @@ public struct SkinCatalogBrowserView: View {
     private struct FollowShelfKey: Hashable {
         var followed: Set<String>
         var seenThrough: Date?
+        var hostCatalogGeneration: Int
+        var hostInstalledIDs: Set<String>
         var installedCount: Int
         var skinsAreLoaded: Bool
         var creatorCount: Int
@@ -674,12 +697,14 @@ public struct SkinCatalogBrowserView: View {
         FollowShelfKey(
             followed: followStore.followedSlugs,
             seenThrough: followStore.shelfSeenThrough,
-            installedCount: skinManager.installedPackages.count,
-            skinsAreLoaded: skinManager.skinsAreLoaded,
+            hostCatalogGeneration: hostCatalogGeneration,
+            hostInstalledIDs: hostInstalledIDs,
+            installedCount: store == nil ? skinManager.installedPackages.count : 0,
+            skinsAreLoaded: store != nil || skinManager.skinsAreLoaded,
             creatorCount: creatorIndex?.creators.count ?? -1,
             isLoading: isLoading,
             isRefreshing: isRefreshing,
-            policyShelves: storePolicy?.sections.map(\.id) ?? []
+            policyShelves: (store?.policy ?? storePolicy)?.sections.map(\.id) ?? []
         )
     }
 
@@ -687,6 +712,12 @@ public struct SkinCatalogBrowserView: View {
     private func refreshFollowShelf() async {
         guard !followStore.followedSlugs.isEmpty else {
             followFeed = SkinFollowFeed(items: [])
+            return
+        }
+        if let store {
+            let catalog = SkinCatalog(skins: storeListing?.entries ?? [])
+            followFeed = SkinFollowShelf.feed(catalog: catalog, creators: creatorIndex, store: followStore,
+                                              policy: store.policy, installedIDs: hostInstalledIDs, familyIndex: familyIndex)
             return
         }
         // Until the local skins are scanned the shelf can't tell what is installed.
@@ -912,6 +943,7 @@ public struct SkinCatalogBrowserView: View {
         familyIndex = index
         let listing = SkinStoreListing(entries: catalog.skins, policy: store.policy, device: store.device)
         storeListing = listing
+        hostCatalogGeneration += 1
         if let selectedCategory, !listing.categories.contains(where: { $0.id == selectedCategory }) {
             self.selectedCategory = nil
         }
@@ -966,7 +998,12 @@ public struct SkinCatalogBrowserView: View {
     @MainActor
     private func applyStoreFilters() {
         guard let listing = storeListing, let index = familyIndex else { return }
-        let found = listing.entries(inSection: selectedCategory, matching: searchText)
+        var found = listing.entries(inSection: selectedCategory, matching: searchText)
+        if followingOnly {
+            let directory = creatorIndex ?? .empty
+            let followed = followStore.followedSlugs
+            found = found.filter { directory.slug(for: $0).map(followed.contains) ?? false }
+        }
         let results = SkinCatalogService.sortEntries(found, by: sortOption)
         // A family's other variants come along when they are on the same shelf.
         let grouped = index.families(containing: results, in: listing.entries(inSection: selectedCategory))

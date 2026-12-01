@@ -44,13 +44,15 @@ public extension SkinCreatorIndex {
     func families(
         by creator: SkinCreator,
         in catalog: SkinCatalog,
-        policy: SkinStorePolicy? = nil
+        policy: SkinStorePolicy? = nil,
+        device: SkinStoreDevice? = nil
     ) -> [SkinFamily] {
+        let candidates = SkinStorePolicy.filtered(catalog.skins, for: device)
         let eligible: [SkinCatalogEntry]
         if let policy {
-            eligible = catalog.skins.filter { policy.section(for: $0) != nil }
+            eligible = candidates.filter { policy.section(for: $0) != nil }
         } else {
-            eligible = SkinContentVisibility.current.filter(catalog.skins)
+            eligible = SkinContentVisibility.current.filter(candidates)
         }
         let mine = eligible.filter { slug(for: $0) == creator.slug }
         let families = catalog.familyIndex.families(containing: mine, in: eligible)

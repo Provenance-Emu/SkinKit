@@ -46,12 +46,29 @@ public struct SkinAchievementsCard: View {
 
     @State private var catalog: SkinCatalog?
     @State private var creators: SkinCreatorIndex?
+    @State private var stats = SkinUserStats()
     @State private var themeChanges = 0
 
-    public init() {}
+    private let store: SkinCatalogStoreHost?
+    @State private var hostInstalledIDs: Set<String> = []
+
+    private var catalogGeneration: Int?
+    private var browserListing: SkinStoreListing?
+
+    public init() { store = nil }
+
+    /// Reads catalog entries and persisted installations from the app that hosts the store.
+    public init(store: SkinCatalogStoreHost) { self.store = store }
+
+    init(store: SkinCatalogStoreHost, listing: SkinStoreListing?, catalogGeneration: Int) {
+        self.init(store: store)
+        browserListing = listing
+        self.catalogGeneration = catalogGeneration
+    }
 
     /// What the card's numbers depend on, so `.task(id:)` recomputes when any of it changes.
     private struct RefreshKey: Hashable {
+        var hostInstalledIDs: Set<String>
         var installedCount: Int
         var selectedSkins: [SkinSystemID: [SkinOrientation: String]]
         var gameSpecificSkins: [String: [SkinOrientation: String]]
@@ -64,7 +81,8 @@ public struct SkinAchievementsCard: View {
 
     private var refreshKey: RefreshKey {
         RefreshKey(
-            installedCount: skinManager.installedPackages.count,
+            hostInstalledIDs: hostInstalledIDs,
+            installedCount: store == nil ? skinManager.installedPackages.count : 0,
             selectedSkins: preferences.selectedSkins,
             gameSpecificSkins: preferences.gameSpecificSkins,
             altRepresentations: preferences.gameAltRepresentations,
@@ -102,8 +120,29 @@ public struct SkinAchievementsCard: View {
         .focusable()
         #endif
         .accessibilityElement(children: .contain)
-        .task {
-            catalog = try? await SkinCatalogService.shared.visibleCatalog()
+        .onStoreInstalledIDs(store) { hostInstalledIDs = $0 }
+        .task(id: catalogGeneration) {
+            if let store {
+                let listing: SkinStoreListing?
+                if catalogGeneration != nil {
+                    listing = browserListing
+                } else if let fetched = try? await store.service.catalog() {
+                    listing = SkinStoreListing(entries: fetched.skins, policy: store.policy, device: store.device)
+                } else {
+                    listing = nil
+                }
+                guard !Task.isCancelled else { return }
+                catalog = listing.map { listing in
+                    SkinCatalog(skins: listing.entries.map { entry in
+                        var facts = entry
+                        facts.systems = store.policy.systemCodes(for: entry).sorted()
+                        return facts
+                    })
+                }
+                refresh()
+            } else {
+                catalog = try? await SkinCatalogService.shared.visibleCatalog()
+            }
         }
         .task {
             creators = try? await SkinCreatorDirectory.shared.index()
@@ -118,21 +157,21 @@ public struct SkinAchievementsCard: View {
 
     private func refresh() {
         let inputs = tracker.currentInputs(
-            installedRecord: installedRecord,
-            installedSkins: skinManager.installedPackages,
+            installedRecord: store?.installer.installedRecord ?? installedRecord,
+            installedSkins: store == nil ? skinManager.installedPackages : [],
             catalog: catalog,
             creators: creators ?? .empty,
             preferences: preferences,
             follows: follows
         )
         tracker.refresh(inputs)
+        stats = tracker.stats
     }
 
     // MARK: Stats
 
     private var statsGrid: some View {
-        let stats = tracker.stats
-        return LazyVGrid(columns: [GridItem(.adaptive(minimum: statWidth), spacing: 10)], alignment: .leading, spacing: 10) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: statWidth), spacing: 10)], alignment: .leading, spacing: 10) {
             stat(stats.installed, "Installed")
             stat(stats.systemsTried, "Systems tried")
             stat(stats.creatorsFollowed, "Following")

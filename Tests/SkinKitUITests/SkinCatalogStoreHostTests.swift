@@ -76,6 +76,26 @@ extension UIKitSerial {
             #expect(store.isInstalled(family))
         }
 
+        @Test("Following uses the host install record and hides entries outside its shelves")
+        func followedEntriesUseHostInstallations() async throws {
+            var sections: [String] = []
+            let store = host(sections: &sections)
+            let suite = UUID().uuidString
+            let defaults = try #require(UserDefaults(suiteName: suite))
+            defer { defaults.removePersistentDomain(forName: suite) }
+            let follows = CreatorFollowStore(defaults: defaults, cloud: nil)
+            follows.follow("ann")
+            let installed = try entry("installed", systems: ["dreamcast"])
+            let remaining = try entry("remaining", systems: ["dreamcast"])
+            let elsewhere = try entry("elsewhere", systems: ["gba"])
+            let catalog = SkinCatalog(skins: [installed, remaining, elsewhere])
+            await store.installer.install(installed)
+            let feed = SkinFollowShelf.feed(catalog: catalog, creators: nil, store: follows,
+                                            policy: store.policy, installedIDs: store.installer.installedIds)
+            #expect(feed.items.flatMap(\.newMembers).map(\.id) == [remaining.id])
+            #expect(Set(store.installer.installedRecord.load().keys) == [installed.id])
+        }
+
         @Test("Install all fetches only the members the policy can install")
         func installAllPlanFollowsThePolicy() throws {
             var sections: [String] = []

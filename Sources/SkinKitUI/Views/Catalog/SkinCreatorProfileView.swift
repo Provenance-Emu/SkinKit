@@ -63,7 +63,7 @@ final class SkinCreatorProfileModel: ObservableObject {
         SkinCreatorProfileSummary(families: families)
     }
 
-    func load(policy: SkinStorePolicy?) async {
+    func load(policy: SkinStorePolicy?, device: SkinStoreDevice? = nil) async {
         guard !isPreloaded else { return }
         phase = .loading
 
@@ -80,7 +80,7 @@ final class SkinCreatorProfileModel: ObservableObject {
 
         do {
             let catalog = try await service.catalog()
-            families = index.families(by: creator, in: catalog, policy: policy)
+            families = index.families(by: creator, in: catalog, policy: policy, device: device)
             familyIndex = catalog.familyIndex
             phase = .loaded
         } catch {
@@ -94,17 +94,18 @@ final class SkinCreatorProfileModel: ObservableObject {
 /// A creator's profile (creator profiles spec §7): banner, avatar, name with a check mark when the
 /// profile is claimed, bio, links, and the creator's skins as installable variant families.
 ///
-/// Opened from a credit line in the store (see ``View/skinCreatorProfile(_:activationContextSystemIdentifier:activationContextGameId:)``):
+/// Opened from a credit line in the store (see ``View/skinCreatorProfile(_:store:activationContextSystemIdentifier:activationContextGameId:)``):
 /// a sheet on iOS, a full-screen page on tvOS. An author nobody has claimed gets the minimal
 /// profile (name, an initial for an avatar, skins), so the sheet never dead-ends.
 ///
 /// - iOS opens links and socials in an in-app Safari sheet. tvOS has no browser, so it shows the
 ///   handle or URL as text.
 /// - The skins are limited by the `skinStorePolicy` environment value, when the host sets one.
-/// - Installing goes through ``SkinFamilyInstallModel`` and `DeltaSkinManager.installCatalogPlan`,
-///   the same path as the catalog detail view.
+/// - Installs use the host’s installer when a store is supplied. The default browser uses
+///   ``SkinFamilyInstallModel``, the same path as its catalog detail view.
 public struct SkinCreatorProfileView: View {
     @StateObject private var model: SkinCreatorProfileModel
+    private let store: SkinCatalogStoreHost?
     private let activationContextSystemIdentifier: DeltaSkinSystem?
     private let activationContextGameId: String?
 
@@ -119,19 +120,22 @@ public struct SkinCreatorProfileView: View {
     /// (`SkinCreatorIndex.credits(in:)`); a minimal record is fine.
     public init(
         credit: SkinCreatorCredit,
+        store: SkinCatalogStoreHost? = nil,
         activationContextSystemIdentifier: DeltaSkinSystem? = nil,
         activationContextGameId: String? = nil
     ) {
-        _model = StateObject(wrappedValue: SkinCreatorProfileModel(credit: credit))
+        self.store = store
+        _model = StateObject(wrappedValue: SkinCreatorProfileModel(credit: credit, service: store?.service ?? .shared))
         self.activationContextSystemIdentifier = activationContextSystemIdentifier
         self.activationContextGameId = activationContextGameId
     }
 
-    /// A profile with its skins already chosen. Previews use this; the apps use ``init(credit:activationContextSystemIdentifier:activationContextGameId:)``.
+    /// A profile with its skins already chosen. Previews use this; the apps use ``init(credit:store:activationContextSystemIdentifier:activationContextGameId:)``.
     init(creator: SkinCreator, families: [SkinFamily], familyIndex: SkinFamilyIndex? = nil) {
         _model = StateObject(wrappedValue: SkinCreatorProfileModel(
             creator: creator, families: families, familyIndex: familyIndex
         ))
+        store = nil
         activationContextSystemIdentifier = nil
         activationContextGameId = nil
     }
@@ -180,7 +184,7 @@ public struct SkinCreatorProfileView: View {
                 .ignoresSafeArea()
         }
         #endif
-        .task { await model.load(policy: policy) }
+        .task { await model.load(policy: store?.policy ?? policy, device: store?.device) }
     }
 
     // MARK: - Header
@@ -415,7 +419,7 @@ public struct SkinCreatorProfileView: View {
                         .foregroundColor(.white.opacity(0.5))
                         .multilineTextAlignment(.center)
                     Button("Try Again") {
-                        Task { await model.load(policy: policy) }
+                        Task { await model.load(policy: store?.policy ?? policy, device: store?.device) }
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -433,6 +437,7 @@ public struct SkinCreatorProfileView: View {
                         SkinCreatorFamilyCard(
                             family: family,
                             familyIndex: model.familyIndex,
+                            store: store,
                             activationContextSystemIdentifier: activationContextSystemIdentifier,
                             activationContextGameId: activationContextGameId
                         )
@@ -503,6 +508,7 @@ private struct SkinCreatorAvatar: View {
 private struct SkinCreatorFamilyCard: View {
     let family: SkinFamily
     let familyIndex: SkinFamilyIndex?
+    let store: SkinCatalogStoreHost?
     let activationContextSystemIdentifier: DeltaSkinSystem?
     let activationContextGameId: String?
 
@@ -512,9 +518,11 @@ private struct SkinCreatorFamilyCard: View {
     init(
         family: SkinFamily,
         familyIndex: SkinFamilyIndex?,
+        store: SkinCatalogStoreHost?,
         activationContextSystemIdentifier: DeltaSkinSystem?,
         activationContextGameId: String?
     ) {
+        self.store = store
         self.family = family
         self.familyIndex = familyIndex
         self.activationContextSystemIdentifier = activationContextSystemIdentifier
@@ -531,6 +539,7 @@ private struct SkinCreatorFamilyCard: View {
             entry: member,
             family: family,
             familyIndex: familyIndex,
+            store: store,
             activationContextSystemIdentifier: activationContextSystemIdentifier,
             activationContextGameId: activationContextGameId
         )
@@ -547,18 +556,29 @@ private struct SkinCreatorFamilyCard: View {
                 // A multi-file family installs from its variants section; every other family (a
                 // single file, packed variants or not) has this one button.
                 if !family.isMultiFile {
-                    SkinFamilyMemberAction(family: family, member: family.primary, model: model)
+                    if let store {
+                        SkinStoreMemberAction(member: family.primary, label: family.primary.name,
+                                              installer: store.installer)
+                    } else {
+                        SkinFamilyMemberAction(family: family, member: family.primary, model: model)
+                    }
                 }
             }
 
             if hasVariantsSection {
-                SkinFamilyVariantsSection(
-                    family: family,
-                    current: family.primary,
-                    model: model,
-                    destination: { AnyView(detail(for: $0)) }
-                )
-                .padding(.horizontal, -20)
+                if let store {
+                    SkinStoreVariantsSection(family: family, current: family.primary, store: store,
+                                             installer: store.installer, destination: { AnyView(detail(for: $0)) })
+                        .padding(.horizontal, -20)
+                } else {
+                    SkinFamilyVariantsSection(
+                        family: family,
+                        current: family.primary,
+                        model: model,
+                        destination: { AnyView(detail(for: $0)) }
+                    )
+                    .padding(.horizontal, -20)
+                }
             }
         }
         .padding(10)
@@ -567,9 +587,9 @@ private struct SkinCreatorFamilyCard: View {
                 .fill(Color.black.opacity(0.4))
                 .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(SkinKitTheme.current.gradient, lineWidth: 1))
         )
-        .task(id: skinManager.installedPackages.count) {
+        .task(id: store == nil ? skinManager.installedPackages.count : 0) {
             // The variants section does this itself for a multi-file family.
-            if !family.isMultiFile {
+            if store == nil, !family.isMultiFile {
                 model.refreshInstalled(from: skinManager.installedPackages)
             }
         }
@@ -647,11 +667,13 @@ public extension View {
     /// shows a credit of its own can too.
     func skinCreatorProfile(
         _ credit: Binding<SkinCreatorCredit?>,
+        store: SkinCatalogStoreHost? = nil,
         activationContextSystemIdentifier: DeltaSkinSystem? = nil,
         activationContextGameId: String? = nil
     ) -> some View {
         modifier(SkinCreatorProfilePresentation(
             credit: credit,
+            store: store,
             activationContextSystemIdentifier: activationContextSystemIdentifier,
             activationContextGameId: activationContextGameId
         ))
@@ -660,6 +682,7 @@ public extension View {
 
 private struct SkinCreatorProfilePresentation: ViewModifier {
     @Binding var credit: SkinCreatorCredit?
+    let store: SkinCatalogStoreHost?
     let activationContextSystemIdentifier: DeltaSkinSystem?
     let activationContextGameId: String?
 
@@ -668,6 +691,7 @@ private struct SkinCreatorProfilePresentation: ViewModifier {
         content.fullScreenCover(item: $credit) { credit in
             SkinCreatorProfileView(
                 credit: credit,
+                store: store,
                 activationContextSystemIdentifier: activationContextSystemIdentifier,
                 activationContextGameId: activationContextGameId
             )
@@ -676,6 +700,7 @@ private struct SkinCreatorProfilePresentation: ViewModifier {
         content.sheet(item: $credit) { credit in
             SkinCreatorProfileView(
                 credit: credit,
+                store: store,
                 activationContextSystemIdentifier: activationContextSystemIdentifier,
                 activationContextGameId: activationContextGameId
             )
