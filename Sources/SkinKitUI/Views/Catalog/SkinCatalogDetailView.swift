@@ -365,7 +365,7 @@ public struct SkinCatalogDetailView: View {
     private var followButton: some View {
         if store == nil, let creator = (creatorIndex ?? SkinCreatorIndex.empty).creator(for: entry) {
             SkinCreatorFollowButton(slug: creator.slug, displayName: creator.displayName,
-                                    unresolvedAuthor: creatorIndex == nil && entry.creatorSlug == nil ? entry.author : nil)
+                                    unresolvedAuthor: (creatorIndex ?? .empty).unresolvedAuthor(for: entry))
                 .padding(.leading, 6)
         }
     }

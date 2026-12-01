@@ -110,6 +110,14 @@ public struct SkinCreatorIndex: Decodable, Sendable {
         return local.isEmpty ? nil : local
     }
 
+    /// An author-only credit whose local slug may later resolve to a directory alias.
+    public func unresolvedAuthor(for entry: SkinCatalogEntry) -> String? {
+        guard entry.creatorSlug == nil, let author = entry.author,
+              slugsByAlias[author] == nil,
+              slugsByAlias[author.trimmingCharacters(in: .whitespacesAndNewlines)] == nil else { return nil }
+        return author
+    }
+
     /// The creator an entry belongs to, always a record the profile sheet can show.
     ///
     /// When the directory has no record for the resolved slug (an old or missing `creators.json`,

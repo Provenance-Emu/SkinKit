@@ -99,7 +99,7 @@ public struct TVOSSkinCatalogBrowserView: View {
                 }
             } else {
                 Button {
-                    let unresolved = creatorIndex == nil && credit.entry.creatorSlug == nil ? credit.entry.author : nil
+                    let unresolved = (creatorIndex ?? .empty).unresolvedAuthor(for: credit.entry)
                     followStore.follow(slug, unresolvedAuthor: unresolved)
                 } label: {
                     Label("Follow \(credit.creator.displayName)", systemImage: "person.badge.plus")

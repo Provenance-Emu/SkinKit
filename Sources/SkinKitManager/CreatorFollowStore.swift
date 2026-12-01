@@ -186,7 +186,7 @@ public final class CreatorFollowStore: ObservableObject {
             var retired = original
             retired.unfollowedAt = original.lastChange
             retired.unresolvedAuthor = nil
-            updated[slug] = retired
+            updated[slug] = CreatorFollow.winner(updated[slug] ?? original, retired)
         }
         if updated != follows {
             follows = updated

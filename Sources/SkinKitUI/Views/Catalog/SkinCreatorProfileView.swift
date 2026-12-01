@@ -74,7 +74,7 @@ final class SkinCreatorProfileModel: ObservableObject {
         if let directoryIndex, let credit {
             creator = directoryIndex.resolve(credit)
             CreatorFollowStore.shared.resolveAuthors(using: directoryIndex)
-            unresolvedAuthor = nil
+            unresolvedAuthor = directoryIndex.unresolvedAuthor(for: credit.entry)
         }
         let index = directoryIndex ?? .empty
 
