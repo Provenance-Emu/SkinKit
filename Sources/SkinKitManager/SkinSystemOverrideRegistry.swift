@@ -226,6 +226,22 @@ public actor SkinSystemOverrideRegistry {
         }
     }
 
+    /// Preserves an existing owner before a new same-stem package can make a legacy note ambiguous.
+    /// The caller holds the sidecar lock and rolls the move back if the package install fails.
+    nonisolated func migrateLegacySidecarBeforeAddingSibling(at package: URL) throws -> (legacy: URL, exact: URL)? {
+        let legacyURL = Self.legacySidecarURL(for: package)
+        guard let legacy = decodeSidecar(at: legacyURL) else { return nil }
+        let owners = Self.sameStemSiblings(of: package).filter { sibling in
+            guard !FileManager.default.fileExists(atPath: Self.exactSidecarURL(for: sibling).path),
+                  let skin = try? DeltaSkin(fileURL: sibling) else { return false }
+            return legacy.skinIdentifier == nil || legacy.skinIdentifier == skin.identifier
+        }
+        guard owners.count == 1, let owner = owners.first else { return nil }
+        let exact = Self.exactSidecarURL(for: owner)
+        try FileManager.default.moveItem(at: legacyURL, to: exact)
+        return (legacyURL, exact)
+    }
+
     nonisolated func sidecarURLsForRemoval(for skinFileURL: URL) -> [URL] {
         let exact = Self.exactSidecarURL(for: skinFileURL)
         let legacyURL = Self.legacySidecarURL(for: skinFileURL)

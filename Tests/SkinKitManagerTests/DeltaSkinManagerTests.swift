@@ -508,16 +508,22 @@ final class DeltaSkinManagerTests {
         let second = try #require(try await manager.installCatalogSkin(from: secondSource, entry: secondEntry))
         let secondSidecar = SkinSystemOverrideRegistry.sidecarURL(for: second.fileURL)
         #expect(secondSidecar.lastPathComponent == secondName + ".skinmeta")
+        let ownerExact = SkinSystemOverrideRegistry.sidecarURL(for: first.fileURL)
+        #expect(ownerExact.lastPathComponent == firstName + ".skinmeta")
+        #expect(!FileManager.default.fileExists(atPath: legacySidecar.path))
 
         let packages = try await manager.availablePackages()
         #expect(matchingInstalledSkin(for: firstEntry, in: packages)?.fileURL == first.fileURL)
         #expect(matchingInstalledSkin(for: secondEntry, in: packages)?.fileURL == second.fileURL)
+        // Exercise a preexisting library where one package still owns a legacy note.
+        try FileManager.default.moveItem(at: ownerExact, to: legacySidecar)
         try await manager.deleteSkin(at: second.fileURL)
         #expect(!FileManager.default.fileExists(atPath: secondSidecar.path))
         #expect(FileManager.default.fileExists(atPath: legacySidecar.path))
         #expect(manager.overrideRegistry.readSidecar(for: first.fileURL)?.catalogEntryId == firstEntry.id)
 
         let secondAgain = try #require(try await manager.installCatalogSkin(from: secondSource, entry: secondEntry))
+        try FileManager.default.moveItem(at: ownerExact, to: legacySidecar)
         try await manager.deleteSkin(at: first.fileURL)
         #expect(!FileManager.default.fileExists(atPath: legacySidecar.path))
         #expect(manager.overrideRegistry.readSidecar(for: secondAgain.fileURL)?.catalogEntryId == secondEntry.id)
@@ -525,6 +531,31 @@ final class DeltaSkinManagerTests {
         let packagesAfterDeletion = try await manager.availablePackages()
         #expect(matchingInstalledSkin(for: firstEntry, in: packagesAfterDeletion) == nil)
         #expect(matchingInstalledSkin(for: secondEntry, in: packagesAfterDeletion)?.fileURL == secondAgain.fileURL)
+    }
+
+    @Test("A manual same-stem import preserves the catalog owner’s legacy sidecar across restart")
+    func ordinarySameStemImportMigratesExistingOwner() async throws {
+        let entry = try TestSupport.entry(
+            id: "legacy-owner", name: "Legacy owner", systems: ["sg1000"],
+            url: "https://example.com/catalog-owner.deltaskin"
+        )
+        let ownerSource = try TestSupport.zippedFixture("GBA-Test", into: scratch, as: "shared.deltaskin")
+        let siblingSource = try TestSupport.zippedFixture("GBA-Test", into: scratch, as: "shared.manicskin")
+        let manager = makeManager()
+        let owner = try #require(try await manager.installCatalogSkin(from: ownerSource, entry: entry))
+        let legacySidecar = SkinSystemOverrideRegistry.sidecarURL(for: owner.fileURL)
+        let originalNote = try Data(contentsOf: legacySidecar)
+
+        try await manager.importSkin(from: siblingSource)
+        let reopened = makeManager()
+        let packages = try await reopened.availablePackages()
+        let sibling = try #require(packages.first { $0.fileURL.lastPathComponent == siblingSource.lastPathComponent })
+        let match = try #require(matchingInstalledSkin(for: entry, in: packages))
+        #expect(match.fileURL == owner.fileURL)
+        #expect(!FileManager.default.fileExists(atPath: legacySidecar.path))
+        #expect(try Data(contentsOf: SkinSystemOverrideRegistry.sidecarURL(for: owner.fileURL)) == originalNote)
+        #expect(await reopened.overrideRegistry.systemCodes(for: match) == ["sg1000"])
+        #expect(await reopened.overrideRegistry.systemCodes(for: sibling).isEmpty)
     }
 
     @Test("A catalog update can replace its own skin when the archive identifier changes")
