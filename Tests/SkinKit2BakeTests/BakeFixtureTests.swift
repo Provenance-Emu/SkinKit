@@ -127,3 +127,23 @@ func aliasedAssetDirectory() throws {
         #expect(bundle.files["assets/checker.png"] == expected)
     }
 }
+
+#if os(macOS)
+@Test("The /tmp alias keeps asset names when enumeration uses /private/tmp")
+func privateTemporaryDirectoryAssetPaths() throws {
+    // Use /tmp explicitly because Foundation's default temporaryDirectory is under /var/folders.
+    let temporary = URL(fileURLWithPath: "/tmp", isDirectory: true)
+        .appendingPathComponent(UUID().uuidString, isDirectory: true)
+    let original = fixtures.appendingPathComponent("paint")
+    let fm = FileManager.default
+    try fm.copyItem(at: original, to: temporary)
+    defer { try? fm.removeItem(at: temporary) }
+
+    let result = try Skin2Baker.bake(sourceURL: temporary.appendingPathComponent("skin.json"))
+    let expected = try Data(contentsOf: original.appendingPathComponent("assets/checker.png"))
+    #expect(!result.isEmpty)
+    for bundle in result {
+        #expect(bundle.files["assets/checker.png"] == expected)
+    }
+}
+#endif
