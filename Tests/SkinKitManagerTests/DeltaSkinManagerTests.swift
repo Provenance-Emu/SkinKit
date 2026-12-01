@@ -93,7 +93,7 @@ final class DeltaSkinManagerTests {
         let fixture = try TestSupport.zippedFixture("Backbone-NES", into: scratch)
         let original = try DeltaSkin(fileURL: fixture)
         let editedIdentifier = original.identifier + ".edited"
-        let traits = DeltaSkinTraits(device: .iphone, displayType: .standard, orientation: .portrait)
+        let traits = DeltaSkinTraits(device: .iphone, displayType: .standard, orientation: .landscape)
         let button = try #require(original.buttons(for: traits)?.first)
         let edits = DeltaSkinLayoutEdits(editsDirectory: scratch.appendingPathComponent("edits"))
 
