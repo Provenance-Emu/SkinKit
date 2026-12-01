@@ -144,6 +144,9 @@ struct SkinPreviewCell: View {
         .onAppear {
             loadThumbnail()
         }
+        .onChange(of: DeltaSkin.artworkCacheIdentity(for: skin.fileURL)) {
+            loadThumbnail()
+        }
         .onThemeSelectionChange(of: skin.identifier) {
             loadThumbnail()
         }
@@ -278,7 +281,8 @@ final class SkinPreviewThumbnailCache: @unchecked Sendable {
     static func key(for skinIdentifier: String, traits: DeltaSkinTraits, packageURL: URL) -> String {
         // "theme:<id>" vs "none": a theme whose id is "default" must not share a key with no theme.
         let theme = DeltaSkinThemeSelection.selectedThemeId(for: skinIdentifier).map { "theme:\($0)" } ?? "none"
-        return "\(packageURL.absoluteString)|\(skinIdentifier)-\(traits.device.rawValue)-\(traits.displayType.rawValue)-\(traits.orientation.rawValue)-\(theme)"
+        let packageIdentity = DeltaSkin.artworkCacheIdentity(for: packageURL)
+        return "\(packageIdentity)|\(skinIdentifier)-\(traits.device.rawValue)-\(traits.displayType.rawValue)-\(traits.orientation.rawValue)-\(theme)"
     }
 
     func store(_ image: UIImage, forKey key: String) {

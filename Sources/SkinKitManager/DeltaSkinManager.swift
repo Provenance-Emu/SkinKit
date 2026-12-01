@@ -683,28 +683,30 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
         let caseSensitive = volume?.volumeSupportsCaseSensitiveNames ?? true
         let existing = try files.contentsOfDirectory(
             at: directory, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
-        ).filter { candidate in
-            guard isProbableSkinPackageInDirectory(candidate) else { return false }
+        ).compactMap { candidate -> (url: URL, catalogMatch: Bool)? in
+            guard isProbableSkinPackageInDirectory(candidate) else { return nil }
             let sourceName = Self.importOrigin(for: candidate)?.requestedName ?? candidate.lastPathComponent
             let sameName = Self.importNamesMatch(sourceName, requestedName, caseSensitive: caseSensitive)
-            let metadata = catalogEntryId.flatMap { entryID -> SkinCatalogSidecar? in
-                guard let metadata = overrideRegistry.readSidecar(for: candidate),
-                      metadata.catalogEntryId == entryID else { return nil }
-                return metadata
+            let sidecar = catalogEntryId == nil ? nil : overrideRegistry.readSidecar(for: candidate)
+            guard isEditedExport || sameName || sidecar != nil,
+                  let previous = try? DeltaSkin(fileURL: candidate) else { return nil }
+            let linkedEntry = sidecar.flatMap { metadata in
+                metadata.skinIdentifier == nil || metadata.skinIdentifier == previous.identifier ? metadata.catalogEntryId : nil
             }
-            guard isEditedExport || sameName || metadata != nil,
-                  let previous = try? DeltaSkin(fileURL: candidate) else { return false }
-            if previous.identifier == incoming.identifier {
-                return sameName || metadata != nil || (isEditedExport && DeltaSkinExporter.isLayoutEditsExport(previous))
+            if let catalogEntryId, let linkedEntry, linkedEntry != catalogEntryId {
+                return nil
             }
-            guard let metadata else { return false }
-            return metadata.skinIdentifier == nil || metadata.skinIdentifier == previous.identifier
+            let catalogMatch = linkedEntry != nil && linkedEntry == catalogEntryId
+            let matchingSkin = previous.identifier == incoming.identifier
+                && (sameName || (isEditedExport && DeltaSkinExporter.shareEditedSource(incoming, previous)))
+            return matchingSkin || catalogMatch ? (candidate, catalogMatch) : nil
         }.sorted {
-            let leftIsExact = $0.lastPathComponent == requestedName
-            let rightIsExact = $1.lastPathComponent == requestedName
+            if $0.catalogMatch != $1.catalogMatch { return $0.catalogMatch }
+            let leftIsExact = $0.url.lastPathComponent == requestedName
+            let rightIsExact = $1.url.lastPathComponent == requestedName
             if leftIsExact != rightIsExact { return leftIsExact }
-            return $0.lastPathComponent < $1.lastPathComponent
-        }
+            return $0.url.lastPathComponent < $1.url.lastPathComponent
+        }.map(\.url)
 
         guard let installed = existing.first else {
             // The shared archive may have been renamed to match a different installed skin.
@@ -743,16 +745,16 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
         let retainedSidecar = SkinSystemOverrideRegistry.sidecarURL(for: installed)
         let retainedOrigin = Self.importOrigin(for: installed)
         try overrideRegistry.withSidecarAccess {
-            let retiredSidecars = Set(retired.compactMap { package -> URL? in
-                let sidecar = SkinSystemOverrideRegistry.sidecarURL(for: package)
-                guard !Self.importNamesMatch(sidecar.path, retainedSidecar.path, caseSensitive: caseSensitive),
-                      files.fileExists(atPath: sidecar.path) else { return nil }
+            let retiredSidecars = Set(retired.flatMap { package -> [URL] in
                 let metadata = overrideRegistry.readSidecar(for: package)
                 if let owner = metadata?.skinIdentifier, owner != incoming.identifier,
                    catalogEntryId == nil || metadata?.catalogEntryId != catalogEntryId {
-                    return nil
+                    return []
                 }
-                return sidecar
+                return SkinSystemOverrideRegistry.sidecarURLsForRemoval(for: package).filter {
+                    !Self.importNamesMatch($0.path, retainedSidecar.path, caseSensitive: caseSensitive)
+                        && files.fileExists(atPath: $0.path)
+                }
             })
             let retiredOrigins = retired.map(Self.importOriginURL(for:))
             let priorFiles = Array(existing.dropFirst(isSameType ? 1 : 0)) + Array(retiredSidecars)
@@ -877,10 +879,12 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
             // Delete the file
             DLOG("Deleting skin at: \(skin.fileURL.path)")
             // Keep disk changes on the same queue as catalog installation.
-            let sidecar = SkinSystemOverrideRegistry.sidecarURL(for: skin.fileURL)
             try overrideRegistry.withSidecarAccess {
+                let sidecars = SkinSystemOverrideRegistry.sidecarURLsForRemoval(for: skin.fileURL)
                 try FileManager.default.removeItem(at: skin.fileURL)
-                try? FileManager.default.removeItem(at: sidecar)
+                for sidecar in sidecars {
+                    try? FileManager.default.removeItem(at: sidecar)
+                }
                 try? FileManager.default.removeItem(at: Self.importOriginURL(for: skin.fileURL))
             }
             deletedSkinURL = skin.fileURL

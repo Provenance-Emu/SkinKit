@@ -22,6 +22,42 @@ extension UIKitSerial {
             "frame": ["x": 10, "y": 20, "width": 30, "height": 30],
         ]
 
+        @Test("Backgrounds, thumbnails, and thumbstick rasters follow each package and its replacement")
+        func artworkCachesSeparatePackagesAndReimports() async throws {
+            let scratch = try TestSupport.makeScratch()
+            defer { try? FileManager.default.removeItem(at: scratch) }
+            let info = TestSupport.gbaInfo(identifier: "com.test.same-artwork-id", asset: "art.pdf", extraItems: [item])
+
+            func makeSkin(at folder: String, color: UIColor) throws -> URL {
+                let parent = scratch.appendingPathComponent(folder, isDirectory: true)
+                try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+                let pdf = TestSupport.makePDFData(color: color)
+                return try TestSupport.writeSkin(info: info, files: ["art.pdf": pdf, "stick.pdf": pdf], in: parent)
+            }
+
+            func expectArtwork(in url: URL, channel: Channel) async throws {
+                let skin = try DeltaSkin(fileURL: url)
+                let image = try await skin.image(for: TestSupport.portrait)
+                let thumbnail = try await skin.thumbnail(for: TestSupport.portrait, maxDimension: 64)
+                let stick = try await skin.loadThumbstickImage(named: "stick.pdf")
+                #expect(dominantChannel(of: image) == channel)
+                #expect(dominantChannel(of: thumbnail) == channel)
+                #expect(dominantChannel(of: stick) == channel)
+            }
+
+            let first = try makeSkin(at: "first", color: .red)
+            let sibling = try makeSkin(at: "sibling", color: .green)
+            try await expectArtwork(in: first, channel: .red)
+            try await expectArtwork(in: sibling, channel: .green)
+            try await expectArtwork(in: first, channel: .red)
+
+            let replacement = try makeSkin(at: "replacement", color: .blue)
+            try FileManager.default.removeItem(at: first)
+            try FileManager.default.moveItem(at: replacement, to: first)
+            try await expectArtwork(in: first, channel: .blue)
+            try await expectArtwork(in: sibling, channel: .green)
+        }
+
         @Test("An exported directory skin renders the same artwork")
         func exportedDirectorySkinRenders() async throws {
             let scratch = try TestSupport.makeScratch()

@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 import ZIPFoundation
 import SkinKitCore
 
@@ -33,12 +34,19 @@ import SkinKitCore
 public struct DeltaSkinExporter {
     static let editedIdentifierSuffix = ".edited"
     private static let editedSourceKey = "skinKitEditedFrom"
+    private static let sourcePackageKey = "skinKitEditedSourcePackage"
 
     static func isLayoutEditsExport(_ skin: any DeltaSkinProtocol) -> Bool {
         // Earlier exports had no provenance. Their filename and name can also be
         // authored independently, so only same-name imports can replace them.
         guard let source = skin.jsonRepresentation[editedSourceKey] as? String else { return false }
         return !source.isEmpty && skin.identifier == source + editedIdentifierSuffix
+    }
+
+    static func shareEditedSource(_ first: any DeltaSkinProtocol, _ second: any DeltaSkinProtocol) -> Bool {
+        guard isLayoutEditsExport(first), isLayoutEditsExport(second),
+              let package = first.jsonRepresentation[sourcePackageKey] as? String, !package.isEmpty else { return false }
+        return package == second.jsonRepresentation[sourcePackageKey] as? String
     }
 
     /// Export a separate edited skin with `modifiedFrames` applied to the selected traits.
@@ -84,10 +92,29 @@ public struct DeltaSkinExporter {
 
     private static func editedJSON(for skin: any DeltaSkinProtocol) -> [String: Any] {
         var json = skin.jsonRepresentation
+        if isLayoutEditsExport(skin), let package = json[sourcePackageKey] as? String, !package.isEmpty {
+            // Editing an exported revision keeps its original source and installed identity.
+            return json
+        }
         json["identifier"] = skin.identifier + editedIdentifierSuffix
         json[editedSourceKey] = skin.identifier
+        json[sourcePackageKey] = sourcePackageFingerprint(for: skin.fileURL)
         json["name"] = "\(skin.name) (edited)"
         return json
+    }
+
+    static func sourcePackageFingerprint(for url: URL) -> String {
+        let source = url.resolvingSymlinksInPath()
+        let components = source.pathComponents
+        let key: String
+        if let bundle = components.lastIndex(where: { $0.hasSuffix(".app") }) {
+            key = "bundle:" + components[bundle...].joined(separator: "/")
+        } else if let docs = components.lastIndex(of: "Documents") {
+            key = "documents:" + components[components.index(after: docs)...].joined(separator: "/")
+        } else {
+            key = "file:" + source.path
+        }
+        return SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
     private static func applying(

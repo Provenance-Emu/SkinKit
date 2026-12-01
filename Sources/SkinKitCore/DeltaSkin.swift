@@ -13,6 +13,7 @@ public struct DeltaSkin: DeltaSkinProtocol {
 
     /// The raw dictionary from info.json
     private let rawDictionary: [String: Any]
+    private let infoIdentity: Int
 
     /// The options `info.json` was read under; part of the representation cache key.
     private let decodingOptions: DecodingOptions
@@ -57,6 +58,7 @@ public struct DeltaSkin: DeltaSkinProtocol {
         }
 
         (self.info, self.rawDictionary) = try Info.decodeWithRawDictionary(infoData, options: options)
+        self.infoIdentity = infoData.hashValue
 
         DLOG("Successfully loaded skin info: \(info.name)")
     }
@@ -344,7 +346,7 @@ public struct DeltaSkin: DeltaSkinProtocol {
         // both flag values share one entry.
         let altKey = traits.usesAltRepresentations && hasAltRepresentations ? "|alt" : ""
         // The options too: the same file read strictly and leniently can resolve to different items.
-        let cacheKey = "\(identifier)|\(fileURL.path)|o\(decodingOptions.rawValue)|\(traits.device.rawValue)-\(traits.displayType.rawValue)-\(traits.orientation.rawValue)-\(gameKey)\(altKey)"
+        let cacheKey = "\(identifier)|\(fileURL.path)|\(infoIdentity)|o\(decodingOptions.rawValue)|\(traits.device.rawValue)-\(traits.displayType.rawValue)-\(traits.orientation.rawValue)-\(gameKey)\(altKey)"
         if let cached = Self.cachedRepresentation(forKey: cacheKey) {
             return cached
         }

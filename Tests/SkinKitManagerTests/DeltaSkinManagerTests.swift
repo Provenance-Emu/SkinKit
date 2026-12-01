@@ -126,10 +126,59 @@ final class DeltaSkinManagerTests {
         try await manager.importSkin(from: revisedArchive)
 
         let revised = try #require(try await manager.skin(withIdentifier: editedID))
+        #expect(first.buttons(for: traits)?.first?.frame == firstFrame)
         #expect(revised.fileURL == first.fileURL)
         #expect(revised.buttons(for: traits)?.first?.frame == revisedFrame)
+
+        let lastFrame = frame.offsetBy(dx: 9, dy: 11)
+        let editedAgain = try await DeltaSkinExporter.export(skin: revised, traits: traits, modifiedFrames: [0: lastFrame])
+        defer { try? FileManager.default.removeItem(at: editedAgain) }
+        try await manager.importSkin(from: editedAgain)
+        let latest = try #require(try await manager.skin(withIdentifier: editedID))
+        #expect(latest.fileURL == first.fileURL)
+        #expect(latest.buttons(for: traits)?.first?.frame == lastFrame)
         #expect(try await manager.availablePackages().count == 2)
         #expect(try Data(contentsOf: installedOriginal) == originalBytes)
+    }
+
+    @Test("Edited source fingerprints are opaque and survive app-container moves")
+    func editorSourceFingerprintIsPortable() {
+        let first = URL(fileURLWithPath: "/host/a/Documents/DeltaSkins/one.deltaskin")
+        let moved = URL(fileURLWithPath: "/host/b/Documents/DeltaSkins/one.deltaskin")
+        let sibling = URL(fileURLWithPath: "/host/a/Documents/DeltaSkins/two.deltaskin")
+        let fingerprint = DeltaSkinExporter.sourcePackageFingerprint(for: first)
+        #expect(fingerprint.count == 64)
+        #expect(fingerprint.allSatisfy { $0.isHexDigit })
+        #expect(fingerprint == DeltaSkinExporter.sourcePackageFingerprint(for: moved))
+        #expect(fingerprint != DeltaSkinExporter.sourcePackageFingerprint(for: sibling))
+    }
+
+    @Test("Exports from separate same-identifier source packages retain independent revisions")
+    func editedExportsKeepSourcePackagesIndependent() async throws {
+        let first = try DeltaSkin(fileURL: TestSupport.zippedFixture("Backbone-NES", into: scratch, as: "first.deltaskin"))
+        let second = try DeltaSkin(fileURL: TestSupport.zippedFixture("Backbone-NES", into: scratch, as: "second.deltaskin"))
+        let traits = DeltaSkinTraits(device: .iphone, displayType: .standard, orientation: .landscape)
+        let frame = try #require(first.buttons(for: traits)?.first?.frame)
+        let firstEdit = frame.offsetBy(dx: 2, dy: 2)
+        let secondEdit = frame.offsetBy(dx: 4, dy: 4)
+        let revision = frame.offsetBy(dx: 6, dy: 6)
+        #expect(first.identifier == second.identifier)
+        let files = try await [
+            DeltaSkinExporter.export(skin: first, traits: traits, modifiedFrames: [0: firstEdit]),
+            DeltaSkinExporter.export(skin: second, traits: traits, modifiedFrames: [0: secondEdit]),
+            DeltaSkinExporter.export(skin: first, traits: traits, modifiedFrames: [0: revision])
+        ]
+        defer { for file in files { try? FileManager.default.removeItem(at: file) } }
+
+        let manager = makeManager()
+        for file in files { try await manager.importSkin(from: file) }
+
+        let installed = try await manager.availablePackages()
+        #expect(Set(installed.map { $0.fileURL.lastPathComponent }) == Set(files.prefix(2).map(\.lastPathComponent)))
+        let firstInstalled = try #require(installed.first { $0.fileURL.lastPathComponent == files[0].lastPathComponent })
+        let secondInstalled = try #require(installed.first { $0.fileURL.lastPathComponent == files[1].lastPathComponent })
+        #expect(firstInstalled.buttons(for: traits)?.first?.frame == revision)
+        #expect(secondInstalled.buttons(for: traits)?.first?.frame == secondEdit)
     }
 
     @Test("Importing another export replaces the edited skin and preserves the original")
@@ -176,7 +225,7 @@ final class DeltaSkinManagerTests {
         #expect(first.lastPathComponent != latest.lastPathComponent)
         let catalogInstall = try await manager.installCatalogSkin(from: latest, entry: catalog)
         #expect(catalogInstall?.identifier == editedIdentifier)
-        #expect(catalogInstall?.fileURL.lastPathComponent == earlierDirectory.lastPathComponent)
+        #expect(catalogInstall?.fileURL.lastPathComponent == duplicate.lastPathComponent)
 
         #expect(try await identifiers(manager) == [original.identifier, editedIdentifier])
         let updated = try #require(try await manager.skin(withIdentifier: editedIdentifier))
@@ -184,10 +233,10 @@ final class DeltaSkinManagerTests {
         #expect(try Data(contentsOf: installedOriginal) == originalBytes)
         let files = try FileManager.default.contentsOfDirectory(at: skinsDirectory, includingPropertiesForKeys: nil)
         #expect(files.filter { $0.pathExtension == "deltaskin" }.count == 2)
-        #expect(!FileManager.default.fileExists(atPath: SkinSystemOverrideRegistry.sidecarURL(for: duplicate).path))
+        #expect(!FileManager.default.fileExists(atPath: earlierDirectory.path))
         #expect(manager.overrideRegistry.readSidecar(for: updated.fileURL)?.catalogEntryId == catalog.id)
         #expect(matchingInstalledSkin(for: catalog, in: try await manager.availableSkins())?.fileURL == updated.fileURL)
-        let newSkinAtRetiredPath = try TestSupport.zippedFixture("N64-Test", into: scratch, as: duplicate.lastPathComponent)
+        let newSkinAtRetiredPath = try TestSupport.zippedFixture("N64-Test", into: scratch, as: earlierDirectory.lastPathComponent)
         try await manager.importSkin(from: newSkinAtRetiredPath)
         let unrelated = try #require(try await manager.skin(withIdentifier: "com.provenance.test.n64"))
         let unrelatedOverrides = await manager.overrideRegistry.systemCodes(for: unrelated)
@@ -412,6 +461,61 @@ final class DeltaSkinManagerTests {
         #expect(FileManager.default.fileExists(atPath: visible.path))
     }
 
+    @Test("Catalog entries sharing a filename and identifier have independent ownership")
+    func similarlyNamedCatalogInstallsKeepTheirOwnPackage() async throws {
+        let manager = makeManager()
+        let firstEntry = try TestSupport.entry(
+            id: "entry-a", name: "Catalog A", systems: ["gba"],
+            url: "https://example.com/a/shared.deltaskin"
+        )
+        let secondEntry = try TestSupport.entry(
+            id: "entry-b", name: "Catalog B", systems: ["sg1000"],
+            url: "https://example.com/b/shared.deltaskin"
+        )
+        let source = try TestSupport.zippedFixture("GBA-Test", into: scratch, as: "shared.deltaskin")
+
+        let first = try #require(try await manager.installCatalogSkin(from: source, entry: firstEntry))
+        let second = try #require(try await manager.installCatalogSkin(from: source, entry: secondEntry))
+        #expect(first.fileURL != second.fileURL)
+        #expect(first.identifier == second.identifier)
+        let secondData = try Data(contentsOf: second.fileURL)
+
+        let reimported = try #require(try await manager.installCatalogSkin(from: source, entry: firstEntry))
+        #expect(reimported.fileURL == first.fileURL)
+        let packages = try await manager.availablePackages()
+        #expect(packages.count == 2)
+        #expect(matchingInstalledSkin(for: firstEntry, in: packages)?.fileURL == first.fileURL)
+        #expect(matchingInstalledSkin(for: secondEntry, in: packages)?.fileURL == second.fileURL)
+        #expect(try Data(contentsOf: second.fileURL) == secondData)
+    }
+
+    @Test("Same-stem package types keep separate sidecars and independent deletion")
+    func sameStemPackagesKeepSeparateCatalogSidecars() async throws {
+        let manager = makeManager()
+        let firstEntry = try TestSupport.entry(
+            id: "sidecar-a", name: "Sidecar A", systems: ["gba"], url: "https://example.com/first.deltaskin"
+        )
+        let secondEntry = try TestSupport.entry(
+            id: "sidecar-b", name: "Sidecar B", systems: ["sg1000"], url: "https://example.com/second.manicskin"
+        )
+        let firstSource = try TestSupport.zippedFixture("GBA-Test", into: scratch, as: "shared.deltaskin")
+        let secondSource = try TestSupport.zippedFixture("GBA-Test", into: scratch, as: "shared.manicskin")
+        let first = try #require(try await manager.installCatalogSkin(from: firstSource, entry: firstEntry))
+        let legacySidecar = SkinSystemOverrideRegistry.sidecarURL(for: first.fileURL)
+        #expect(legacySidecar.lastPathComponent == "shared.skinmeta")
+        let second = try #require(try await manager.installCatalogSkin(from: secondSource, entry: secondEntry))
+        let secondSidecar = SkinSystemOverrideRegistry.sidecarURL(for: second.fileURL)
+        #expect(secondSidecar.lastPathComponent == "shared.manicskin.skinmeta")
+
+        let packages = try await manager.availablePackages()
+        #expect(matchingInstalledSkin(for: firstEntry, in: packages)?.fileURL == first.fileURL)
+        #expect(matchingInstalledSkin(for: secondEntry, in: packages)?.fileURL == second.fileURL)
+        try await manager.deleteSkin(at: second.fileURL)
+        #expect(!FileManager.default.fileExists(atPath: secondSidecar.path))
+        #expect(FileManager.default.fileExists(atPath: legacySidecar.path))
+        #expect(manager.overrideRegistry.readSidecar(for: first.fileURL)?.catalogEntryId == firstEntry.id)
+    }
+
     @Test("A catalog update can replace its own skin when the archive identifier changes")
     func catalogInstallReplacesPreviousIdentifier() async throws {
         let manager = makeManager()
@@ -458,6 +562,41 @@ final class DeltaSkinManagerTests {
             url: "https://example.com/replacement.deltaskin"
         )
         #expect(matchingInstalledSkin(for: fallback, in: [current])?.fileURL == current.fileURL)
+    }
+
+    @Test("An explicit rescan reloads sidecar changes written outside the registry")
+    func refreshReloadsExternallyChangedSidecar() async throws {
+        let manager = makeManager()
+        let source = try TestSupport.zippedFixture("GBA-Test", into: scratch, as: "local.deltaskin")
+        try await manager.importSkin(from: source)
+        let installed = try #require(try await manager.availablePackages().first)
+        let sidecarURL = SkinSystemOverrideRegistry.sidecarURL(for: installed.fileURL)
+        let first = try TestSupport.entry(
+            id: "external-a", name: "External A", systems: ["gba"], url: "https://example.com/a.deltaskin"
+        )
+        let second = try TestSupport.entry(
+            id: "external-b", name: "External B", systems: ["gba"], url: "https://example.com/b.deltaskin"
+        )
+
+        func writeSidecar(for entry: SkinCatalogEntry) throws {
+            let sidecar = SkinCatalogSidecar(
+                catalogEntryId: entry.id, skinIdentifier: installed.identifier, name: entry.name,
+                systems: entry.systems, gameTypeIdentifier: nil
+            )
+            try JSONEncoder().encode(sidecar).write(to: sidecarURL, options: .atomic)
+        }
+
+        #expect(matchingInstalledSkin(for: first, in: [installed]) == nil)
+        try writeSidecar(for: first)
+        await manager.reloadSkins()
+        #expect(matchingInstalledSkin(for: first, in: [installed])?.fileURL == installed.fileURL)
+        try writeSidecar(for: second)
+        await manager.reloadSkins()
+        #expect(matchingInstalledSkin(for: first, in: [installed]) == nil)
+        #expect(matchingInstalledSkin(for: second, in: [installed])?.fileURL == installed.fileURL)
+        try FileManager.default.removeItem(at: sidecarURL)
+        await manager.reloadSkins()
+        #expect(matchingInstalledSkin(for: second, in: [installed]) == nil)
     }
 
     @Test("Deleting a concurrently imported catalog skin leaves neither package nor sidecar")

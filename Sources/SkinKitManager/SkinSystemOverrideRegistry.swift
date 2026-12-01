@@ -192,9 +192,36 @@ public actor SkinSystemOverrideRegistry {
     /// (e.g. `cool-skin.deltaskin` → `cool-skin.skinmeta`).
     public static let sidecarPathExtension = "skinmeta"
 
-    /// Returns the sidecar file URL for a given skin package URL.
+    /// Returns the sidecar URL to write. Same-stem packages use their full filenames.
     public nonisolated static func sidecarURL(for skinFileURL: URL) -> URL {
+        let exact = exactSidecarURL(for: skinFileURL)
+        if FileManager.default.fileExists(atPath: exact.path) || !sameStemSiblings(of: skinFileURL).isEmpty {
+            return exact
+        }
+        return legacySidecarURL(for: skinFileURL)
+    }
+
+    private nonisolated static func exactSidecarURL(for skinFileURL: URL) -> URL {
+        skinFileURL.appendingPathExtension(sidecarPathExtension)
+    }
+
+    private nonisolated static func legacySidecarURL(for skinFileURL: URL) -> URL {
         skinFileURL.deletingPathExtension().appendingPathExtension(sidecarPathExtension)
+    }
+
+    private nonisolated static func sameStemSiblings(of skinFileURL: URL) -> [URL] {
+        let stem = skinFileURL.deletingPathExtension()
+        let allowed = DeltaSkinManager.Configuration.defaultSkinExtensions.union(["zip"])
+        return allowed.subtracting([skinFileURL.pathExtension.lowercased()]).compactMap { ext in
+            let candidate = stem.appendingPathExtension(ext)
+            return FileManager.default.fileExists(atPath: candidate.path) ? candidate : nil
+        }
+    }
+
+    nonisolated static func sidecarURLsForRemoval(for skinFileURL: URL) -> [URL] {
+        let exact = exactSidecarURL(for: skinFileURL)
+        if !sameStemSiblings(of: skinFileURL).isEmpty { return [exact] }
+        return [exact, legacySidecarURL(for: skinFileURL)]
     }
 
     // MARK: - Public API
@@ -343,9 +370,10 @@ public actor SkinSystemOverrideRegistry {
     /// Removes the sidecar (if present) and forgets any in-memory overrides
     /// associated with the skin.  Safe to call even when no sidecar exists.
     public func removeSidecar(for skinFileURL: URL, skinIdentifier _: String?) async {
-        let url = Self.sidecarURL(for: skinFileURL)
         withSidecarAccess {
-            _ = try? FileManager.default.removeItem(at: url)
+            for url in Self.sidecarURLsForRemoval(for: skinFileURL) {
+                try? FileManager.default.removeItem(at: url)
+            }
         }
         Self.clearCatalogLinks()
         forgetOverrides(for: skinFileURL)
@@ -372,7 +400,24 @@ public actor SkinSystemOverrideRegistry {
     /// Errors are swallowed (and logged) since a malformed sidecar should not
     /// prevent the rest of the skin system from functioning.
     nonisolated public func readSidecar(for skinFileURL: URL) -> SkinCatalogSidecar? {
-        let url = Self.sidecarURL(for: skinFileURL)
+        let exact = Self.exactSidecarURL(for: skinFileURL)
+        if FileManager.default.fileExists(atPath: exact.path) {
+            return decodeSidecar(at: exact)
+        }
+        guard let legacy = decodeSidecar(at: Self.legacySidecarURL(for: skinFileURL)) else { return nil }
+
+        // A legacy note can still identify the sole package without an exact note, or
+        // the only package with its recorded identifier. Leave ambiguous notes untouched.
+        for sibling in Self.sameStemSiblings(of: skinFileURL) {
+            let siblingExact = FileManager.default.fileExists(atPath: Self.exactSidecarURL(for: sibling).path)
+            guard !siblingExact else { continue }
+            guard let owner = legacy.skinIdentifier, let skin = try? DeltaSkin(fileURL: sibling),
+                  skin.identifier != owner else { return nil }
+        }
+        return legacy
+    }
+
+    private nonisolated func decodeSidecar(at url: URL) -> SkinCatalogSidecar? {
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
         do {
             let data = try Data(contentsOf: url)

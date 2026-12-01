@@ -77,11 +77,22 @@ extension UIKitSerial {
             #expect(fresh.cgImage?.height == 240)
             #expect(fresh.hasVisibleContent)
 
-            // Corrupt the existing asset without replacing its directory. A successful
-            // second load must use the persisted raster, not render the source again.
-            try Data("invalid artwork".utf8).write(to: url.appendingPathComponent(name))
+            // A cache hit reads the existing PNG without rewriting it.
+            let caches = try #require(FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first)
+            let cacheFolder = caches.appendingPathComponent("DeltaSkinImageCache", isDirectory: true)
+            let cacheFiles = try FileManager.default.contentsOfDirectory(at: cacheFolder, includingPropertiesForKeys: nil)
+            let stamp = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down) - 5)
+            for file in cacheFiles {
+                try FileManager.default.setAttributes([.modificationDate: stamp], ofItemAtPath: file.path)
+            }
             let reopened = try DeltaSkin(fileURL: url)
             let cached = try await reopened.thumbnail(for: TestSupport.portrait, maxDimension: 120)
+            let currentFiles = try FileManager.default.contentsOfDirectory(at: cacheFolder, includingPropertiesForKeys: nil)
+            #expect(Set(currentFiles) == Set(cacheFiles))
+            for file in currentFiles {
+                let attributes = try FileManager.default.attributesOfItem(atPath: file.path)
+                #expect(attributes[.modificationDate] as? Date == stamp)
+            }
             #expect(cached.size == CGSize(width: 60, height: 120))
             #expect(cached.scale == 2)
             #expect(cached.cgImage?.width == 120)
