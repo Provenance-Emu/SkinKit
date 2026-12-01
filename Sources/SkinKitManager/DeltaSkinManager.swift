@@ -137,6 +137,9 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
     /// safe to use off the MainActor.
     @Published public private(set) var loadedSkins: [any DeltaSkinProtocol] = []
 
+    /// Every scanned package, including separately named files with the same identifier.
+    @Published public private(set) var installedPackages: [any DeltaSkinProtocol] = []
+
     /// Set to true on MainActor *after* loadedSkins is populated for the first time.
     /// Callers that read `loadedSkins` directly should gate on this property rather
     /// than `hasScanned`, which is queue-confined and becomes true before the
@@ -199,7 +202,12 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
     /// Get all available skins
     /// - Parameter forceRescan: If true, forces a rescan even if skins are already loaded. Defaults to false.
     public func availableSkins(forceRescan: Bool = false) async throws -> [any DeltaSkinProtocol] {
-        ILOG("skins: availableSkins(forceRescan: \(forceRescan)) called")
+        Self.selectableSkins(from: try await availablePackages(forceRescan: forceRescan))
+    }
+
+    /// Get every installed package by file path, including packages with shared identifiers.
+    public func availablePackages(forceRescan: Bool = false) async throws -> [any DeltaSkinProtocol] {
+        ILOG("skins: availablePackages(forceRescan: \(forceRescan)) called")
         let skins = try await queue.asyncResult {
             // Only scan if we haven't scanned yet, or if forceRescan is true
             if !self.hasScanned || forceRescan || self.configuration.rescansOnEveryRead {
@@ -338,7 +346,7 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
         ILOG("skins: Found \(locations.count) locations to scan")
 
         // Use Set for O(1) lookup instead of O(n) contains check
-        var scannedSkinIdentifiers = Set<String>()
+        var scannedPackagePaths = Set<String>()
         var scannedSkins: [any DeltaSkinProtocol] = []
 
         for location in locations {
@@ -356,8 +364,7 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
                         // This is a .deltaskin directory, load it directly
                         ILOG("skins: Found skin directory: \(location.lastPathComponent)")
                         if let skin = try? loadSkinFromURLWithoutAdding(location) {
-                            if !scannedSkinIdentifiers.contains(skin.identifier) {
-                                scannedSkinIdentifiers.insert(skin.identifier)
+                            if scannedPackagePaths.insert(skin.fileURL.resolvingSymlinksInPath().path).inserted {
                                 scannedSkins.append(skin)
                                 ILOG("skins: Loaded skin '\(skin.name)' (identifier: \(skin.identifier))")
                             } else {
@@ -377,8 +384,7 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
                         for url in contents where isProbableSkinPackageInDirectory(url) {
                             ILOG("skins: Found skin file in directory: \(url.lastPathComponent)")
                             if let skin = try? loadSkinFromURLWithoutAdding(url) {
-                                if !scannedSkinIdentifiers.contains(skin.identifier) {
-                                    scannedSkinIdentifiers.insert(skin.identifier)
+                                if scannedPackagePaths.insert(skin.fileURL.resolvingSymlinksInPath().path).inserted {
                                     scannedSkins.append(skin)
                                     ILOG("skins: Loaded skin '\(skin.name)' (identifier: \(skin.identifier))")
                                 } else {
@@ -393,8 +399,7 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
                     // This is a .deltaskin or .manicskin file (archive)
                     ILOG("skins: Found skin archive file: \(location.lastPathComponent)")
                     if let skin = try? loadSkinFromURLWithoutAdding(location) {
-                        if !scannedSkinIdentifiers.contains(skin.identifier) {
-                            scannedSkinIdentifiers.insert(skin.identifier)
+                        if scannedPackagePaths.insert(skin.fileURL.resolvingSymlinksInPath().path).inserted {
                             scannedSkins.append(skin)
                             ILOG("skins: Loaded skin '\(skin.name)' from archive (identifier: \(skin.identifier))")
                         } else {
@@ -410,6 +415,9 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
                 continue
             }
         }
+
+        // Retire any lookups made against an earlier snapshot while scanning.
+        SkinSystemOverrideRegistry.clearCatalogLinks()
 
         // Log results
         ILOG("skins: Scan complete. Found \(scannedSkins.count) total skins. Available skins by type:")
@@ -447,11 +455,17 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
         }
     }
 
+    private static func selectableSkins(from packages: [any DeltaSkinProtocol]) -> [any DeltaSkinProtocol] {
+        var identifiers = Set<String>()
+        return packages.filter { identifiers.insert($0.identifier).inserted }
+    }
+
     @MainActor
     func publishScannedSkins(_ skins: [any DeltaSkinProtocol], generation: Int) {
         guard generation > lastAppliedGeneration else { return }
         lastAppliedGeneration = generation
-        loadedSkins = skins
+        installedPackages = skins
+        loadedSkins = Self.selectableSkins(from: skins)
         skinsAreLoaded = true
     }
 
@@ -479,7 +493,8 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
         dispatchPrecondition(condition: .onQueue(queue))
         let skin = try loadSkinFromURLWithoutAdding(url)
         // Update lastScannedSkins synchronously so callers see it immediately
-        if !lastScannedSkins.contains(where: { $0.identifier == skin.identifier }) {
+        let path = skin.fileURL.resolvingSymlinksInPath().path
+        if !lastScannedSkins.contains(where: { $0.fileURL.resolvingSymlinksInPath().path == path }) {
             lastScannedSkins.append(skin)
         }
         // Mark as having skins available so fast-path lookups work correctly.
@@ -559,7 +574,7 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
     private func rebuildAndPersistSkinPathIndex(from skins: [any DeltaSkinProtocol]) {
         dispatchPrecondition(condition: .onQueue(queue))
         var map: [String: String] = [:]
-        for skin in skins {
+        for skin in skins where map[skin.identifier] == nil {
             map[skin.identifier] = skin.fileURL.path
         }
         pathIndexByIdentifier = map
@@ -626,15 +641,16 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
         ILOG("skins: Starting skin import from: \(url.path)")
         defer { DeltaSkin.clearRepresentationCache() }
 
-        let (visible, changedMetadataPaths, scannedSkins, generation) = try await queue.asyncResult { [self] in
+        let (installed, changedMetadataPaths, scannedSkins, generation) = try await queue.asyncResult { [self] in
             let skinsDir = try self.skinsDirectory
             let (installedURL, retired) = try installSkin(from: url, in: skinsDir, catalogEntryId: catalogEntryId)
             let installed = try loadSkinFromURLWithoutAdding(installedURL)
+            updateCatalogMetadata?(installed)
             try self.scanForSkins()
-            let visible = lastScannedSkins.first { $0.identifier == installed.identifier } ?? installed
-            updateCatalogMetadata?(visible)
-            let changedMetadataPaths = updateCatalogMetadata == nil ? retired : retired + [visible.fileURL]
-            return (visible, changedMetadataPaths, self.lastScannedSkins, self.scanGeneration)
+            let installedPath = installedURL.resolvingSymlinksInPath().path
+            let scanned = lastScannedSkins.first { $0.fileURL.resolvingSymlinksInPath().path == installedPath } ?? installed
+            let changedMetadataPaths = updateCatalogMetadata == nil ? retired : retired + [scanned.fileURL]
+            return (scanned, changedMetadataPaths, self.lastScannedSkins, self.scanGeneration)
         }
         for url in changedMetadataPaths {
             await overrideRegistry.forgetOverrides(for: url)
@@ -643,7 +659,7 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
         // Apply to loadedSkins synchronously on MainActor so callers see the
         // new skin immediately (no fire-and-forget race).
         await publishScannedSkins(scannedSkins, generation: generation)
-        return visible
+        return installed
     }
 
     private func installSkin(from source: URL, in directory: URL, catalogEntryId: String?) throws -> (URL, [URL]) {
@@ -780,19 +796,30 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
     /// Check if a skin can be deleted (i.e., it's in the skins directory and not bundled)
     public func isDeletable(_ skin: any DeltaSkinProtocol) -> Bool {
         guard let skinsDir = try? skinsDirectory else { return false }
-        return skin.fileURL.path.contains(skinsDir.path)
+        let root = skinsDir.resolvingSymlinksInPath().path
+        return skin.fileURL.resolvingSymlinksInPath().path.hasPrefix(root.hasSuffix("/") ? root : root + "/")
     }
 
     /// Delete a skin by its identifier.
     /// After this method returns, `loadedSkins` is guaranteed to reflect the deletion.
     public func deleteSkin(_ identifier: String) async throws {
+        try await deleteSkin { $0.identifier == identifier }
+    }
+
+    /// Delete the installed package at this file URL, even if its identifier is shared.
+    public func deleteSkin(at fileURL: URL) async throws {
+        let path = fileURL.resolvingSymlinksInPath().path
+        try await deleteSkin { $0.fileURL.resolvingSymlinksInPath().path == path }
+    }
+
+    private func deleteSkin(matching matches: @escaping @Sendable (any DeltaSkinProtocol) -> Bool) async throws {
         defer { DeltaSkin.clearRepresentationCache() }
         /// Captured outside the queue closure so we can drop the catalog sidecar
         /// after the queue work completes (the registry is an actor).
         var deletedSkinURL: URL?
         let (scannedSkins, generation) = try await queue.asyncResult { [self] in
             // Find the skin (use lastScannedSkins for immediate access on this queue)
-            guard let skin = self.lastScannedSkins.first(where: { $0.identifier == identifier }) else {
+            guard let skin = self.lastScannedSkins.first(where: matches) else {
                 throw DeltaSkinError.notFound
             }
 

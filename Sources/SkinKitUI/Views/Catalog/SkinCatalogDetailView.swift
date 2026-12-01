@@ -148,7 +148,7 @@ public struct SkinCatalogDetailView: View {
             // onAppear if it was triggered lazily).
             if loaded, store == nil { Task { await checkIfAlreadyInstalled() } }
         }
-        .onChange(of: skinManager.loadedSkins.count) { _, _ in
+        .onChange(of: skinManager.installedPackages.count) { _, _ in
             // Re-check after subsequent imports or rescans so the
             // installed state stays accurate even when skinsAreLoaded
             // was already true.
@@ -173,7 +173,7 @@ public struct SkinCatalogDetailView: View {
         // Offer Send to RetroArch once the skin is installed (also right after the download finishes).
         .task(id: downloadState) {
             guard store == nil, downloadState == .installed else { retroArchCandidate = nil; return }
-            let skins = (try? await skinManager.availableSkins()) ?? []
+            let skins = (try? await skinManager.availablePackages()) ?? []
             if let skin = matchingInstalledSkin(for: entry, in: skins), RetroArchSendAvailability.isSupported(skin: skin) {
                 retroArchCandidate = RetroArchSendItem(skin: skin)
             } else {
@@ -837,7 +837,7 @@ public struct SkinCatalogDetailView: View {
         // Only override when we haven't already started a download/install.
         guard downloadState == .idle else { return }
 
-        let skins = (try? await skinManager.availableSkins()) ?? []
+        let skins = (try? await skinManager.availablePackages()) ?? []
         let installed = isCatalogSkinInstalled(entry, in: skins)
         await MainActor.run {
             if installed, self.downloadState == .idle {

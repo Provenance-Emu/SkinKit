@@ -26,7 +26,7 @@ struct PagedSkinTestView: View {
 
     var body: some View {
         TabView(selection: $selectedIndex) {
-            ForEach(Array(skins.enumerated()), id: \.element.identifier) { index, skin in
+            ForEach(Array(skins.enumerated()), id: \.element.fileURL) { index, skin in
                 DeltaSkinTestView(skin: skin)
                     .tag(index)
             }

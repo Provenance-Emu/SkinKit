@@ -43,8 +43,16 @@ public struct DeltaSkinExporter {
         // are still available when an older archive has kept its original filename.
         guard skin.identifier.hasSuffix(editedIdentifierSuffix), skin.name.hasSuffix(" (edited)") else { return false }
         let stem = skin.fileURL.deletingPathExtension().lastPathComponent
-        let suffix = stem.suffix(8)
-        return suffix.count == 8 && suffix.allSatisfy { $0.isHexDigit } && stem.dropLast(8).hasSuffix("-edited-")
+        func hasGeneratedSuffix(_ value: Substring) -> Bool {
+            let hash = value.suffix(8)
+            return hash.count == 8 && hash.allSatisfy { $0.isHexDigit } && value.dropLast(8).hasSuffix("-edited-")
+        }
+        if hasGeneratedSuffix(stem[...]) { return true }
+        guard let separator = stem.lastIndex(of: "-"),
+              let collisionNumber = Int(stem[stem.index(after: separator)...]),
+              collisionNumber >= 2,
+              stem[stem.index(after: separator)...] == String(collisionNumber) else { return false }
+        return hasGeneratedSuffix(stem[..<separator])
     }
 
     /// Create a new .deltaskin file with `modifiedFrames` applied.

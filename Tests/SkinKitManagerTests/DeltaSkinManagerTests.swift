@@ -246,13 +246,15 @@ final class DeltaSkinManagerTests {
         }
     }
 
-    @Test("A marked export updates a legacy layout export but preserves an ordinary package with the same identifier")
-    func reimportRecognizesLegacyEditedExport() async throws {
+    @Test("A marked export updates a legacy layout export but preserves an ordinary package with the same identifier",
+          arguments: ["", "-2"])
+    func reimportRecognizesLegacyEditedExport(collisionSuffix: String) async throws {
         let original = try DeltaSkin(fileURL: TestSupport.fixtureURL("GBA-Test"))
         let edits = DeltaSkinLayoutEdits(editsDirectory: scratch.appendingPathComponent("edits"))
         let exported = try await DeltaSkinExporter.export(skin: original, layoutEdits: edits)
         defer { try? FileManager.default.removeItem(at: exported) }
-        let legacy = scratch.appendingPathComponent(exported.lastPathComponent, isDirectory: true)
+        let legacyName = exported.deletingPathExtension().lastPathComponent + collisionSuffix + ".deltaskin"
+        let legacy = scratch.appendingPathComponent(legacyName, isDirectory: true)
         try FileManager.default.unzipItem(at: exported, to: legacy)
         let legacyInfo = legacy.appendingPathComponent("info.json")
         var info = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: legacyInfo)) as? [String: Any])
@@ -275,8 +277,8 @@ final class DeltaSkinManagerTests {
         #expect(updated.jsonRepresentation["skinKitEditedFrom"] as? String == original.identifier)
     }
 
-    @Test("Catalog metadata follows the package visible after a duplicate import")
-    func catalogInstallUsesVisiblePackage() async throws {
+    @Test("Catalog metadata follows the installed package when it shares a bundled identifier")
+    func catalogInstallUsesInstalledPackage() async throws {
         // The configured skin is listed first, just as a bundle skin would be.
         let visible = try TestSupport.zippedFixture("GBA-Test", into: scratch, as: "existing.deltaskin")
         let manager = makeManager(bundled: [visible])
@@ -286,8 +288,25 @@ final class DeltaSkinManagerTests {
             url: "https://example.com/other-catalog-id.deltaskin"
         )
         let installed = try await manager.installCatalogSkin(from: download, entry: entry)
-        #expect(installed?.fileURL == visible)
-        #expect(manager.overrideRegistry.readSidecar(for: visible)?.catalogEntryId == entry.id)
+        let installedURL = skinsDirectory.appendingPathComponent(download.lastPathComponent).resolvingSymlinksInPath()
+        let bundledURL = visible.resolvingSymlinksInPath()
+        let selectable = try await manager.availableSkins()
+        let packages = try await manager.availablePackages()
+        #expect(installed?.fileURL.resolvingSymlinksInPath() == installedURL)
+        #expect(manager.overrideRegistry.readSidecar(for: installedURL)?.catalogEntryId == entry.id)
+        #expect(manager.overrideRegistry.readSidecar(for: visible) == nil)
+        #expect(selectable.map { $0.fileURL.resolvingSymlinksInPath() } == [bundledURL])
+        #expect(packages.map { $0.fileURL.resolvingSymlinksInPath() } == [bundledURL, installedURL])
+        let published = await manager.installedPackages
+        #expect(published.map { $0.fileURL.resolvingSymlinksInPath() } == [bundledURL, installedURL])
+        #expect(matchingInstalledSkin(for: entry, in: packages)?.fileURL.resolvingSymlinksInPath() == installedURL)
+
+        let reopened = makeManager(bundled: [visible])
+        #expect(try await reopened.skin(withIdentifier: "com.provenance.test.gba")?.fileURL == visible)
+        try await manager.deleteSkin(at: installedURL)
+        #expect(try await manager.availablePackages().map(\.fileURL) == [visible])
+        #expect(manager.overrideRegistry.readSidecar(for: installedURL) == nil)
+        #expect(FileManager.default.fileExists(atPath: visible.path))
     }
 
     @Test("A catalog update can replace its own skin when the archive identifier changes")
@@ -308,6 +327,34 @@ final class DeltaSkinManagerTests {
         #expect(try await identifiers(manager) == ["com.provenance.test.n64"])
         let installed = try #require(updatedInstall)
         #expect(manager.overrideRegistry.readSidecar(for: installed.fileURL)?.skinIdentifier == installed.identifier)
+    }
+
+    @Test("Matching an old scan cannot attach its sidecar to a replacement identifier at the same path")
+    func catalogLinksAreScopedToPackageIdentifier() async throws {
+        let manager = makeManager()
+        let oldEntry = try TestSupport.entry(
+            id: "original-entry", name: "Original Skin", systems: ["gba"],
+            url: "https://example.com/original.deltaskin"
+        )
+        let original = try TestSupport.zippedFixture("GBA-Test", into: scratch, as: "package.deltaskin")
+        let installed = try await manager.installCatalogSkin(from: original, entry: oldEntry)
+        let oldSkin = try #require(installed)
+        let replacement = try TestSupport.zippedFixture("N64-Test", into: scratch, as: "replacement.deltaskin")
+        try FileManager.default.removeItem(at: oldSkin.fileURL)
+        try FileManager.default.copyItem(at: replacement, to: oldSkin.fileURL)
+
+        let packages = try await manager.availablePackages(forceRescan: true)
+        let current = try #require(packages.first)
+        #expect(current.fileURL == oldSkin.fileURL)
+        #expect(current.identifier != oldSkin.identifier)
+        // Model a view still rendering the previous scan as the new snapshot is applied.
+        #expect(matchingInstalledSkin(for: oldEntry, in: [oldSkin]) != nil)
+        #expect(matchingInstalledSkin(for: oldEntry, in: [current]) == nil)
+        let fallback = try TestSupport.entry(
+            id: current.identifier, name: "Replacement", systems: ["n64"],
+            url: "https://example.com/replacement.deltaskin"
+        )
+        #expect(matchingInstalledSkin(for: fallback, in: [current])?.fileURL == current.fileURL)
     }
 
     @Test("Deleting a concurrently imported catalog skin leaves neither package nor sidecar")

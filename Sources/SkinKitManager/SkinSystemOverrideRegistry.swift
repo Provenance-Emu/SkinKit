@@ -507,13 +507,19 @@ struct CatalogMatchIndex {
 /// Memoize sidecar identity during catalog rendering, where the same installed skins
 /// are compared with many entries. Sidecar writes and scans drop the memoized results.
 private final class CatalogSidecarLinkCache: @unchecked Sendable {
+    private struct Key: Hashable {
+        let url: URL
+        let identifier: String
+    }
+
     private let lock = NSLock()
-    private var entryIds: [URL: String] = [:]
+    private var entryIds: [Key: String] = [:]
 
     func entryId(for skin: any DeltaSkinProtocol) -> String? {
         let url = skin.fileURL.standardizedFileURL
+        let key = Key(url: url, identifier: skin.identifier)
         return lock.withLock {
-            if let entryId = entryIds[url] { return entryId.isEmpty ? nil : entryId }
+            if let entryId = entryIds[key] { return entryId.isEmpty ? nil : entryId }
             let sidecar = SkinSystemOverrideRegistry.shared.readSidecar(for: url)
             let entryId: String?
             if let sidecar, sidecar.skinIdentifier == nil || sidecar.skinIdentifier == skin.identifier {
@@ -521,7 +527,7 @@ private final class CatalogSidecarLinkCache: @unchecked Sendable {
             } else {
                 entryId = nil
             }
-            entryIds[url] = entryId ?? ""
+            entryIds[key] = entryId ?? ""
             return entryId
         }
     }

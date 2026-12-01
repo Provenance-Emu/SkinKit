@@ -22,7 +22,7 @@ struct DeltaSkinPreviewView: View {
         self.initialSkin = initialSkin
         self.device = device
         self.displayType = displayType
-        if let index = skins.firstIndex(where: { $0.identifier == initialSkin.identifier }) {
+        if let index = skins.firstIndex(where: { $0.fileURL == initialSkin.fileURL }) {
             _selectedIndex = State(initialValue: index)
         }
     }
@@ -124,7 +124,7 @@ struct DeltaSkinPreviewView: View {
         }
         .fullScreenCover(isPresented: $showFullscreen) {
             TabView(selection: $selectedIndex) {
-                ForEach(Array(skins.enumerated()), id: \.element.identifier) { index, skin in
+                ForEach(Array(skins.enumerated()), id: \.element.fileURL) { index, skin in
                     DeltaSkinFullscreenPreview(
                         skin: skin,
                         traits: makeTraits(orientation: .portrait),

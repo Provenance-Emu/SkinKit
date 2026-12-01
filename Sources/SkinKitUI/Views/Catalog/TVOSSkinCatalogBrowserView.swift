@@ -328,7 +328,7 @@ public struct TVOSSkinCatalogBrowserView: View {
         FollowShelfKey(
             followed: followStore.followedSlugs,
             seenThrough: followStore.shelfSeenThrough,
-            installedCount: skinManager.loadedSkins.count,
+            installedCount: skinManager.installedPackages.count,
             skinsAreLoaded: skinManager.skinsAreLoaded,
             creatorCount: creatorIndex?.creators.count ?? -1,
             isLoading: isLoading,
@@ -350,7 +350,7 @@ public struct TVOSSkinCatalogBrowserView: View {
             creators: creatorIndex,
             store: followStore,
             policy: storePolicy,
-            loadedSkins: skinManager.loadedSkins
+            loadedSkins: skinManager.installedPackages
         )
     }
 
@@ -429,7 +429,7 @@ public struct TVOSSkinCatalogBrowserView: View {
                         switch design {
                         case .line(let line, let layouts):
                             SkinCatalogLineLink(line: line, layouts: layouts, isInstalled: { layout in
-                                layout.members.contains { isCatalogSkinInstalled($0, in: skinManager.loadedSkins) }
+                                layout.members.contains { isCatalogSkinInstalled($0, in: skinManager.installedPackages) }
                             }) { layout in
                                 catalogDetailDestination(for: layout)
                             }

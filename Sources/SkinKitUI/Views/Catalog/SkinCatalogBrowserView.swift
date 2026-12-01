@@ -674,7 +674,7 @@ public struct SkinCatalogBrowserView: View {
         FollowShelfKey(
             followed: followStore.followedSlugs,
             seenThrough: followStore.shelfSeenThrough,
-            installedCount: skinManager.loadedSkins.count,
+            installedCount: skinManager.installedPackages.count,
             skinsAreLoaded: skinManager.skinsAreLoaded,
             creatorCount: creatorIndex?.creators.count ?? -1,
             isLoading: isLoading,
@@ -697,7 +697,7 @@ public struct SkinCatalogBrowserView: View {
             creators: creatorIndex,
             store: followStore,
             policy: storePolicy,
-            loadedSkins: skinManager.loadedSkins
+            loadedSkins: skinManager.installedPackages
         )
     }
 
@@ -841,7 +841,7 @@ public struct SkinCatalogBrowserView: View {
     /// Delegates to the shared `isCatalogSkinInstalled` helper so the
     /// matching logic is defined in one place.
     private func isSkinInstalled(_ entry: SkinCatalogEntry) -> Bool {
-        isCatalogSkinInstalled(entry, in: skinManager.loadedSkins)
+        isCatalogSkinInstalled(entry, in: skinManager.installedPackages)
     }
 
     // MARK: - Data Loading

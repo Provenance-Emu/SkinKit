@@ -115,7 +115,7 @@ struct SkinPreviewCell: View {
             Button("Delete", role: .destructive) {
                 Task {
                     do {
-                        try await manager.deleteSkin(skin.identifier)
+                        try await manager.deleteSkin(at: skin.fileURL)
                     } catch {
                         deleteError = error
                         showingErrorAlert = true
@@ -181,10 +181,9 @@ struct SkinPreviewCell: View {
         thumbnailTask = nil
 
         let traits = previewTraits
-        let cacheKey = SkinPreviewThumbnailCache.key(for: skin.identifier, traits: traits)
+        let cacheKey = SkinPreviewThumbnailCache.key(for: "\(skin.fileURL.path)|\(skin.identifier)", traits: traits)
 
-        // Fast path: use SkinSelectionPreviewCell's shared cache. Whatever was stored is the best
-        // render there is; re-checking it for visible content only re-rendered thin artwork forever.
+        // Keep thumbnails distinct when independently installed packages share an identifier.
         if let cached = SkinPreviewThumbnailCache.shared.thumbnail(forKey: cacheKey) {
             thumbnailImage = cached
             isLoadingThumbnail = false
