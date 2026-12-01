@@ -110,7 +110,7 @@ public struct DeltaSkinFullscreenPagerView: View {
                 // The current page's themes. Choosing one redraws that page's `DeltaSkinView` in place.
                 if showControls, !currentSkin.availableThemes.isEmpty {
                     DeltaSkinThemePickerView(skin: currentSkin)
-                        .id(currentSkin.identifier)
+                        .id(currentSkin.fileURL)
                         .padding(.vertical, 12)
                         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
                         .padding(.horizontal)

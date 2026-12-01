@@ -1407,7 +1407,7 @@ struct SkinSelectionPreviewCell: View {
 
     private var cacheKey: String {
         _ = themeRevision  // re-evaluate the key (which reads the stored theme) when the theme changes
-        return SkinPreviewThumbnailCache.key(for: skin.identifier, traits: previewTraits)
+        return SkinPreviewThumbnailCache.key(for: skin.identifier, traits: previewTraits, packageURL: skin.fileURL)
     }
 
     private func loadThumbnail() async {
