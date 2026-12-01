@@ -95,6 +95,21 @@ extension UIKitSerial {
             #expect(image == nil)
         }
 
+        @Test("PDF data with a preamble still renders")
+        func pdfWithPreambleRenders() throws {
+            var prefixedPDF = Data("Skin artwork\n".utf8)
+            prefixedPDF.append(pdfData)
+            let image = try #require(UIImage(pdfData: prefixedPDF))
+            #expect(image.hasVisibleContent)
+        }
+
+        @Test("Non-PDF data with a late PDF marker returns nil")
+        func latePDFMarkerReturnsNil() {
+            var garbage = Data(repeating: 0, count: 1024)
+            garbage.append(contentsOf: "%PDF-".utf8)
+            #expect(UIImage(pdfData: garbage) == nil)
+        }
+
         @Test("A non-zero media box origin still draws visible pixels")
         func nonZeroMediaBoxOriginIsVisible() throws {
             let data = NSMutableData()
