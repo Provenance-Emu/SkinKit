@@ -1,0 +1,41 @@
+name: Hosted Codex repair
+on:
+  push:
+    branches: [codex/hosted-repair]
+  schedule:
+    - cron: '17,47 * * * *'
+  workflow_dispatch:
+    inputs:
+      repository:
+        description: Optional repository name in Provenance-Emu
+        type: string
+      pr:
+        description: Optional PR number within the selected repository
+        type: string
+      dry_run:
+        description: List candidates without running Codex
+        type: boolean
+        default: false
+
+permissions:
+  actions: read
+  checks: read
+  contents: read
+  issues: read
+  pull-requests: read
+  statuses: read
+
+concurrency:
+  group: hosted-codex-repair
+  cancel-in-progress: false
+
+jobs:
+  repair:
+    uses: Provenance-Emu/.github/.github/workflows/repair-ci.yml@03ea126d0ff44ebdfd86d38bc3eb0333ca2cadb5
+    with:
+      toolkit_ref: 03ea126d0ff44ebdfd86d38bc3eb0333ca2cadb5
+      repository: ${{ github.event_name == 'push' && 'Provenance' || inputs.repository }}
+      pr: ${{ github.event_name == 'push' && '3518' || inputs.pr }}
+      dry_run: ${{ inputs.dry_run || false }}
+    secrets:
+      openai_api_key: ${{ secrets.OPENAI_API_KEY }}
