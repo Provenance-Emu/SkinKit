@@ -40,6 +40,33 @@ archives with the original format 2 source, a preview, and per-trait PDF artwork
 It writes the base and selectable layouts for each listed game type. Use an
 empty output directory to keep the numbered archives separate from earlier bakes.
 
+## Bezel screen effects
+
+Keep the saved `TVBezelScreenEffect` optional. When unset, use the existing
+`TVBezelScene.key` and `TVBezelScene.make` overloads with `lightsRoom:` and `flatGlass:`.
+For example, iFly can continue passing its external shader toggle to `flatGlass:`.
+For a saved choice, pass `screenEffect:` to both calls and use the scene's `screenInput`
+to select the frame sent into the compositor. For plain or image artwork, call
+`bezel.screenInput(for:)` to make the same frame choice.
+
+| Choice | Frame supplied by the host |
+| --- | --- |
+| `.none` | Raw game video. |
+| `.builtin` | Video with the TV's suggested look applied once, or raw video if the look is unavailable. A standalone preset applies its own look to raw video. |
+| `.passthrough` | Video already filtered by the host's Metal or slang pipeline. |
+
+None and Passthrough use flat glass. The six catalogued standalone presets share
+the `BORDER` and `LAYER2` textures with the [uBorder artwork compositor](https://github.com/libretro/slang-shaders/blob/e97ef5526d72835f12f298c1f255faf7703dfc01/bezel/uborder/preset_tools/append-uborder-bezel-reflections.slangp).
+SkinKit uses that compositor for those two modes and carries over the frame
+settings. Animated room spill is unavailable on this path. Standalone Builtin
+and the unset choice retain the original chain and its effects. For TVs with
+separate cabinet artwork, explicit modes also use the artwork compositor, so
+animated room spill is available through the unset choice.
+
+If the artwork compositor is unavailable or a standalone preset's artwork has no
+verified fallback, `make` returns `nil` for None and Passthrough. Hosts can then
+use their plain artwork path where available and keep the selected frame input.
+
 ## Prebuilt XCFrameworks
 
 A version tag resolves to prebuilt XCFrameworks: the tag's `Package.swift` is one
