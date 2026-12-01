@@ -173,15 +173,18 @@ public struct Skin2SkinView: View {
                     let blend = blendedLayout(resolution, at: now)
                     layers(blend ?? resolution, states: drawnStates(at: now), cached: blend == nil)
                 }
+                #if os(iOS)
+                .overlay(
+                    Skin2TouchSurface(tester: tester, onSnapshot: { apply($0, tester: tester, resolution: resolution) },
+                                      onReleaseAll: onReleaseAll)
+                )
+                .overlay(handleAccessibility(resolution, tester: tester))
+                .allowsHitTesting(!usesPanelFocus)
+                .accessibilityHidden(usesPanelFocus)
+                #endif
                 .overlay {
                     if usesPanelFocus {
                         Skin2PanelFocusOverlay(tester: tester, resolution: resolution, onInput: onInput) { toggle($0, from: resolution) }
-                    } else {
-                        #if os(iOS)
-                        Skin2TouchSurface(tester: tester, onSnapshot: { apply($0, tester: tester, resolution: resolution) },
-                                          onReleaseAll: onReleaseAll)
-                            .overlay(handleAccessibility(resolution, tester: tester))
-                        #endif
                     }
                 }
                 .task(id: key) { onLayout?(resolution) }
