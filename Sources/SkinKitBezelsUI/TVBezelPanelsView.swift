@@ -62,8 +62,10 @@ public struct TVBezelPanelsView: View {
         let canvas = layout.canvas ?? bezel.image?.size ?? TVBezelArtwork.canvas
         let frame = layout.artworkFrame
         let canMount = content?.canMount == true && canvas.width > 0 && canvas.height > 0
+            && frame.width > 0 && frame.height > 0
         ZStack {
             if let content, canMount {
+                let scale = Skin2Size(width: frame.width / canvas.width, height: frame.height / canvas.height)
                 Skin2SkinView(
                     document: content.document, device: .tv, displayType: .standard, flags: flags,
                     asset: content.asset, onInput: configuration.onInput, onReleaseAll: configuration.onReleaseAll,
@@ -71,11 +73,11 @@ public struct TVBezelPanelsView: View {
                     capabilities: configuration.capabilities, pictures: configuration.pictures,
                     skinIdentifier: content.document.identifier, onProvidedChange: configuration.onProvidedChange,
                     extendsIntoSafeArea: false, assetIdentity: content.assetIdentity, displayPanelsOnly: true,
-                    focusPanelControls: configuration.focusControls
+                    focusPanelControls: configuration.focusControls, mountedScale: scale
                 )
                 .id(MountID(identifier: content.document.identifier, isOverride: configuration.content != nil))
                 .frame(width: canvas.width, height: canvas.height)
-                .scaleEffect(x: frame.width / canvas.width, y: frame.height / canvas.height)
+                .scaleEffect(x: scale.width, y: scale.height)
                 .position(x: frame.midX, y: frame.midY)
             }
         }

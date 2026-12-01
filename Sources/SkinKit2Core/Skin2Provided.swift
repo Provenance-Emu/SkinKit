@@ -42,33 +42,34 @@ public struct Skin2Provided: Equatable, Sendable {
 
     /// `opened` is the same layout with every reachable closed shelf (`closed`) open; only nodes of those shelves
     /// are read from it.
-    init(_ resolution: Skin2Resolution, opened: Skin2Resolution?, closed: Set<String>) {
+    init(_ resolution: Skin2Resolution, opened: Skin2Resolution?, closed: Set<String>, mountedScale: Skin2Size) {
         self = .none
         for panel in resolution.panels { panels[panel.panel.name] = panel.isOpen }
-        collect(resolution.root, opacity: 1, in: resolution.environment, only: nil)
-        if let opened { collect(opened.root, opacity: 1, in: opened.environment, only: closed) }
+        collect(resolution.root, opacity: 1, in: resolution.environment, only: nil, scale: mountedScale)
+        if let opened { collect(opened.root, opacity: 1, in: opened.environment, only: closed, scale: mountedScale) }
     }
 
     private static let tolerance = 0.0001
 
-    private static func fits(_ frame: Skin2Rect, minimum: Skin2Size, in canvas: Skin2Rect) -> Bool {
+    static func fits(_ frame: Skin2Rect, minimum: Skin2Size, in canvas: Skin2Rect) -> Bool {
         frame.width >= minimum.width - tolerance && frame.height >= minimum.height - tolerance
             && canvas.outset(Skin2Insets(top: tolerance, left: tolerance, bottom: tolerance, right: tolerance)).contains(frame)
     }
 
-    private mutating func collect(_ r: Skin2ResolvedNode, opacity above: Double, in environment: Skin2Environment, only: Set<String>?) {
+    private mutating func collect(_ r: Skin2ResolvedNode, opacity above: Double, in environment: Skin2Environment, only: Set<String>?, scale: Skin2Size) {
         let opacity = above * r.opacity
         let counts = only.map { names in r.panelName.map(names.contains) ?? false } ?? true
         if counts, !r.node.duplicate {
+            let canvas = environment.canvasRect.scaled(by: scale)
             if r.node.isAccessoryScreen, let source = r.node.source,
                environment.capabilities.contains(Skin2Capabilities.picture(source)), opacity > Self.minimumOpacity,
-               Self.fits(r.frame, minimum: Self.minimumPicture, in: environment.canvasRect) {
+               Self.fits(r.frame.scaled(by: scale), minimum: Self.minimumPicture, in: canvas) {
                 pictures.insert(source)
             }
-            if let hit = r.hitFrame, Self.fits(hit, minimum: Self.minimumControl, in: environment.canvasRect) {
+            if let hit = r.hitFrame, Self.fits(hit.scaled(by: scale), minimum: Self.minimumControl, in: canvas) {
                 inputs.formUnion(r.node.semanticInputs)
             }
         }
-        for child in r.children { collect(child, opacity: opacity, in: environment, only: only) }
+        for child in r.children { collect(child, opacity: opacity, in: environment, only: only, scale: scale) }
     }
 }

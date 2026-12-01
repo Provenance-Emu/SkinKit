@@ -31,4 +31,55 @@ struct DisplayPanelLayerTests {
         #expect(artwork.panels.isEmpty)
         #expect(artwork.provided == .none)
     }
+
+    @Test("A capability cannot move static artwork out from under mounted panels")
+    func rejectsStaticArtworkShift() throws {
+        let children = #"""
+        {"type":"screen","id":"tube","layout":{"frame":[20,20,300,200]}},
+        {"type":"group","stack":{"axis":"horizontal","spacing":0},"children":[
+          {"type":"group","id":"coinPanel","panel":{"name":"coin","needs":["input.arcade.coin1"]},
+           "layout":{"size":{"width":80,"height":80}},
+           "children":[{"type":"control","id":"coin","kind":"button","input":"arcade.coin1"}]},
+          {"type":"shape","id":"cabinet","shape":{"kind":"rect"},"layout":{"size":{"width":100,"height":100}}}
+        ]}
+        """#
+        let document = try Skin2Document.inline(skinJSON(children: children, extra: #""display":{}"#))
+        var environment = Skin2Environment(size: .init(width: 400, height: 300), device: .tv)
+        let artwork = Skin2Resolver.resolve(document, in: environment).displayArtworkLayer()
+        environment.capabilities = ["input.arcade.coin1"]
+        let live = Skin2Resolver.resolve(document, in: environment)
+        #expect(live.node(id: "cabinet")?.frame != artwork.node(id: "cabinet")?.frame)
+        #expect(live.node(id: "coin") != nil)
+
+        let mounted = Skin2Resolver.resolveDisplayPanels(document, in: environment, mountedScale: .init(width: 1, height: 1))
+        #expect(mounted.controls.isEmpty)
+        #expect(mounted.provided == .none)
+    }
+
+    @Test("Mounted pictures, controls and closed shelf handles must meet their on-screen minima")
+    func mountedProvisionUsesDestinationPoints() throws {
+        let children = #"{"type":"screen","id":"tube"},"#
+            + PanelTests.panel(extraChildren: ProvidedTests.coin(frame: "[0,60,60,60]"))
+        let document = try Skin2Document.inline(skinJSON(children: children, extra: #""display":{}"#))
+        var environment = Skin2Environment(size: .init(width: 3840, height: 2160), device: .tv,
+                                          capabilities: ["picture.vmu.p1", "input.arcade.coin1"])
+        let unitScale = Skin2Size(width: 1, height: 1)
+        let halfHeight = Skin2Size(width: 1, height: 0.5)
+        let quarterScale = Skin2Size(width: 0.25, height: 0.25)
+
+        let closed = Skin2Resolver.resolveDisplayPanels(document, in: environment, mountedScale: unitScale)
+        #expect(closed.provided.pictures == ["vmu.p1"])
+        #expect(closed.provided.inputs == ["arcade.coin1"])
+        let closedSmall = Skin2Resolver.resolveDisplayPanels(document, in: environment, mountedScale: halfHeight)
+        #expect(closedSmall.panels.first?.handleReachable == false)
+        #expect(closedSmall.provided.pictures.isEmpty)
+
+        environment.flags = ["panel.vmu.open"]
+        let open = Skin2Resolver.resolveDisplayPanels(document, in: environment, mountedScale: halfHeight)
+        #expect(open.provided.pictures == ["vmu.p1"])
+        #expect(open.provided.inputs.isEmpty)
+        let openSmall = Skin2Resolver.resolveDisplayPanels(document, in: environment, mountedScale: quarterScale)
+        #expect(openSmall.provided.pictures.isEmpty && openSmall.provided.inputs.isEmpty)
+        #expect(openSmall.node(id: "vmuPanel.lcd")?.frame == open.node(id: "vmuPanel.lcd")?.frame)
+    }
 }

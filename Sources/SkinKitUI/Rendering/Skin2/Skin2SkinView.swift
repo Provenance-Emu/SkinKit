@@ -61,6 +61,7 @@ public struct Skin2SkinView: View {
     private let extendsIntoSafeArea: Bool
     private let displayPanelsOnly: Bool
     private let usesPanelFocus: Bool
+    private let mountedScale: Skin2Size
     /// Tests: controls drawn as held, as if a finger were on them.
     var heldForTesting: [String: Skin2ControlState] = [:]
     /// Tests: the cache to draw through, so they can read its counters; and the switch to draw without one.
@@ -100,7 +101,7 @@ public struct Skin2SkinView: View {
                 capabilities: Set<String> = [], pictures: Skin2PictureStore? = nil, skinIdentifier: String? = nil,
                 onProvidedChange: ((Skin2Provided) -> Void)? = nil, extendsIntoSafeArea: Bool = true,
                 assetIdentity: AnyHashable? = nil, displayPanelsOnly: Bool = false,
-                focusPanelControls: Bool = false) {
+                focusPanelControls: Bool = false, mountedScale: Skin2Size = .init(width: 1, height: 1)) {
         #if os(tvOS)
         let panelFocus = displayPanelsOnly
         #elseif os(iOS)
@@ -109,6 +110,7 @@ public struct Skin2SkinView: View {
         let panelFocus = false
         #endif
         usesPanelFocus = panelFocus
+        self.mountedScale = mountedScale
         self.displayPanelsOnly = displayPanelsOnly
         self.extendsIntoSafeArea = extendsIntoSafeArea
         self.assetIdentity = assetIdentity
@@ -189,7 +191,8 @@ public struct Skin2SkinView: View {
                 #if os(iOS) || os(tvOS)
                 .overlay {
                     if usesPanelFocus {
-                        Skin2PanelFocusOverlay(tester: tester, resolution: resolution, onInput: onInput) { toggle($0, from: resolution) }
+                        Skin2PanelFocusOverlay(tester: tester, resolution: resolution, onInput: onInput,
+                                               onStateChange: applyFocusState) { toggle($0, from: resolution) }
                     }
                 }
                 #endif
@@ -330,8 +333,10 @@ public struct Skin2SkinView: View {
         let env = Skin2Environment(size: Skin2Size(width: size.width, height: size.height),
                                    safeArea: Skin2Insets(top: insets.top, left: insets.leading, bottom: insets.bottom, right: insets.trailing),
                                    device: device, displayType: displayType, flags: allFlags, capabilities: capabilities)
-        let resolution = Skin2Resolver.resolve(document, in: env, edits: edits)
-        return displayPanelsOnly ? resolution.displayPanelLayer() : resolution
+        if displayPanelsOnly {
+            return Skin2Resolver.resolveDisplayPanels(document, in: env, edits: edits, mountedScale: mountedScale)
+        }
+        return Skin2Resolver.resolve(document, in: env, edits: edits)
     }
 
     // MARK: States
@@ -348,21 +353,33 @@ public struct Skin2SkinView: View {
         Dictionary(uniqueKeysWithValues: selected.map { ($0, Skin2ControlState(selected: true)) })
     }
 
-    #if os(iOS)
-    /// A touch change: ease the scales, play haptics, tell the host.
-    private func apply(_ new: Skin2TouchSnapshot, tester: Skin2HitTester, resolution: Skin2Resolution) {
-        let old = snapshot
-        guard new != old else { return }
+    #if os(iOS) || os(tvOS)
+    private func applyFocusState(_ id: String, _ state: Skin2ControlState) {
+        var next = snapshot
+        next.states[id] = state.isPressed ? state : nil
+        updateDrawnSnapshot(next)
+    }
+    #endif
+
+    private func updateDrawnSnapshot(_ new: Skin2TouchSnapshot) {
+        guard new != snapshot else { return }
         snapshot = new
-        // A shelf's handle belongs to this view: it toggles the shelf and is never an input event.
-        for panel in skin2PanelToggles(from: old, to: new, tester: tester) { toggle(panel, from: resolution) }
-        let now = Self.now
-        easing.update(pressed: Set(new.states.filter { $0.value.isPressed }.keys), at: now)
+        easing.update(pressed: Set(new.states.filter { $0.value.isPressed }.keys), at: Self.now)
         // Re-evaluate once the ease is over so the timeline pauses again.
         DispatchQueue.main.asyncAfter(deadline: .now() + Skin2ScaleEasing.duration + 0.02) {
             easing.prune(at: Self.now)
             tick &+= 1
         }
+    }
+
+    #if os(iOS)
+    /// A touch change: ease the scales, play haptics, tell the host.
+    private func apply(_ new: Skin2TouchSnapshot, tester: Skin2HitTester, resolution: Skin2Resolution) {
+        let old = snapshot
+        guard new != old else { return }
+        updateDrawnSnapshot(new)
+        // A shelf's handle belongs to this view: it toggles the shelf and is never an input event.
+        for panel in skin2PanelToggles(from: old, to: new, tester: tester) { toggle(panel, from: resolution) }
         if playsHaptics {
             for h in Skin2Haptics.requests(from: old, to: new, tester: tester) {
                 DeltaSkinHaptic(style: h.style, intensity: h.intensity).play()
