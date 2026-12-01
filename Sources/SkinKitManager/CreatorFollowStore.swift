@@ -175,23 +175,37 @@ public final class CreatorFollowStore: ObservableObject {
 
     /// Move offline decisions to a directory alias without superseding newer synced decisions.
     public func resolveAuthors(using index: SkinCreatorIndex) {
-        var updated = follows
+        var incoming: [String: CreatorFollow] = [:]
+        var retired: [String: CreatorFollow] = [:]
         for (slug, original) in follows {
             guard let author = original.unresolvedAuthor, let canonical = index.slug(forAuthor: author),
                   canonical != slug else { continue }
             var resolved = original
             resolved.slug = canonical
             resolved.unresolvedAuthor = nil
-            updated[canonical] = updated[canonical].map { CreatorFollow.winner($0, resolved) } ?? resolved
-            var retired = original
-            retired.unfollowedAt = original.lastChange
-            retired.unresolvedAuthor = nil
-            updated[slug] = CreatorFollow.winner(updated[slug] ?? original, retired)
+            incoming[canonical] = incoming[canonical].map { CreatorFollow.winner($0, resolved) } ?? resolved
+            var tombstone = original
+            tombstone.unfollowedAt = original.lastChange
+            tombstone.unresolvedAuthor = nil
+            retired[slug] = tombstone
         }
-        if updated != follows {
-            follows = updated
-            persistAndPush()
+        guard !incoming.isEmpty else { return }
+        var updated = follows.merging(retired) { _, tombstone in tombstone }
+        for (slug, var decision) in incoming {
+            if let previousIdentity = retired[slug] {
+                // This key used to name a different author. A stale replica still has that
+                // decision, so the incoming identity must win even when it was followed first.
+                if decision.lastChange <= previousIdentity.lastChange {
+                    let stamp = CreatorFollow.rounded(previousIdentity.lastChange.addingTimeInterval(0.001))
+                    if decision.isFollowing { decision.followedAt = stamp } else { decision.unfollowedAt = stamp }
+                }
+                updated[slug] = decision
+            } else {
+                updated[slug] = follows[slug].map { CreatorFollow.winner($0, decision) } ?? decision
+            }
         }
+        follows = updated
+        persistAndPush()
     }
 
     /// Unfollows `slug`, leaving a tombstone. A no-op if not followed.

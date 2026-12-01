@@ -78,20 +78,25 @@ struct CreatorFollowStoreTests {
         #expect(store.followedSlugs.isEmpty)
     }
 
-    @Test("Overlapping alias migrations preserve the newer follow")
-    func overlappingAliases() {
+    @Test("Overlapping alias migrations preserve both identities across sync", arguments: [true, false])
+    func overlappingAliases(firstIsNewer: Bool) {
         let device = Device(cloud: nil)
         defer { device.cleanup() }
         let store = device.store
         let index = SkinCreatorIndex(creators: [.init(slug: "second", aliases: ["First"]),
                                                 .init(slug: "third", aliases: ["Second"])])
-        store.follow("second", unresolvedAuthor: "Second")
+        let authors = firstIsNewer ? ["Second", "First"] : ["First", "Second"]
+        for author in authors {
+            store.follow(author.lowercased(), unresolvedAuthor: author)
+            device.clock.advance(60)
+        }
         store.resolveAuthors(using: .empty)
-        device.clock.advance(60)
-        store.follow("first", unresolvedAuthor: "First")
+        let staleReplica = store.follows
         store.resolveAuthors(using: index)
         #expect(store.followedSlugs == ["second", "third"])
         #expect(store.follows["second"]?.unresolvedAuthor == nil)
+        #expect(CreatorFollowStore.merge(store.follows, staleReplica) == store.follows)
+        #expect(CreatorFollowStore.merge(staleReplica, store.follows) == store.follows)
     }
 
     @Test("Follow and unfollow")
