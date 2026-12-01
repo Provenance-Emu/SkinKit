@@ -1,7 +1,5 @@
 name: Hosted Codex repair
 on:
-  push:
-    branches: [codex/hosted-repair]
   schedule:
     - cron: '17,47 * * * *'
   workflow_dispatch:
@@ -31,11 +29,11 @@ concurrency:
 
 jobs:
   repair:
-    uses: Provenance-Emu/.github/.github/workflows/repair-ci.yml@03ea126d0ff44ebdfd86d38bc3eb0333ca2cadb5
+    uses: Provenance-Emu/.github/.github/workflows/repair-ci.yml@2f38e297ef176bf72bd5296f68ef61192c654d8e
     with:
-      toolkit_ref: 03ea126d0ff44ebdfd86d38bc3eb0333ca2cadb5
-      repository: ${{ github.event_name == 'push' && 'Provenance' || inputs.repository }}
-      pr: ${{ github.event_name == 'push' && '3518' || inputs.pr }}
+      toolkit_ref: 2f38e297ef176bf72bd5296f68ef61192c654d8e
+      repository: ${{ inputs.repository }}
+      pr: ${{ inputs.pr }}
       dry_run: ${{ inputs.dry_run || false }}
     secrets:
       openai_api_key: ${{ secrets.OPENAI_API_KEY }}
