@@ -104,6 +104,14 @@ extension UIKitSerial {
             #expect(image.hasVisibleContent)
         }
 
+        @Test("A malformed marker in a PDF preamble does not block rendering")
+        func pdfWithMalformedMarkerInPreambleRenders() throws {
+            var prefixedPDF = Data("Note: %PDF-garbage\n".utf8)
+            prefixedPDF.append(pdfData)
+            let image = try #require(UIImage(pdfData: prefixedPDF))
+            #expect(image.hasVisibleContent)
+        }
+
         @Test("PDF data with trailing bytes still renders")
         func pdfWithTrailingBytesRenders() throws {
             var paddedPDF = pdfData
