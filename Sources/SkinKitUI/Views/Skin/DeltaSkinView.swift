@@ -119,7 +119,7 @@ public struct DeltaSkinView: View {
     @State private var holdAnchorX: CGFloat = 0
 
     // Add feedback generator
-    #if !os(tvOS)
+    #if !os(tvOS) && !os(visionOS)
     private let impactGenerator = UIImpactFeedbackGenerator(style: .rigid)
     #endif
 
@@ -539,9 +539,9 @@ public struct DeltaSkinView: View {
         }.joined(separator: "\n") ?? "No buttons")
 
         Parent Context:
-          Safe Area Insets: \(UIApplication.shared.windows.first?.safeAreaInsets ?? .zero)
-          Screen Bounds: \(UIScreen.main.bounds)
-          Scale: \(UIScreen.main.scale)
+          Safe Area Insets: \(geometry.safeAreaInsets)
+          View Size: \(geometry.size)
+          Scale: \(UIGraphicsImageRendererFormat.preferred().scale)
         =================================
         """
 
@@ -1002,7 +1002,7 @@ public struct DeltaSkinView: View {
                                                 let wasEnabled = inputHandler.turboManager.toggleTurbo(for: buttonId)
                                                 turboToggledThisTouch.insert(touchId)
                                                 DLOG("Turbo toggled via long-press for \(buttonId): \(wasEnabled ? "ON" : "OFF")")
-                                                #if canImport(UIKit) && !os(tvOS)
+                                                #if canImport(UIKit) && !os(tvOS) && !os(visionOS)
                                                 if !ProcessInfo.processInfo.isiOSAppOnMac {
                                                     let generator = UINotificationFeedbackGenerator()
                                                     generator.notificationOccurred(wasEnabled ? .success : .warning)
@@ -1691,7 +1691,7 @@ public struct DeltaSkinView: View {
 
     // We're now using a simplified approach with DragGesture instead of individual touch tracking
 
-    #if !os(tvOS)
+    #if !os(tvOS) && !os(visionOS)
     private let buttonGenerator: UIImpactFeedbackGenerator = {
         // Haptic feedback
         let buttonGenerator = UIImpactFeedbackGenerator(style: .medium)
@@ -2059,7 +2059,9 @@ public struct DeltaSkinView: View {
                 if let haptic = button.haptic {
                     haptic.play()
                 } else if let intensity = hapticIntensity(0.6) {
+                    #if !os(visionOS)
                     buttonGenerator.impactOccurred(intensity: intensity)
+                    #endif
                 }
             }
             #endif
@@ -2455,7 +2457,9 @@ public struct DeltaSkinView: View {
         if buttonId == DeltaSkin.toggleAltRepresentationsInput {
             #if canImport(UIKit) && !os(tvOS)
             if !ProcessInfo.processInfo.isiOSAppOnMac, DeltaSkinInteractionSettings.current.isButtonVibrationEnabled() {
+                #if !os(visionOS)
                 impactGenerator.impactOccurred()
+                #endif
             }
             #endif
             inputHandler.toggleAltRepresentations()
@@ -2501,10 +2505,14 @@ public struct DeltaSkinView: View {
                     haptic.play()
                 } else if DeltaSkinInteractionSettings.current.scaledHapticIntensity != nil {
                     if let intensity = hapticIntensity(1.0) {
+                        #if !os(visionOS)
                         impactGenerator.impactOccurred(intensity: intensity)
+                        #endif
                     }
                 } else if DeltaSkinInteractionSettings.current.isButtonVibrationEnabled() {
+                    #if !os(visionOS)
                     impactGenerator.impactOccurred()
+                    #endif
                 }
             }
             #endif

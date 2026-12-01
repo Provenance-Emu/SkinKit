@@ -335,7 +335,7 @@ public struct DeltaSkinTestView: View {
             .clipped()
             .id("landscape_preview_\(selectedTraits.device.rawValue)_\(selectedTraits.displayType.rawValue)")
         }
-        .frame(height: UIScreen.main.bounds.width * (3/4)) // Fixed height based on screen width
+        .frame(height: geometry.size.width * (3/4))
     }
 
     private var skinPreview: some View {
@@ -365,7 +365,7 @@ public struct DeltaSkinTestView: View {
                     inputHandler: DeltaSkinPreviewInputHandler()
                 )
                 .rotationEffect(.degrees(-90))
-                .frame(width: UIScreen.main.bounds.width, height: UIScreen.main.bounds.width * (4/3))
+                .aspectRatio(3.0 / 4.0, contentMode: .fit)
                 .id("landscape_\(selectedTraits.device.rawValue)_\(selectedTraits.displayType.rawValue)")
             }
         }

@@ -166,6 +166,7 @@ let package = Package(
         .macOS(.v14),
         // Its own slice in the released XCFrameworks: a Catalyst app cannot link the macOS one.
         .macCatalyst(.v17),
+        .visionOS(.v1)
     ],
     products: buildFromSource ? sourceProducts : binaryProducts,
     dependencies: [

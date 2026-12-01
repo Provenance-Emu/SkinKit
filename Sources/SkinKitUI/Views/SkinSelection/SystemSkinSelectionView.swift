@@ -128,7 +128,7 @@ public struct SystemSkinSelectionView: View {
 
     /// Get the current device type
     private var currentDevice: DeltaSkinDevice {
-        #if os(tvOS)
+        #if os(tvOS) || os(visionOS)
         // No real .deltaskin files use "tv" — iPad landscape skins work best at TV scale
         return .ipad
         #else
@@ -271,17 +271,7 @@ public struct SystemSkinSelectionView: View {
 
     /// Check if a skin supports a given orientation for the current device
     private func skinSupportsOrientation(_ skin: any DeltaSkinProtocol, orientation: SkinOrientation) -> Bool {
-        let device = currentDevice
-        let displayTypes: [DeltaSkinDisplayType] = [.standard, .edgeToEdge]
-        for display in displayTypes {
-            let traits = DeltaSkinTraits(
-                device: device,
-                displayType: display,
-                orientation: orientation.deltaSkinOrientation
-            )
-            if skin.supports(traits) { return true }
-        }
-        return false
+        SkinSelectionTraits.match(skin, orientation: orientation.deltaSkinOrientation) != nil
     }
 
     // MARK: - Body
@@ -1082,20 +1072,7 @@ public struct SystemSkinSelectionView: View {
         let device = currentDevice
         ILOG("skins: [SelectionView] processSkins: \(skins.count) skins, device=\(device.rawValue)")
         let deviceFilteredSkins = skins.filter { skin in
-            let displayTypes: [DeltaSkinDisplayType] = [.standard, .edgeToEdge]
-            let orientations: [SkinOrientation] = [.portrait, .landscape]
-
-            // Check if skin supports at least one orientation for the current device
-            for orientation in orientations {
-                for display in displayTypes {
-                    let traits = DeltaSkinTraits(
-                        device: device,
-                        displayType: display,
-                        orientation: orientation.deltaSkinOrientation
-                    )
-                    if skin.supports(traits) { return true }
-                }
-            }
+            if DeltaSkinOrientation.allCases.contains(where: { SkinSelectionTraits.match(skin, orientation: $0) != nil }) { return true }
             WLOG("skins: [SelectionView] Skin '\(skin.name)' (\(skin.identifier)) rejected — no representations for device \(device.rawValue)")
             return false
         }
@@ -1343,7 +1320,7 @@ struct SkinSelectionPreviewCell: View {
 
     /// Get the current device type (matches SystemSkinSelectionView logic)
     private var currentDevice: DeltaSkinDevice {
-        #if os(tvOS)
+        #if os(tvOS) || os(visionOS)
         return .ipad
         #else
         return UIDevice.current.userInterfaceIdiom == .pad ? .ipad : .iphone
@@ -1354,6 +1331,9 @@ struct SkinSelectionPreviewCell: View {
     /// wider fallbacks: current device -> alternate device, requested
     /// orientation -> opposite orientation, standard -> edgeToEdge.
     private var previewTraits: DeltaSkinTraits {
+        #if os(visionOS)
+        if let match = SkinSelectionTraits.match(skin, orientation: orientation) { return match }
+        #endif
         let device = currentDevice
         let altDevice: DeltaSkinDevice = device == .ipad ? .iphone : .ipad
         let displayTypes: [DeltaSkinDisplayType] = [.standard, .edgeToEdge]

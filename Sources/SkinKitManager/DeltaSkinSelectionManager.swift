@@ -39,14 +39,14 @@ public final class DeltaSkinSelectionManager: ObservableObject {
     /// Provenance did with the setting off.
     public var allowsCaseControllerSkinFallback: @Sendable () -> Bool = { false }
 
-    /// The device the orientation fallback checks skin support for. The default is what
-    /// Provenance used: `.ipad` on tvOS (no real skin declares `tv`, iPad landscape skins work best
-    /// at TV scale), the current idiom on iOS, and `.iphone` on platforms without UIKit.
+    /// The preferred device for orientation fallback. On visionOS, the fallback can also use
+    /// other tablet and phone layouts. Defaults to iPad on tvOS and visionOS, the current
+    /// idiom on iOS, and iPhone on platforms without UIKit.
     public var fallbackDevice: @Sendable () -> DeltaSkinDevice = DeltaSkinSelectionManager.defaultFallbackDevice
 
     /// The device `fallbackDevice` returns unless the app replaces it.
     public static let defaultFallbackDevice: @Sendable () -> DeltaSkinDevice = {
-        #if os(tvOS)
+        #if os(tvOS) || os(visionOS)
         return .ipad
         #elseif canImport(UIKit)
         return UIDevice.current.userInterfaceIdiom == .pad ? .ipad : .iphone
@@ -468,47 +468,23 @@ public final class DeltaSkinSelectionManager: ObservableObject {
             return nil
         }
 
-        // Check if skin supports the current orientation
-        let device = fallbackDevice()
-
-        let displayTypes: [DeltaSkinDisplayType] = [.standard, .edgeToEdge]
-        let deltaOrientation = orientation.deltaSkinOrientation
-
-        // Check if skin supports this orientation
-        for displayType in displayTypes {
-            let traits = DeltaSkinTraits(
-                device: device,
-                displayType: displayType,
-                orientation: deltaOrientation
-            )
-            if skin.supports(traits) {
-                // Skin supports the orientation, return it
-                return skinId
+        let devices = DeltaSkinDevice.selectionDevices(native: fallbackDevice())
+        let traitsByDevice = devices.map { device in
+            [DeltaSkinDisplayType.standard, .edgeToEdge].map {
+                DeltaSkinTraits(device: device, displayType: $0, orientation: orientation.deltaSkinOrientation)
             }
         }
+        if traitsByDevice.joined().contains(where: { skin.supports($0) }) { return skinId }
 
         // Skin doesn't support the orientation, find a fallback
         ILOG("skins: Effective skin '\(skin.name)' doesn't support \(orientation.rawValue), finding fallback")
 
         // Try to find first available skin that supports this orientation
         let allowCaseSkins = allowsCaseControllerSkinFallback()
-        for fallbackSkin in availableSkins {
-            // Skip the current skin
-            if fallbackSkin.identifier == skinId {
-                continue
-            }
-            if !allowCaseSkins && fallbackSkin.isCaseControllerSkin {
-                continue
-            }
-
-            // Check if fallback skin supports this orientation
-            for displayType in displayTypes {
-                let traits = DeltaSkinTraits(
-                    device: device,
-                    displayType: displayType,
-                    orientation: deltaOrientation
-                )
-                if fallbackSkin.supports(traits) {
+        for deviceTraits in traitsByDevice {
+            for fallbackSkin in availableSkins where fallbackSkin.identifier != skinId {
+                if !allowCaseSkins && fallbackSkin.isCaseControllerSkin { continue }
+                if deviceTraits.contains(where: { fallbackSkin.supports($0) }) {
                     ILOG("skins: Found fallback skin '\(fallbackSkin.name)' for \(orientation.rawValue)")
                     return fallbackSkin.identifier
                 }
