@@ -444,8 +444,12 @@ final class DeltaSkinManagerTests {
         var editedInfo = try #require(JSONSerialization.jsonObject(with: originalInfo) as? [String: Any])
         editedInfo["name"] = "Directory skin edited in place"
         try JSONSerialization.data(withJSONObject: editedInfo).write(to: infoURL, options: .atomic)
-        let changedTime = Date(timeIntervalSinceNow: -60)
+        // On APFS, moving mtime before birth also moves the directory's creation date.
+        let originalDates = try installed.resourceValues(forKeys: [.creationDateKey, .contentModificationDateKey])
+        let changedTime = try #require(originalDates.contentModificationDate).addingTimeInterval(60)
         try FileManager.default.setAttributes([.modificationDate: changedTime], ofItemAtPath: installed.path)
+        let changedDates = try installed.resourceValues(forKeys: [.creationDateKey, .contentModificationDateKey])
+        #expect(changedDates.creationDate == originalDates.creationDate)
 
         let reopened = makeManager()
         try await reopened.importSkin(from: original)
