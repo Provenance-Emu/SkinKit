@@ -38,8 +38,8 @@ public struct DeltaSkinFullscreenPagerView: View {
         let devices = [preferred.device] + DeltaSkinDevice.allCases.filter { $0 != preferred.device }
         let orientations = [preferred.orientation] + DeltaSkinOrientation.allCases.filter { $0 != preferred.orientation }
         let displays = [preferred.displayType] + DeltaSkinDisplayType.allCases.filter { $0 != preferred.displayType }
-        for device in devices {
-            for orientation in orientations {
+        for orientation in orientations {
+            for device in devices {
                 for display in displays {
                     let traits = DeltaSkinTraits(device: device, displayType: display, orientation: orientation)
                     if skin.supports(traits) { return traits }

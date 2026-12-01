@@ -996,17 +996,7 @@ public struct SkinCatalogDetailView: View {
     /// Checks whether a skin supports the given orientation on the current device.
     /// Mirrors the same logic used in `SystemSkinSelectionView.skinSupportsOrientation`.
     private func skinSupportsOrientation(_ skin: any DeltaSkinProtocol, orientation: SkinOrientation) -> Bool {
-        let device: DeltaSkinDevice
-        #if os(tvOS)
-        device = .ipad
-        #else
-        device = UIDevice.current.userInterfaceIdiom == .pad ? .ipad : .iphone
-        #endif
-        for display in [DeltaSkinDisplayType.standard, .edgeToEdge] {
-            let traits = DeltaSkinTraits(device: device, displayType: display, orientation: orientation.deltaSkinOrientation)
-            if skin.supports(traits) { return true }
-        }
-        return false
+        SkinSelectionTraits.match(skin, orientation: orientation.deltaSkinOrientation) != nil
     }
 
     // MARK: - Skin Matching

@@ -21,13 +21,7 @@ struct SystemSkinPreviewRow: View {
     @State private var glowIntensity: CGFloat = 0.5
 
     /// Device type used to resolve which skin representations to preview.
-    private var currentDevice: DeltaSkinDevice {
-        #if os(tvOS)
-        return .ipad
-        #else
-        return UIDevice.current.userInterfaceIdiom == .pad ? .ipad : .iphone
-        #endif
-    }
+
 
     // MARK: - Body
 
@@ -164,16 +158,7 @@ struct SystemSkinPreviewRow: View {
 
     /// Whether a skin supports the given orientation on the current device.
     private func skinSupportsOrientation(_ skin: any DeltaSkinProtocol, orientation: SkinOrientation) -> Bool {
-        let displayTypes: [DeltaSkinDisplayType] = [.standard, .edgeToEdge]
-        for display in displayTypes {
-            let traits = DeltaSkinTraits(
-                device: currentDevice,
-                displayType: display,
-                orientation: orientation.deltaSkinOrientation
-            )
-            if skin.supports(traits) { return true }
-        }
-        return false
+        SkinSelectionTraits.match(skin, orientation: orientation.deltaSkinOrientation) != nil
     }
 
     /// Resolves the skin to preview: explicit selection first, then first compatible system skin.
