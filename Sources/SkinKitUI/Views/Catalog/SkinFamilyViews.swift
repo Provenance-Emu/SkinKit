@@ -353,7 +353,10 @@ struct SkinFamilyBadge: View {
 extension SkinFamily {
     /// The credit line for a family card: every distinct author, so grouping never hides one.
     var creditLine: String {
-        let names = authors
+        Self.creditLine(for: authors)
+    }
+
+    static func creditLine(for names: [String]) -> String {
         switch names.count {
         case 0: return "by Unknown"
         case 1, 2: return "by " + names.joined(separator: " & ")

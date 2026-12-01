@@ -525,8 +525,14 @@ public struct SkinCatalogBrowserView: View {
                     case .family(let family):
                         familyCard(family)
                     case .line(let line, let layouts):
-                        SkinCatalogLineLink(line: line, layouts: layouts) { layout in
-                            catalogDetailDestination(for: layout.primary, family: layout)
+                        if let store {
+                            SkinStoreInstallerReader(installer: store.installer) { _ in
+                                lineCard(line, layouts: layouts, isInstalled: store.isInstalled)
+                            }
+                        } else {
+                            lineCard(line, layouts: layouts) { layout in
+                                layout.members.contains(where: isSkinInstalled)
+                            }
                         }
                     }
                 }
@@ -542,6 +548,13 @@ public struct SkinCatalogBrowserView: View {
         .scrollIndicators(.hidden)
         .refreshable {
             await refreshCatalog()
+        }
+    }
+
+    private func lineCard(_ line: SkinCatalogLine, layouts: [SkinFamily],
+                          isInstalled: @escaping (SkinFamily) -> Bool) -> some View {
+        SkinCatalogLineLink(line: line, layouts: layouts, isInstalled: isInstalled) { layout in
+            catalogDetailDestination(for: layout.primary, family: layout)
         }
     }
 
