@@ -181,6 +181,8 @@ public struct Skin2SkinView: View {
                 .overlay(handleAccessibility(resolution, tester: tester))
                 .allowsHitTesting(!usesPanelFocus)
                 .accessibilityHidden(usesPanelFocus)
+                // Detach the previous input surface so a held press is released when modes change.
+                .id(usesPanelFocus)
                 #endif
                 .overlay {
                     if usesPanelFocus {
