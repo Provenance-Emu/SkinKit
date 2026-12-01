@@ -4,7 +4,7 @@ import Foundation
 /// Core types for DeltaSkin functionality
 @frozen public enum DeltaSkinDevice: String, Codable, Hashable, Equatable, CaseIterable {
     /// Spatial windows may render either touch layout. Other devices retain their native layout.
-    package static func selectionDevices(native: Self) -> [Self] {
+    public static func selectionDevices(native: Self) -> [Self] {
         #if os(visionOS)
         return [.ipad, .iphone]
         #else
