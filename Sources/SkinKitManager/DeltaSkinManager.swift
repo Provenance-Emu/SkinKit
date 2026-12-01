@@ -635,7 +635,9 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
         // Apply to loadedSkins synchronously on MainActor so callers see the
         // new skin immediately (no fire-and-forget race).
         await publishScannedSkins(scannedSkins, generation: generation)
-        return installed
+        // For ordinary imports an existing package with the same identifier can still win the scan.
+        // Catalog metadata must follow the package the picker shows.
+        return scannedSkins.first { $0.identifier == installed.identifier } ?? installed
     }
 
     private func installSkin(from source: URL, in directory: URL) throws -> (URL, [URL]) {
@@ -688,10 +690,15 @@ public final class DeltaSkinManager: ObservableObject, DeltaSkinManagerProtocol 
         let updated = URL(fileURLWithPath: installed.path, isDirectory: stagedType.isDirectory == true)
         let retired = existing.dropFirst()
         let retainedSidecar = SkinSystemOverrideRegistry.sidecarURL(for: installed)
-        let retiredSidecars = Set(retired.map(SkinSystemOverrideRegistry.sidecarURL(for:))).filter { sidecar in
-            sidecar.path.caseInsensitiveCompare(retainedSidecar.path) != .orderedSame
-                && files.fileExists(atPath: sidecar.path)
-        }
+        let retiredSidecars = Set(retired.compactMap { package -> URL? in
+            let sidecar = SkinSystemOverrideRegistry.sidecarURL(for: package)
+            guard sidecar.path.caseInsensitiveCompare(retainedSidecar.path) != .orderedSame,
+                  files.fileExists(atPath: sidecar.path) else { return nil }
+            if let owner = overrideRegistry.readSidecar(for: package)?.skinIdentifier, owner != incoming.identifier {
+                return nil
+            }
+            return sidecar
+        })
         let priorFiles = Array(existing.dropFirst(isSameType ? 1 : 0)) + Array(retiredSidecars)
         var backups: [(original: URL, backup: URL)] = []
         do {

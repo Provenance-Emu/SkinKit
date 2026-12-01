@@ -179,6 +179,21 @@ final class DeltaSkinManagerTests {
         #expect(try await identifiers(manager) == ["com.provenance.test.gba"])
     }
 
+    @Test("Catalog metadata follows the package visible after a duplicate import")
+    func catalogInstallUsesVisiblePackage() async throws {
+        // The configured skin is listed first, just as a bundle skin would be.
+        let visible = try TestSupport.zippedFixture("GBA-Test", into: scratch, as: "existing.deltaskin")
+        let manager = makeManager(bundled: [visible])
+        let download = try TestSupport.zippedFixture("GBA-Test", into: scratch, as: "incoming.deltaskin")
+        let entry = try TestSupport.entry(
+            id: "other-catalog-id", name: "Other Catalog Name", systems: ["sg1000"],
+            url: "https://example.com/other-catalog-id.deltaskin"
+        )
+        let installed = try await manager.installCatalogSkin(from: download, entry: entry)
+        #expect(installed?.fileURL == visible)
+        #expect(manager.overrideRegistry.readSidecar(for: visible)?.catalogEntryId == entry.id)
+    }
+
     @Test("Two files with one identifier list once")
     func duplicateIdentifiersListOnce() async throws {
         let manager = makeManager()

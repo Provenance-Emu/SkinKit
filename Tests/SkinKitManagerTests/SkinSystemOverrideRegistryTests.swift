@@ -225,6 +225,34 @@ struct SkinSystemOverrideRegistryTests {
 
     // MARK: - New: the injected catalog fallback
 
+    @Test("Catalog results cache under a linked folder's real path")
+    func catalogFallbackCachesLinkedParent() async throws {
+        let root = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let directory = root.appendingPathComponent("skins", isDirectory: true)
+        let linked = root.appendingPathComponent("linked", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        try FileManager.default.createSymbolicLink(at: linked, withDestinationURL: directory)
+        let entry = try TestSupport.entry(
+            id: "linked-skin", name: "Linked Skin", systems: ["sg1000"],
+            url: "https://example.com/linked-skin.deltaskin"
+        )
+        let catalog = SkinCatalog(skins: [entry])
+        let counter = CallCounter()
+        let registry = SkinSystemOverrideRegistry(catalogProvider: {
+            await counter.increment()
+            return catalog
+        })
+        for folder in [linked, directory] {
+            let skin = StubSkin(
+                identifier: entry.id, name: entry.name, gameType: .gba,
+                fileURL: folder.appendingPathComponent("linked-skin.deltaskin")
+            )
+            #expect(await registry.systemCodes(for: skin) == ["sg1000"])
+        }
+        #expect(await counter.count == 1)
+    }
+
     @Test("Falls back to the injected catalog when there is no sidecar")
     func catalogFallback() async throws {
         let dir = try makeTempDirectory()

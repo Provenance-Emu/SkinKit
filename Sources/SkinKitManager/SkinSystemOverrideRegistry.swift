@@ -373,7 +373,7 @@ public actor SkinSystemOverrideRegistry {
         guard let systems = index.systems(matching: skin) else { return [] }
         let codes = Self.normalize(systems)
         if !codes.isEmpty {
-            overridesByPath[skin.fileURL.standardizedFileURL.path] = codes
+            overridesByPath[Self.pathKey(for: skin.fileURL)] = codes
         }
         return codes
     }
