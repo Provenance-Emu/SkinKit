@@ -32,6 +32,20 @@ import SkinKitCore
 /// written to the temporary directory and returned for sharing.
 public struct DeltaSkinExporter {
     static let editedIdentifierSuffix = ".edited"
+    private static let editedSourceKey = "skinKitEditedFrom"
+
+    static func isLayoutEditsExport(_ skin: any DeltaSkinProtocol) -> Bool {
+        if let source = skin.jsonRepresentation[editedSourceKey] as? String {
+            return !source.isEmpty && skin.identifier == source + editedIdentifierSuffix
+        }
+
+        // Earlier versions left no provenance key. The name and the full generated filename
+        // are still available when an older archive has kept its original filename.
+        guard skin.identifier.hasSuffix(editedIdentifierSuffix), skin.name.hasSuffix(" (edited)") else { return false }
+        let stem = skin.fileURL.deletingPathExtension().lastPathComponent
+        let suffix = stem.suffix(8)
+        return suffix.count == 8 && suffix.allSatisfy { $0.isHexDigit } && stem.dropLast(8).hasSuffix("-edited-")
+    }
 
     /// Create a new .deltaskin file with `modifiedFrames` applied.
     ///
@@ -60,6 +74,7 @@ public struct DeltaSkinExporter {
         let document = layoutEdits.document(for: skin.identifier)
         var json = skin.jsonRepresentation
         json["identifier"] = skin.identifier + editedIdentifierSuffix
+        json[editedSourceKey] = skin.identifier
         json["name"] = "\(skin.name) (edited)"
         for key in ["representations", "altRepresentations"] {
             if let tree = json[key] as? [String: Any] {
