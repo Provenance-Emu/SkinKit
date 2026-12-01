@@ -121,10 +121,13 @@ public struct TVBezelScene: Sendable, Equatable {
                              canvas: CGSize, shape: TVBezelPictureShape, rendering: Rendering,
                              hasPreset: (String) -> Bool) -> TVBezelScene? {
         if let presetID = bezel.presetID {
+            let tubeHeightOverCanvasWidth: CGFloat = 0.378
             let scenePresetID: String
             let values: [String: Float]
             if rendering.flatGlass && rendering.screenInput != .legacy {
                 guard var artworkValues = TVBezelCatalog.standaloneArtworkValues(for: presetID) else { return nil }
+                artworkValues.merge(TVBezelShader.geometryValues(tubeAspect: 4.0 / 3.0,
+                                                                 tubeHeightOverSceneWidth: tubeHeightOverCanvasWidth)) { _, geometry in geometry }
                 artworkValues[TVBezelShader.glassCurvatureName] = 0
                 scenePresetID = TVBezelShader.bezelOnlyID
                 values = artworkValues
@@ -135,7 +138,7 @@ public struct TVBezelScene: Sendable, Equatable {
             guard hasPreset(scenePresetID) else { return nil }
             // The standalone presets and their artwork fallback place a centred 4:3 tube at 37.8% of the scene width.
             let canvas = TVBezelArtwork.canvas
-            let height = canvas.width * 0.378
+            let height = canvas.width * tubeHeightOverCanvasWidth
             let width = height * 4 / 3
             let tube = CGRect(x: (canvas.width - width) / 2, y: (canvas.height - height) / 2,
                               width: width, height: height)

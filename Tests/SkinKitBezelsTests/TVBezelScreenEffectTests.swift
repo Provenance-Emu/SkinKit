@@ -91,6 +91,9 @@ struct TVBezelScreenEffectTests {
             #expect(fallback.screenInput == (effect == .none ? .unfiltered : .hostFiltered))
             #expect(fallback.presetID == TVBezelShader.bezelOnlyID)
             #expect(fallback.values[TVBezelShader.glassCurvatureName] == 0)
+            #expect(fallback.values["fr_zoom"] == 37.8)
+            #expect(fallback.values["bz_middle_bezel_x"] == 0.06)
+            #expect(fallback.values["bz_red"] == 50)
             #expect(fallback.borderPNG == nil)
             #expect(fallback.tubeRect == legacy.tubeRect)
             if path.hasSuffix("-vector") {

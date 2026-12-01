@@ -196,10 +196,23 @@ public struct TVBezel: Decodable, Identifiable, Equatable, Sendable {
         .init(path: "base_presets/uborder-koko-ambi/crt/crt-geom", name: "uBorder Ambient CRT Geom")
     ]
 
-    /// The checked standalone presets use the same BORDER and LAYER2 textures as the
-    /// bezel-only preset. Preserve their frame styling where it differs.
+    /// The checked standalone presets use the same BORDER and LAYER2 textures and a
+    /// common frame style. Supply those values explicitly because compiled copies of the
+    /// bezel-only preset can carry shader defaults instead of the preset's overrides.
     static func standaloneArtworkValues(for presetID: String) -> [String: Float]? {
-        checkedShaderPresets.first { $0.id == presetID }?.artworkValues
+        guard let preset = checkedShaderPresets.first(where: { $0.id == presetID }) else { return nil }
+        let frame: [String: Float] = [
+            "fr_i_scaling_fac": 0,
+            "bz_ref_str": 0.35,
+            "bz_inner_bezel_x": 0, "bz_inner_bezel_y": 0,
+            "bz_middle_bezel_x": 0.06, "bz_middle_bezel_y": 0.037,
+            "bz_outer_bezel_x": 0, "bz_outer_bezel_y": 0,
+            "bz_radius": 0.015,
+            "bz_red": 50, "bz_green": 50, "bz_blue": 50,
+            "bz_shine": 0.15, "bz_shine_size": 0.85,
+            "h_cornersize": 0.02
+        ]
+        return frame.merging(preset.artworkValues) { _, preset in preset }
     }
 
     /// The checked standalone presets the app's shader library has
