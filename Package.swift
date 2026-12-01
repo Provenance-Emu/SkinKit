@@ -134,7 +134,14 @@ let sourceTargets: [Target] = [
         dependencies: ["SkinKit2Core", "SkinKit2Render"],
         resources: [.copy("Resources/TVBezels")]
     )),
-    module(.target(name: "SkinKitBezelsUI", dependencies: ["SkinKitBezels", "SkinKit2Core", "SkinKit2Render", "SkinKitUI"])),
+    // Archiving against the prebuilt SkinKitUI requires its Swift interface imports here.
+    module(.target(
+        name: "SkinKitBezelsUI",
+        dependencies: [
+            "SkinKitBezels", "SkinKit2Core", "SkinKit2Render", "SkinKitUI",
+            "SkinKitCore", "SkinCatalogKit", "SkinKitManager", "SkinKitRetroArch", "SkinKit2Bake", zip,
+        ]
+    )),
     .testTarget(name: "SkinKitBezelsTests", dependencies: ["SkinKitBezels", "SkinKit2Core"]),
     .testTarget(name: "SkinKitBezelsUITests", dependencies: ["SkinKitBezelsUI", "SkinKitBezels"]),
 ]
