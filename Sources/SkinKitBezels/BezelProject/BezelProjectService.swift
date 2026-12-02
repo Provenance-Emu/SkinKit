@@ -233,18 +233,31 @@ public actor BezelProjectService {
     ///   - listed: show it in the picker. A bezel already there is never taken off it.
     public func bezel(for entry: BezelProjectListing.Entry, in repository: BezelProjectRepository,
                       systemID: String?, listed: Bool) async throws -> TVBezel {
-        let relativePath = Self.libraryPath(for: entry, in: repository)
-        if let existing = library.bezel(relativePath: relativePath) {
-            guard listed, !existing.isListed else { return existing }
-            library.update(id: existing.id, listed: true)
-            return library.bezel(id: existing.id) ?? existing
+        try await bezel(for: entry, in: repository, systemID: systemID, listed: listed) { request in
+            try await self.session.download(for: request)
         }
+    }
+
+    private func installed(at path: String, listed: Bool) -> TVBezel? {
+        guard let existing = library.bezel(relativePath: path) else { return nil }
+        guard listed, !existing.isListed else { return existing }
+        library.update(id: existing.id, listed: true)
+        return library.bezel(id: existing.id) ?? existing
+    }
+
+    func bezel(for entry: BezelProjectListing.Entry, in repository: BezelProjectRepository,
+               systemID: String?, listed: Bool,
+               download: @Sendable (URLRequest) async throws -> (URL, URLResponse)) async throws -> TVBezel {
+        let relativePath = Self.libraryPath(for: entry, in: repository)
+        if let existing = installed(at: relativePath, listed: listed) { return existing }
         guard entry.size <= Self.maximumImageBytes else { throw ServiceError.badImage(.tooLarge) }
         guard let url = repository.imageURL(path: entry.path) else { throw ServiceError.offline }
         var request = URLRequest(url: url)
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
-        let (file, response) = try await load { try await self.session.download(for: request) }
+        let (file, response) = try await load { try await download(request) }
         defer { try? FileManager.default.removeItem(at: file) }
+        // A browser request can install and customize this artwork while the download suspends.
+        if let existing = installed(at: relativePath, listed: listed) { return existing }
         try check(response)
         do {
             return try library.add(imageAt: file, relativePath: relativePath, name: Self.displayName(for: entry),
