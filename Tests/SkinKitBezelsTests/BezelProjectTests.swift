@@ -68,6 +68,8 @@ struct BezelNameMatcherTests {
     @Test("The library title is tried when the file name finds nothing")
     func titleFallback() {
         #expect(match("slus-00001", title: "ActRaiser 2") == "ActRaiser 2 (USA)")
+        #expect(match("  ", title: "ActRaiser 2") == "ActRaiser 2 (USA)")
+        #expect(match("", title: "ActRaiser 2", exactOnly: true) == nil)
         #expect(match("slus-00001", title: "Unknown Game") == nil)
         #expect(match("slus-00001", title: "") == nil)
     }
