@@ -61,7 +61,10 @@ SkinKit uses that compositor for those two modes and carries over the frame
 settings. Animated room spill is unavailable on this path. Standalone Builtin
 and the unset choice retain the original chain and its effects. For TVs with
 separate cabinet artwork, explicit modes also use the artwork compositor, so
-animated room spill is available through the unset choice.
+hosts can enable animated room spill by passing the same `roomLightPresetID:` to
+both `key` and `make` when the room light is on. Supply a compositor that preserves
+the input frame (iCube ships `icube-uborder-room-light`). A missing preset falls
+back to the plain cabinet. The unset choice uses the legacy ambient preset.
 
 If the artwork compositor is unavailable or a standalone preset's artwork has no
 verified fallback, `make` returns `nil` for None and Passthrough. Hosts can then

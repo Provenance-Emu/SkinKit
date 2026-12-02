@@ -50,6 +50,24 @@ struct TVBezelScreenEffectTests {
         }
     }
 
+    @Test("An available ambient compositor preserves the explicit frame input", arguments: TVBezelScreenEffect.allCases)
+    func explicitRoomLight(_ effect: TVBezelScreenEffect) throws {
+        let bezel = try #require(TVBezelCatalog.bezel(id: "studio-monitor"))
+        let ambient = "slang:bezel/uborder/preset_tools/icube-uborder-room-light"
+        let offKey = TVBezelScene.key(bezel: bezel, screenEffect: effect, scenePixelWidth: 320)
+        let onKey = TVBezelScene.key(bezel: bezel, screenEffect: effect, roomLightPresetID: ambient, scenePixelWidth: 320)
+        #expect(offKey != onKey)
+        for available in [true, false] {
+            let scene = try #require(TVBezelScene.make(bezel: bezel, screenEffect: effect, roomLightPresetID: ambient,
+                                                      scenePixelWidth: 320, key: onKey) {
+                $0 == TVBezelShader.bezelOnlyID || (available && $0 == ambient)
+            })
+            #expect(scene.presetID == (available ? ambient : TVBezelShader.bezelOnlyID))
+            #expect(scene.screenInput == bezel.screenInput(for: effect))
+            #expect(scene.borderPNG != nil)
+        }
+    }
+
     @Test("Artwork-only bezels can select raw or host-filtered video without a shader scene")
     func imageBezelScreenInput() {
         let image = TVBezel.ImageArtwork(fileURL: URL(fileURLWithPath: "/bezel.png"), size: .zero, screen: .zero)

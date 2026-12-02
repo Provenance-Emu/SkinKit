@@ -161,6 +161,33 @@ struct TVBezelLibraryTests {
         #expect(reread.bezels.isEmpty)
     }
 
+    @Test("A late automatic download preserves the manually added artwork and its metadata")
+    func manualAddDuringAutomaticDownload() async throws {
+        let service = BezelProjectService(library: library, cacheURL: inbox)
+        let repository = BezelProjectRepository(style: .gameArt, suffix: "SNES")
+        let entry = BezelProjectListing.Entry(path: "GameBezels/SNES/ActRaiser (USA).png", kind: .game, size: 1)
+        let automatic = try makeBezel("automatic.png", in: inbox)
+        let manual = try makeBezel("manual.png", in: inbox, hole: CGRect(x: 30, y: 4, width: 132, height: 100))
+        let manualBytes = try Data(contentsOf: manual)
+        let result = try await service.bezel(for: entry, in: repository, systemID: Self.snes, listed: false) { request in
+            let url = try #require(request.url)
+            let response = try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+            let added = try await service.bezel(for: entry, in: repository, systemID: Self.snes, listed: true) { _ in
+                (manual, response)
+            }
+            library.update(id: added.id, name: "My ActRaiser", system: .some(Self.snes))
+            return (automatic, response)
+        }
+        let reread = TVBezelLibrary(rootURL: folder)
+        reread.refresh()
+        #expect(reread.listed.map(\.id) == [result.id])
+        let persisted = try #require(reread.bezel(id: result.id))
+        #expect(persisted.name == "My ActRaiser")
+        #expect(persisted.preferredSystems == [Self.snes])
+        let installed = try #require(persisted.image?.fileURL)
+        #expect(try Data(contentsOf: installed) == manualBytes)
+    }
+
     @Test("A repository's downloads are counted and deleted together")
     func downloads() throws {
         let source = try makeBezel("art.png", in: inbox)

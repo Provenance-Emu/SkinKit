@@ -60,9 +60,10 @@ public struct TVBezelScene: Sendable, Equatable {
     }
 
     /// Includes the explicit screen effect in the scene's cache key.
-    public static func key(bezel: TVBezel, screenEffect: TVBezelScreenEffect, scenePixelWidth: CGFloat,
+    public static func key(bezel: TVBezel, screenEffect: TVBezelScreenEffect, roomLightPresetID: String? = nil, scenePixelWidth: CGFloat,
                            canvas: CGSize = TVBezelArtwork.canvas, shape: TVBezelPictureShape = .standard) -> String {
-        let base = "\(bezel.id)|\(Int(scenePixelWidth))|\(screenEffect.rawValue)"
+        let light = roomLightPresetID.map { "|light=\($0)" } ?? ""
+        let base = "\(bezel.id)|\(Int(scenePixelWidth))|\(screenEffect.rawValue)\(light)"
         return layoutKey(base: base, bezel: bezel, canvas: canvas, shape: shape)
     }
 
@@ -92,27 +93,29 @@ public struct TVBezelScene: Sendable, Equatable {
     public static func make(bezel: TVBezel, lightsRoom: Bool, flatGlass: Bool, scenePixelWidth: CGFloat, key: String,
                             canvas: CGSize = TVBezelArtwork.canvas, shape: TVBezelPictureShape = .standard,
                             hasPreset: (String) -> Bool = BezelEnvironment.current.hasShaderPreset) -> TVBezelScene? {
-        let rendering = Rendering(lightsRoom: lightsRoom, flatGlass: flatGlass, screenInput: .legacy)
+        let rendering = Rendering(roomLightPresetID: lightsRoom ? TVBezelShader.ambientID : nil, flatGlass: flatGlass, screenInput: .legacy)
         return make(bezel: bezel, scenePixelWidth: scenePixelWidth, key: key, canvas: canvas, shape: shape,
                     rendering: rendering, hasPreset: hasPreset)
     }
 
     /// Prepares a scene for an explicit screen effect. Use the `flatGlass` overload for automatic mode.
     /// Explicit modes use the bezel-only compositor for cabinet artwork. It preserves the frame
-    /// and reflections. Animated room light requires the legacy ambient chain with its CRT pass.
+    /// and reflections. When room lighting is enabled, pass a host-provided ambient compositor ID
+    /// that preserves the input frame without adding a screen effect. If absent, cabinet
+    /// artwork uses the plain compositor. Standalone presets retain their own lighting.
     /// For standalone presets, `.builtin` keeps the full chain. The other modes use the checked
     /// artwork fallback, or return `nil` if the preset's artwork cannot be separated.
-    public static func make(bezel: TVBezel, screenEffect: TVBezelScreenEffect, scenePixelWidth: CGFloat, key: String,
+    public static func make(bezel: TVBezel, screenEffect: TVBezelScreenEffect, roomLightPresetID: String? = nil, scenePixelWidth: CGFloat, key: String,
                             canvas: CGSize = TVBezelArtwork.canvas, shape: TVBezelPictureShape = .standard,
                             hasPreset: (String) -> Bool = BezelEnvironment.current.hasShaderPreset) -> TVBezelScene? {
-        let rendering = Rendering(lightsRoom: false, flatGlass: screenEffect != .builtin,
+        let rendering = Rendering(roomLightPresetID: roomLightPresetID, flatGlass: screenEffect != .builtin,
                                   screenInput: bezel.screenInput(for: screenEffect))
         return make(bezel: bezel, scenePixelWidth: scenePixelWidth, key: key, canvas: canvas, shape: shape,
                     rendering: rendering, hasPreset: hasPreset)
     }
 
     private struct Rendering {
-        let lightsRoom: Bool
+        let roomLightPresetID: String?
         let flatGlass: Bool
         let screenInput: TVBezelScreenInput
     }
@@ -145,8 +148,8 @@ public struct TVBezelScene: Sendable, Equatable {
             return TVBezelScene(key: key, tubeRect: tube, presetID: scenePresetID, values: values,
                                 borderPNG: nil, canvas: canvas, screenInput: rendering.screenInput)
         }
-        let lit = rendering.lightsRoom && hasPreset(TVBezelShader.ambientID)
-        let presetID = TVBezelShader.presetID(lightsRoom: lit)
+        let ambient = rendering.roomLightPresetID.flatMap { hasPreset($0) ? $0 : nil }
+        let presetID = ambient ?? TVBezelShader.bezelOnlyID
         guard hasPreset(presetID) else {
             BezelLog.error("TV bezels: the shader library has no \(presetID)")
             return nil
@@ -165,7 +168,7 @@ public struct TVBezelScene: Sendable, Equatable {
             return nil
         }
         var values = TVBezelShader.values(frame: bezel.frame, tubeAspect: artwork.tubeAspect,
-                                          tubeHeightOverSceneWidth: artwork.tubeHeightOverCanvasWidth, lightsRoom: lit)
+                                          tubeHeightOverSceneWidth: artwork.tubeHeightOverCanvasWidth, lightsRoom: ambient == TVBezelShader.ambientID)
         if rendering.flatGlass {
             values[TVBezelShader.glassCurvatureName] = 0
         }

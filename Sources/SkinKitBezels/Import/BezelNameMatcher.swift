@@ -35,8 +35,7 @@ import Foundation
     ///   - exactOnly: only the same name matches (arcade sets, whose names are short codes).
     public static func match(romName: String, title: String? = nil, candidates: [String], exactOnly: Bool = false) -> String? {
         let wanted = fold(romName)
-        guard !wanted.isEmpty else { return nil }
-        if let exact = candidates.first(where: { fold($0) == wanted }) { return exact }
+        if !wanted.isEmpty, let exact = candidates.first(where: { fold($0) == wanted }) { return exact }
         guard !exactOnly else { return nil }
         let parsedCandidates = candidates.map { ($0, parse($0)) }
         if let best = bestTitleMatch(parse(romName), in: parsedCandidates) { return best }
