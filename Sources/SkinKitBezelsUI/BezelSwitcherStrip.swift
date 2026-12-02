@@ -285,7 +285,7 @@ public struct BezelSwitcherHost: View {
             yours: TVBezelLibrary.shared.listed.map(\.id),
             current: pinned ?? settings.chosenBezel,
             gameHasPin: pinned != nil,
-            lightsRoom: supportsRoomLight && TVBezelRoomLight.isOn))
+            lightsRoom: TVBezelRoomLight.isOn))
     }
 
     private struct PreviewKey: Equatable {

@@ -40,6 +40,7 @@ public struct TVBezelPickerView: View {
     }
 
 
+    @BezelSetting(\.showsGameArtwork) private var showsGameArtwork
     @State private var myBezels = TVBezelLibrary.shared.listed
     @State private var isImporting = false
     @State private var importReport: String?
@@ -108,6 +109,23 @@ public struct TVBezelPickerView: View {
 
     private var pickerList: some View {
         List {
+            Section {
+                Toggle("Automatically Match Game Artwork", isOn: $showsGameArtwork)
+                if let game, BezelProjectService.systems[game.systemID] != nil {
+                    NavigationLink(String(localized: "Browse Artwork for This System")) {
+                        BezelProjectSystemView(systemID: game.systemID, game: game)
+                    }
+                } else {
+                    NavigationLink(String(localized: "Browse Artwork by System")) {
+                        BezelProjectBrowserView(game: game)
+                    }
+                }
+            } header: {
+                Text("The Bezel Project")
+            } footer: {
+                Text("Downloads matching artwork for supported games. A bezel chosen for an individual game takes priority.")
+            }
+
             if let seat {
                 Section {
                     Picker(String(localized: "Seat"), selection: seat) {
@@ -180,13 +198,7 @@ public struct TVBezelPickerView: View {
                      + "You can also put PNG files in the Bezels/Imported folder.")
             }
 
-            if let game, BezelProjectService.systems[game.systemID] != nil {
-                Section {
-                    NavigationLink(String(localized: "Choose from The Bezel Project…")) {
-                        BezelProjectSystemView(systemID: game.systemID, game: game)
-                    }
-                }
-            }
+
         }
         .navigationTitle(allowsAutomatic ? String(localized: "TV for This Game") : String(localized: "TV"))
         #if os(iOS)
