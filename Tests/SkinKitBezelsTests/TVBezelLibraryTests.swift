@@ -180,10 +180,11 @@ struct TVBezelLibraryTests {
         }
         let reread = TVBezelLibrary(rootURL: folder)
         reread.refresh()
-        #expect(reread.listed == [result])
-        #expect(result.name == "My ActRaiser")
-        #expect(result.preferredSystems == [Self.snes])
-        let installed = try #require(result.image?.fileURL)
+        #expect(reread.listed.map(\.id) == [result.id])
+        let persisted = try #require(reread.bezel(id: result.id))
+        #expect(persisted.name == "My ActRaiser")
+        #expect(persisted.preferredSystems == [Self.snes])
+        let installed = try #require(persisted.image?.fileURL)
         #expect(try Data(contentsOf: installed) == manualBytes)
     }
 
