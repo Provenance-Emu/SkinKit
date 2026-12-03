@@ -13,6 +13,7 @@ import Foundation
         "controls.dpad", "controls.thumbstick", "controls.touchSurface",
         "parts.std@2.0",
         "capabilities", "screens.accessory", "panels", "inputs.semantic", "parts.std@2.1",
+        "parts.std@2.2",
     ]
 
     /// The features `source` uses. `documents` are its decoded forms (the base and each variant), whose content
@@ -34,6 +35,8 @@ import Foundation
                 used.insert("parts")
                 if Skin2StdParts.parts21.contains(name) {
                     used.insert(Skin2StdParts.featureName21)
+                } else if Skin2StdParts.parts22.contains(name) {
+                    used.insert(Skin2StdParts.featureName22)
                 } else if name.hasPrefix(Skin2StdParts.prefix) {
                     used.insert(Skin2StdParts.featureName)
                 }

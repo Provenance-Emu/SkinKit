@@ -24,6 +24,7 @@ import SkinKit2Core
         "parts", "parts.std@2.0", "tokens", "themes", "variants", "states",
         "controls.dpad", "controls.thumbstick", "controls.touchSurface",
         "capabilities", "screens.accessory", "panels", "inputs.semantic", "parts.std@2.1",
+        "parts.std@2.2",
     ]
 
     /// True when this renderer draws every feature in `requires`.
