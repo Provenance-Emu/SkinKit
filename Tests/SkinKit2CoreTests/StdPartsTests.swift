@@ -5,7 +5,7 @@ import Testing
 /// The standard parts library (`parts.std@2.0`), the thumbstick `click` input and the section 11 image limits.
 @Suite("Standard parts, thumbstick click, image limits")
 struct StdPartsTests {
-    static let allNames = ["std.arcadeService", "std.dpad", "std.faceButton", "std.keypadKey", "std.kidneyButton", "std.pill", "std.stick", "std.stickWithClick", "std.triggerBar", "std.vmu"]
+    static let allNames = ["std.arcadeService", "std.consoleSwitches", "std.dpad", "std.faceButton", "std.keypadKey", "std.kidneyButton", "std.pill", "std.stick", "std.stickWithClick", "std.triggerBar", "std.vmu"]
 
     static let psx = #"["com.provenance.psx"]"#
     static let pad = #"["layout.anchors", "shapes.parametric", "paint.gradients", "effects.shadow", "text", "parts", "parts.std@2.0", "states", "layout.repeat", "controls.dpad", "controls.thumbstick"]"#

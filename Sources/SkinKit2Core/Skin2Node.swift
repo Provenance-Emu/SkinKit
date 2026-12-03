@@ -4,11 +4,13 @@ import Foundation
 
 @frozen public enum Skin2ControlKind: String, Codable, Sendable, CaseIterable {
     case button, dpad, thumbstick, trigger, touchSurface, action
+    /// A two-position console switch (`console.tvType`): drawn in the position the app reports, never the touch's.
+    case toggleSwitch = "switch"
 
     /// Display panels can receive select presses in native focus mode.
     public var supportsDisplayPanelFocus: Bool {
         switch self {
-        case .button, .trigger, .action: true
+        case .button, .trigger, .action, .toggleSwitch: true
         case .dpad, .thumbstick, .touchSurface: false
         }
     }
@@ -55,7 +57,8 @@ public struct Skin2Hit: Equatable, Hashable, Sendable, Decodable {
 
 /// A control state (6.4): a scale and opacity for the control plus patches on its descendants.
 public struct Skin2State: Equatable, Hashable, Sendable, Decodable {
-    public static let names: Set<String> = ["pressed", "selected", "pressed.up", "pressed.down", "pressed.left", "pressed.right"]
+    /// `on` is a switch's app-reported position (`controls.switch`); the rest follow the touch.
+    public static let names: Set<String> = ["on", "pressed", "selected", "pressed.up", "pressed.down", "pressed.left", "pressed.right"]
 
     public var scale: Double?
     public var opacity: Double?

@@ -14,6 +14,7 @@ import Foundation
         "parts.std@2.0",
         "capabilities", "screens.accessory", "panels", "inputs.semantic", "parts.std@2.1",
         "parts.std@2.2",
+        "controls.switch", "inputs.semantic@2.1", "parts.std@2.3",
     ]
 
     /// The features `source` uses. `documents` are its decoded forms (the base and each variant), whose content
@@ -37,6 +38,8 @@ import Foundation
                     used.insert(Skin2StdParts.featureName21)
                 } else if Skin2StdParts.parts22.contains(name) {
                     used.insert(Skin2StdParts.featureName22)
+                } else if Skin2StdParts.parts23.contains(name) {
+                    used.insert(Skin2StdParts.featureName23)
                 } else if name.hasPrefix(Skin2StdParts.prefix) {
                     used.insert(Skin2StdParts.featureName)
                 }
@@ -97,7 +100,7 @@ import Foundation
         if n.material != nil { used.insert("materials") }
         if n.type == .text { used.insert("text") }
         if n.isAccessoryScreen { used.insert("screens.accessory") }
-        if !n.semanticInputs.isEmpty { used.insert("inputs.semantic") }
+        for name in n.semanticInputs { used.insert(Skin2SemanticInputs.entry(name)?.feature ?? Skin2SemanticInputs.feature) }
         if let panel = n.panel {
             used.insert("panels")
             if !panel.needs.isEmpty { used.insert("capabilities") }
@@ -110,6 +113,7 @@ import Foundation
         case .dpad?: used.insert("controls.dpad")
         case .thumbstick?: used.insert("controls.thumbstick")
         case .touchSurface?: used.insert("controls.touchSurface")
+        case .toggleSwitch?: used.insert("controls.switch")
         default: break
         }
     }
@@ -157,6 +161,10 @@ import Foundation
                        "x", "y", "l", "r", "zl", "zr", "leftThumbstick", "rightThumbstick"]),
             (["intellivision"], digits.union(["clear", "enter", "topAction", "bottomLeftAction", "bottomRightAction"])),
             (["colecovision", "coleco"], digits.union(["*", "#", "leftAction", "rightAction"])),
+            // Atari consoles, by the names Provenance's skins use. Console switches are semantic (`console.*`).
+            (["atari2600", "a2600", "2600"], ["fire", "fire1", "a", "b"]),
+            (["atari7800", "a7800", "7800"], ["fire1", "fire2", "a", "b"]),
+            (["atari5200", "a5200", "5200"], digits.union(["fire1", "fire2", "a", "b", "*", "#"])),
         ]
         var out: [String: Set<String>] = [:]
         for (names, inputs) in table { for n in names { out[n] = inputs } }

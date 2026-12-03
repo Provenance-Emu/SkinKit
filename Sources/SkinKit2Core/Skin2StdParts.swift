@@ -20,6 +20,7 @@ import Foundation
 /// | `std.keypadKey` | button, rounded key | `input`, `label`, `color`, `labelColor`, `cornerRadius` |
 /// | `std.vmu` (`parts.std@2.1`) | none: a memory unit's housing around an accessory screen | `source` (`vmu.p1`), `body`, `bodyShade`, `window`, `glass` (0 to 1, the glare over the screen; default 1), `buttons` (0 or 1: 1 draws the unit's keys as art, not controls; default 0) |
 /// | `std.arcadeService` (`parts.std@2.2`) | three buttons on a cabinet's service plate (give it at least 64 pt of height so each button reaches 44 pt): `coin` (the `coin` input), `service` (`arcade.service`), `test` (`arcade.test`); each is present only while the app has its `input.arcade.*` | `coin` (`arcade.coin1`), `body`, `bodyShade`, `button`, `coinColor`, `labelColor` |
+/// | `std.consoleSwitches` (`parts.std@2.3`) | an Atari-style console panel, a row of 52 pt wide keys and switches that keeps only the ones the app offers (2600: difficulty, TV type, Select, Reset; 7800: difficulty, Pause, Select, Reset; 5200: Start, Pause, Reset). Give it at least 56 pt of height. Switches `difficultyLeft`, `tvType`, `difficultyRight` (`console.difficulty.left`, `console.tvType`, `console.difficulty.right`) draw the position the app reports; keys `start`, `pause`, `select`, `reset` (`console.*`) | `body`, `bodyShade`, `lever`, `leverShade`, `button`, `labelColor` |
 ///
 /// Inner nodes carry ids (`body`, `cross`, `arrow`), so each instance needs an `id`; they are scoped to it
 /// (`a.body`). A skin may not define parts named `std.*`.
@@ -34,6 +35,10 @@ import Foundation
     public static let featureName22 = "parts.std@2.2"
     /// The parts added in 2.2.
     public static let parts22: Set<String> = ["std.arcadeService"]
+    /// The feature a skin lists when it uses a part added in 2.3. A reader that lacks it draws the baked skin.
+    public static let featureName23 = "parts.std@2.3"
+    /// The parts added in 2.3.
+    public static let parts23: Set<String> = ["std.consoleSwitches"]
 
     /// Every standard part by name. Empty if the resource can't be read (a skin that uses one then fails to load
     /// with "no part named", and the app falls back to the baked classic skin).

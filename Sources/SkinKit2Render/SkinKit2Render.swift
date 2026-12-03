@@ -25,6 +25,7 @@ import SkinKit2Core
         "controls.dpad", "controls.thumbstick", "controls.touchSurface",
         "capabilities", "screens.accessory", "panels", "inputs.semantic", "parts.std@2.1",
         "parts.std@2.2",
+        "controls.switch", "inputs.semantic@2.1", "parts.std@2.3",
     ]
 
     /// True when this renderer draws every feature in `requires`.

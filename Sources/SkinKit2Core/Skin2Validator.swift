@@ -431,7 +431,8 @@ public struct Skin2ValidationReport: Sendable {
             }
             if names.isEmpty { error(p, "a control needs input or inputs\(suffix)") }
 
-            // Semantic inputs (dotted names): from the registry, momentary, on a button or a trigger.
+            // Semantic inputs (dotted names): from the registry. Momentary ones on a button or a trigger; a
+            // two-position one alone on a switch, which takes nothing else.
             let semantic = n.semanticInputs
             for name in semantic {
                 guard let entry = Skin2SemanticInputs.entry(name) else {
@@ -439,11 +440,23 @@ public struct Skin2ValidationReport: Sendable {
                     continue
                 }
                 if entry.kind == .twoPosition {
-                    error(p, "\"\(name)\" is a two-position switch; the switch control is not built yet\(suffix)")
+                    if kind != .toggleSwitch {
+                        error(p, "\"\(name)\" is a two-position switch: put it on a switch control, not a \(kind.rawValue)\(suffix)")
+                    }
+                } else if kind == .toggleSwitch {
+                    error(p, "\"\(name)\" is momentary: put it on a button, not a switch\(suffix)")
                 } else if kind != .button, kind != .trigger {
                     error(p, "\"\(name)\" is a semantic input: put it on a button or a trigger, not a \(kind.rawValue)\(suffix)")
                 }
             }
+            if kind == .toggleSwitch {
+                let switches = names.filter { Skin2SemanticInputs.entry($0)?.kind == .twoPosition }
+                if names.count != 1 || switches.count != 1 {
+                    error(p + "/input", "a switch takes exactly one two-position input (\(Skin2SemanticInputs.all.filter { $0.kind == .twoPosition }.map(\.name).joined(separator: ", ")))\(suffix)")
+                }
+                return
+            }
+            if n.states["on"] != nil { error(p + "/states/on", "only a switch has the on state\(suffix)") }
             if !semantic.isEmpty, kind != .button, kind != .trigger { return }
 
             switch kind {
@@ -456,6 +469,8 @@ public struct Skin2ValidationReport: Sendable {
                 for name in names where !Skin2Inputs.actions.contains(name) {
                     error(p, "\"\(name)\" is not an app action (\(Skin2Inputs.actions.sorted().joined(separator: ", ")))\(suffix)")
                 }
+            case .toggleSwitch:
+                break
             case .button, .trigger, .dpad, .thumbstick:
                 for gt in gameTypes {
                     guard let system = Skin2Inputs.inputs(forGameType: gt) else { continue }

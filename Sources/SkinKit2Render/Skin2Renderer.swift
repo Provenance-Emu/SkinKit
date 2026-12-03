@@ -325,14 +325,23 @@ struct Painter {
     }
 
     /// A control node's state: its patches, scale, opacity and knob displacement.
-    func pose(_ r: Skin2ResolvedNode, node n: Skin2Node) -> ControlPose { pose(id: n.id, states: n.states, travel: r.travel ?? 0) }
+    func pose(_ r: Skin2ResolvedNode, node n: Skin2Node) -> ControlPose {
+        pose(id: n.id, states: n.states, travel: r.travel ?? 0, on: isOn(n))
+    }
+
+    /// A switch in its app-reported `on` position (`Skin2Environment.switches`).
+    func isOn(_ n: Skin2Node) -> Bool {
+        guard n.kind == .toggleSwitch, let name = n.semanticInputs.first else { return false }
+        return resolution.environment.switches[name] == true
+    }
 
     @inline(never)
-    func pose(id: String?, states: [String: Skin2State], travel: Double) -> ControlPose {
+    func pose(id: String?, states: [String: Skin2State], travel: Double, on: Bool = false) -> ControlPose {
         let state = id.flatMap { options.states[$0] } ?? Skin2ControlState()
         var patches: [String: [(copy: Int?, patch: Skin2Patch)]] = [:]
         var scale = 1.0, opacity = 1.0
-        for name in state.stateNames {
+        // The position comes first, so a press patch (a tap's feedback) still draws over it.
+        for name in (on ? ["on"] : []) + state.stateNames {
             guard let s = states[name] else { continue }
             if let v = s.scale { scale *= v }
             if let v = s.opacity { opacity *= v }
@@ -358,7 +367,7 @@ struct Painter {
         var opacity = (n.opacity ?? 1) * editFactor
 
         if n.type == .control {
-            let pose = pose(id: n.id, states: n.states, travel: r.travel ?? 0)
+            let pose = pose(id: n.id, states: n.states, travel: r.travel ?? 0, on: isOn(n))
             opacity *= pose.opacity
             if pose.scale != 1 {
                 ctx.translateBy(x: frame.midX, y: frame.midY)

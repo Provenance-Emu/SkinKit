@@ -58,6 +58,8 @@ struct FixtureScene {
     var capabilities: Set<String>
     var flags: Set<String>
     var pictures: [String]
+    /// The switch positions the app reports: `on` and `off` name the switches in each position.
+    var switches: [String: Bool] = [:]
 
     static func load(_ fixture: String) throws -> [FixtureScene] {
         let url = RenderPaths.fixtures.appendingPathComponent("\(fixture)/scenes.json")
@@ -66,8 +68,11 @@ struct FixtureScene {
             throw RenderTestError("\(fixture)/scenes.json is {scene: {capabilities, flags, pictures}}")
         }
         return root.keys.sorted().map {
-            FixtureScene(name: $0, capabilities: Set(root[$0]?["capabilities"] ?? []), flags: Set(root[$0]?["flags"] ?? []),
-                         pictures: root[$0]?["pictures"] ?? [])
+            var switches: [String: Bool] = [:]
+            for name in root[$0]?["off"] ?? [] { switches[name] = false }
+            for name in root[$0]?["on"] ?? [] { switches[name] = true }
+            return FixtureScene(name: $0, capabilities: Set(root[$0]?["capabilities"] ?? []), flags: Set(root[$0]?["flags"] ?? []),
+                                pictures: root[$0]?["pictures"] ?? [], switches: switches)
         }
     }
 }
@@ -87,7 +92,9 @@ struct ReferenceImage {
     func render(_ fixture: String) throws -> CGImage {
         let doc = try Skin2Document.load(data: RenderPaths.skinData(fixture), theme: theme, variant: variant)
         var environment = trait.environment
-        if let scene { environment.capabilities = scene.capabilities; environment.flags = scene.flags }
+        if let scene {
+            environment.capabilities = scene.capabilities; environment.flags = scene.flags; environment.switches = scene.switches
+        }
         let resolution = Skin2Resolver.resolve(doc, in: environment)
         let assets = RenderPaths.fixtures.appendingPathComponent("\(fixture)/assets", isDirectory: true)
         var options = Skin2RenderOptions(states: states, screenPlaceholders: true) { path in

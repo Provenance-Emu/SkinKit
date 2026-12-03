@@ -47,6 +47,9 @@ public struct Skin2SkinView: View {
     public var onReleaseAll: () -> Void
     /// What the app and the running game can supply now (`picture.vmu.p1`, `input.arcade.coin1`).
     public var capabilities: Set<String>
+    /// Console switch positions the app reports, by input name (`console.tvType`: `true` is Color). A switch is
+    /// drawn only while its position is here; a tap sends a press and a release, and the app reports the new one.
+    public var switches: [String: Bool]
     /// The app's pictures for accessory screens. Nil: accessory screens show nothing.
     public var pictures: Skin2PictureStore?
     /// Names the skin when remembering which shelves the player left open. Nil: not remembered.
@@ -99,7 +102,8 @@ public struct Skin2SkinView: View {
                 onInput: @escaping (Skin2InputEvent) -> Void = { _ in },
                 onLayout: ((Skin2Resolution) -> Void)? = nil,
                 onReleaseAll: @escaping () -> Void = {}, safeAreaOverride: Skin2Insets? = nil,
-                capabilities: Set<String> = [], pictures: Skin2PictureStore? = nil, skinIdentifier: String? = nil,
+                capabilities: Set<String> = [], switches: [String: Bool] = [:], pictures: Skin2PictureStore? = nil,
+                skinIdentifier: String? = nil,
                 onProvidedChange: ((Skin2Provided) -> Void)? = nil, extendsIntoSafeArea: Bool = true,
                 assetIdentity: AnyHashable? = nil, displayPanelsOnly: Bool = false,
                 focusPanelControls: Bool = false, mountedScale: Skin2Size = .init(width: 1, height: 1)) {
@@ -116,6 +120,7 @@ public struct Skin2SkinView: View {
         self.extendsIntoSafeArea = extendsIntoSafeArea
         self.assetIdentity = assetIdentity
         self.capabilities = capabilities
+        self.switches = switches
         self.pictures = pictures
         self.skinIdentifier = skinIdentifier
         self.onProvidedChange = onProvidedChange
@@ -149,6 +154,7 @@ public struct Skin2SkinView: View {
         var displayType: Skin2DisplayType
         var flags: Set<String>
         var capabilities: Set<String>
+        var switches: [String: Bool]
     }
 
     /// The app's flags plus the open flags of the shelves; the skin view owns every `panel.*` flag.
@@ -170,7 +176,8 @@ public struct Skin2SkinView: View {
                 let resolution = resolve(size: inner.size, insets: insets)
                 let tester = Skin2HitTester(resolution)
                 let key = LayoutKey(size: inner.size, insets: [insets.top, insets.leading, insets.bottom, insets.trailing],
-                                    device: device, displayType: displayType, flags: allFlags, capabilities: capabilities)
+                                    device: device, displayType: displayType, flags: allFlags, capabilities: capabilities,
+                                    switches: switches)
                 let provided = resolution.provided.keeping(pictures: delivered)
                 TimelineView(.animation(minimumInterval: nil, paused: !isAnimating)) { timeline in
                     let now = timeline.date.timeIntervalSinceReferenceDate
@@ -347,7 +354,8 @@ public struct Skin2SkinView: View {
         let env = Skin2Environment(size: Skin2Size(width: size.width, height: size.height),
                                    safeArea: Skin2Insets(top: insets.top, left: insets.leading, bottom: insets.bottom, right: insets.trailing),
                                    orientation: displayPanelsOnly ? (size.height > size.width ? .portrait : .landscape) : nil,
-                                   device: device, displayType: displayType, flags: allFlags, capabilities: capabilities)
+                                   device: device, displayType: displayType, flags: allFlags, capabilities: capabilities,
+                                    switches: switches)
         if displayPanelsOnly {
             return Skin2Resolver.resolveDisplayPanels(document, in: env, edits: edits, mountedScale: mountedScale)
         }
