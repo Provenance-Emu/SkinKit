@@ -32,10 +32,32 @@ jobs:
         with:
           persist-credentials: false
 
+      # A pull request whose branch also exists in skins is tested against that branch, so a change made in both
+      # repos at once is tested together. Everything else is tested against skins main.
+      - name: Pick the skins branch
+        id: peer
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          ref=main
+          if [ -n "$BRANCH" ]; then
+            # Exit 2 means no such branch; any other failure stops the job rather than quietly testing main.
+            status=0
+            git ls-remote --exit-code --heads https://github.com/Provenance-Emu/skins.git "refs/heads/$BRANCH" >/dev/null || status=$?
+            if [ "$status" -eq 0 ]; then
+              ref="$BRANCH"
+            elif [ "$status" -ne 2 ]; then
+              echo "::error::Could not list skins branches (git ls-remote exited $status)"
+              exit 1
+            fi
+          fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "Testing against skins $ref"
+
       - uses: actions/checkout@v4
         with:
           repository: Provenance-Emu/skins
-          ref: main
+          ref: ${{ steps.peer.outputs.ref }}
           path: .skins-parity
           persist-credentials: false
 
