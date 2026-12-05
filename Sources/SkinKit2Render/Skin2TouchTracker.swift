@@ -83,8 +83,8 @@ public struct Skin2TouchTracker<Key: Hashable> {
         var tapOrigin: Skin2SurfacePoint?
         if let c = tester.control(at: x, y) {
             switch c.kind {
-            case .dpad, .thumbstick, .touchSurface, .action:
-                // One touch per control.
+            case .dpad, .thumbstick, .touchSurface, .action, .toggleSwitch:
+                // One touch per control: a switch is not slid onto like a button.
                 owner = isLatched(c.id) ? .inert : .latched(c.id)
                 if owner == .latched(c.id), c.kind == .thumbstick, c.click != nil, c.togglesPanel == nil {
                     tapOrigin = Skin2SurfacePoint(x: x, y: y)

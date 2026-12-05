@@ -13,10 +13,13 @@ public struct Skin2Environment: Equatable, Hashable, Sendable {
     public var flags: Set<String>
     /// What the app and the running game can supply right now (`picture.vmu.p1`); see `Skin2Capabilities`.
     public var capabilities: Set<String>
+    /// Two-position switch positions the app reports, by input name (`console.tvType`): `true` is the input's
+    /// `on` position (`Skin2SemanticInputs.Entry.positions`). A switch is drawn only while its position is here.
+    public var switches: [String: Bool]
 
     public init(size: Skin2Size, safeArea: Skin2Insets = .zero, orientation: Skin2Orientation? = nil,
                 device: Skin2Device = .iphone, displayType: Skin2DisplayType = .edgeToEdge, flags: Set<String> = [],
-                capabilities: Set<String> = []) {
+                capabilities: Set<String> = [], switches: [String: Bool] = [:]) {
         self.size = size
         self.safeArea = safeArea
         self.orientation = orientation ?? (size.height >= size.width ? .portrait : .landscape)
@@ -24,6 +27,7 @@ public struct Skin2Environment: Equatable, Hashable, Sendable {
         self.displayType = displayType
         self.flags = flags
         self.capabilities = capabilities
+        self.switches = switches
     }
 
     public var canvasRect: Skin2Rect { Skin2Rect(size: size) }

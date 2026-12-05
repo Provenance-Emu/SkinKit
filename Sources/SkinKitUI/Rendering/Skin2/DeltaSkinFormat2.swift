@@ -125,6 +125,7 @@ struct DeltaSkinFormat2View: View {
     let inputHandler: any DeltaSkinInputHandling
     let onViewportFrameChange: ((CGRect) -> Void)?
     var capabilities: Set<String> = []
+    var switches: [String: Bool] = [:]
     var pictures: Skin2PictureStore?
     var onProvidedChange: ((Skin2Provided) -> Void)?
 
@@ -148,6 +149,7 @@ struct DeltaSkinFormat2View: View {
             },
             onReleaseAll: { bridge.releaseAll(sink: sink) },
             capabilities: capabilities,
+            switches: switches,
             pictures: pictures,
             skinIdentifier: skin.identifier,
             onProvidedChange: onProvidedChange,

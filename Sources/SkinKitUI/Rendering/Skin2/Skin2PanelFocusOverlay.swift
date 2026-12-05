@@ -25,10 +25,17 @@ struct Skin2PanelFocusOverlay: View {
         }
     }
 
+    /// A semantic input's English label; a switch adds the position the app reports ("Left Difficulty, A").
+    private func semanticLabel(_ name: String) -> String? {
+        guard let entry = Skin2SemanticInputs.entry(name) else { return nil }
+        guard let positions = entry.positions, let on = resolution.environment.switches[name] else { return entry.label }
+        return "\(entry.label), \(on ? positions.on : positions.off)"
+    }
+
     private func target(for control: Skin2HitTester.Control) -> some View {
         let panel = resolution.panels.first { $0.panel.name == control.togglesPanel }
         let label = panel.map { "\($0.panel.label ?? $0.panel.name), \($0.isOpen ? "open" : "closed")" }
-            ?? control.inputs.first.flatMap { Skin2SemanticInputs.entry($0)?.label }
+            ?? control.inputs.first.flatMap(semanticLabel)
             ?? control.id
         return Skin2PanelFocusTarget(control: control, label: label, onInput: onInput, onStateChange: onStateChange,
                                    onDetach: onDetach, onToggle: onToggle)

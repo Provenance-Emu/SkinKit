@@ -332,6 +332,7 @@ public struct DeltaSkinView: View {
 
     /// Format 2 skins: what the app and the running game can supply now (`picture.vmu.p1`); see `Skin2Capabilities`.
     private let capabilities: Set<String>
+    private let switches: [String: Bool]
     /// Format 2 skins: the app's pictures for accessory screens (a memory unit's LCD).
     private let pictures: Skin2PictureStore?
     /// Format 2 skins: what the skin itself gives the player, so the app can hide its own copy. A classic skin, or
@@ -353,10 +354,12 @@ public struct DeltaSkinView: View {
         layoutEdits: DeltaSkinLayoutEdits? = nil,
         allowsEmptyAreaHold: Bool = false,
         capabilities: Set<String> = [],
+        switches: [String: Bool] = [:],
         pictures: Skin2PictureStore? = nil,
         onProvidedChange: ((Skin2Provided) -> Void)? = nil
     ) {
         self.capabilities = capabilities
+        self.switches = switches
         self.pictures = pictures
         self.onProvidedChange = onProvidedChange
         self.layoutEdits = layoutEdits
@@ -586,7 +589,8 @@ public struct DeltaSkinView: View {
         if !isEditMode, let document = DeltaSkinFormat2.document(for: skin) {
             DeltaSkinFormat2View(skin: skin, document: document, traits: traits, isInEmulator: isInEmulator,
                                  inputHandler: inputHandler, onViewportFrameChange: onViewportFrameChange,
-                                 capabilities: capabilities, pictures: pictures, onProvidedChange: onProvidedChange)
+                                 capabilities: capabilities, switches: switches, pictures: pictures,
+                                 onProvidedChange: onProvidedChange)
         } else {
             classicBody
         }

@@ -12,7 +12,7 @@ import Testing
 struct FixtureTests {
     @Test("The fixture set is complete")
     func fixtureSet() {
-        #expect(Skin2Paths.fixtureNames == ["accessory-screen", "arcade-service", "dreamcast-vmu", "dual-screen", "effects", "gamecube-icube", "layout", "paint", "panels", "paths", "shapes", "stacks-grids",
+        #expect(Skin2Paths.fixtureNames == ["accessory-screen", "arcade-service", "console-switches", "dreamcast-vmu", "dual-screen", "effects", "gamecube-icube", "layout", "paint", "panels", "paths", "shapes", "stacks-grids",
                                             "states", "std-keypad", "std-parts", "strokes", "text", "variants"])
     }
 
@@ -65,13 +65,20 @@ struct FixtureTests {
         }
     }
 
-    /// `scenes.json` beside `skin.json`: named app situations (`{scene: {capabilities, flags, pictures}}`), each
-    /// recorded as `<trait>.scene-<name>.layout.json`.
-    static func scenes(_ name: String) throws -> [(String, Set<String>, Set<String>)] {
+    /// `scenes.json` beside `skin.json`: named app situations (`{scene: {capabilities, flags, pictures, on, off}}`;
+    /// `on` and `off` are the switches the app reports in each position), each recorded as
+    /// `<trait>.scene-<name>.layout.json`.
+    static func scenes(_ name: String) throws -> [(String, Set<String>, Set<String>, [String: Bool])] {
         let url = Skin2Paths.fixtures.appendingPathComponent("\(name)/scenes.json")
         guard FileManager.default.fileExists(atPath: url.path) else { return [] }
         let root = try JSONDecoder().decode([String: [String: [String]]].self, from: Data(contentsOf: url))
-        return root.keys.sorted().map { ($0, Set(root[$0]?["capabilities"] ?? []), Set(root[$0]?["flags"] ?? [])) }
+        return root.keys.sorted().map { key in
+            let scene = root[key] ?? [:]
+            var switches: [String: Bool] = [:]
+            for name in scene["off"] ?? [] { switches[name] = false }
+            for name in scene["on"] ?? [] { switches[name] = true }
+            return (key, Set(scene["capabilities"] ?? []), Set(scene["flags"] ?? []), switches)
+        }
     }
 
     /// File name → bytes for every layout this fixture records.
@@ -91,10 +98,11 @@ struct FixtureTests {
                 let record = Skin2LayoutRecord(Skin2Resolver.resolve(doc, in: trait.environment), trait: trait.name)
                 if record.nodes != baseRecord.nodes { out["\(trait.name).theme-\(theme).layout.json"] = try record.encoded() }
             }
-            for (scene, capabilities, flags) in try Self.scenes(name) {
+            for (scene, capabilities, flags, switches) in try Self.scenes(name) {
                 var environment = trait.environment
                 environment.capabilities = capabilities
                 environment.flags = flags
+                environment.switches = switches
                 out["\(trait.name).scene-\(scene).layout.json"] =
                     try Skin2LayoutRecord(Skin2Resolver.resolve(base, in: environment), trait: trait.name).encoded()
             }

@@ -237,6 +237,8 @@ public struct Skin2Resolver {
     func isPresent(_ n: Skin2Node, pointer: String) -> Bool {
         if let panel = n.panel, !panel.needs.allSatisfy(environment.capabilities.contains) { return false }
         if n.type == .control, !n.semanticInputs.allSatisfy({ environment.capabilities.contains(Skin2Capabilities.input($0)) }) { return false }
+        // A switch the app offers but has not reported a position for is absent: it must never look set wrongly.
+        if n.type == .control, n.kind == .toggleSwitch, !n.semanticInputs.allSatisfy({ environment.switches[$0] != nil }) { return false }
         guard let ctx = panelContext else { return true }
         if ctx.closed {
             guard let handle = ctx.handle else { return false }
