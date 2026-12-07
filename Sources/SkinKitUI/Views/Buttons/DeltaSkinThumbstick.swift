@@ -16,12 +16,6 @@ struct DeltaSkinThumbstick: View {
     @State private var dragOffset: CGSize = .zero
     @GestureState private var isDragging = false
 
-    // Use softer haptics for thumbstick
-    #if !os(tvOS) && !os(visionOS)
-    private let impactGenerator = UIImpactFeedbackGenerator(style: .soft)
-    private let edgeGenerator = UIImpactFeedbackGenerator(style: .medium)
-    #endif
-
     private let maxDistance: CGFloat = 20  // Maximum distance thumbstick can move
 
     @State private var lastHapticDistance: CGFloat = 0
@@ -38,13 +32,13 @@ struct DeltaSkinThumbstick: View {
         let scaled = DeltaSkinInteractionSettings.current.scaledHapticIntensity
         if isEdge {
             if let intensity = scaled.map({ $0(0.7) }) ?? 0.7 {
-                edgeGenerator.impactOccurred(intensity: CGFloat(intensity))
+                SkinHapticPlayer.impact(.medium, intensity: CGFloat(intensity))
             }
         } else {
             // Softer feedback during normal movement
             let base = Double(min(distance/maxDistance * 0.5, 0.5))
             if let intensity = scaled.map({ $0(base) }) ?? base {
-                impactGenerator.impactOccurred(intensity: CGFloat(intensity))
+                SkinHapticPlayer.impact(.soft, intensity: CGFloat(intensity))
             }
         }
         #endif
@@ -133,9 +127,7 @@ struct DeltaSkinThumbstick: View {
             .position(x: scaledFrame.midX, y: scaledFrame.midY)
             .onAppear {
                 #if !os(tvOS) && !os(visionOS)
-                // Prepare haptics
-                impactGenerator.prepare()
-                edgeGenerator.prepare()
+                SkinHapticPlayer.warmUpIfEnabled()
                 #endif
             }
         }

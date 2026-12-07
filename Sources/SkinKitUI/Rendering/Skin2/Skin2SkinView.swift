@@ -191,6 +191,7 @@ public struct Skin2SkinView: View {
                                       onClick: onInput, onReleaseAll: onReleaseAll)
                 )
                 .overlay(handleAccessibility(resolution, tester: tester))
+                .onAppear { if playsHaptics { SkinHapticPlayer.warmUpIfEnabled() } }
                 .allowsHitTesting(!usesPanelFocus)
                 .accessibilityHidden(usesPanelFocus)
                 // Detach the previous input surface so a held press is released when modes change.
