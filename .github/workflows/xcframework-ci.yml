@@ -14,7 +14,6 @@ concurrency:
 
 jobs:
   check:
-    uses: Provenance-Emu/.github/.github/workflows/check-xcframework.yml@ce4df568081fe0db5c8c8345e0f2ea4a2c01c307
+    uses: Provenance-Emu/.github/.github/workflows/check-xcframework.yml@163601f619bef8c10969ada39691dbbc48e994b3
     with:
-      pvdependencies_version: "1.0.2"
       modules: SkinKitCore SkinCatalogKit SkinKit2Core SkinKitRetroArch SkinKitManager SkinKit2Render SkinKit2Bake SkinKitBezels SkinKitUI SkinKitBezelsUI

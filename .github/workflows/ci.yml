@@ -33,9 +33,7 @@ jobs:
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
-      - uses: Provenance-Emu/.github/.github/actions/cache-pvdependencies@d3f62b05cfcc7ff4c84be7b76c75cd2ed4dc7bd9
-        with:
-          version: "1.0.2"
+      - uses: Provenance-Emu/.github/.github/actions/cache-pvdependencies@dcf3f4b1f0541084659ddac9346f443114f55762
       - run: swift --version
       - run: swift test
         env:
@@ -57,8 +55,6 @@ jobs:
         platform: [ios, tvos]
     steps:
       - uses: actions/checkout@v4
-      - uses: Provenance-Emu/.github/.github/actions/cache-pvdependencies@d3f62b05cfcc7ff4c84be7b76c75cd2ed4dc7bd9
-        with:
-          version: "1.0.2"
+      - uses: Provenance-Emu/.github/.github/actions/cache-pvdependencies@dcf3f4b1f0541084659ddac9346f443114f55762
       - run: xcodebuild -version
       - run: scripts/ci-test.sh ${{ matrix.platform }}
