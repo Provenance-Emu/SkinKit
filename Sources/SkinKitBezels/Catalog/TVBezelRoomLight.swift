@@ -13,8 +13,9 @@ import Metal
 /// The room-light setting, which goes by the device until the player sets it.
 @frozen public enum TVBezelRoomLight {
 
-    /// Apple GPU family 7 and later (A14, M1). The room-light preset runs its ambient passes at
-    /// the tube's size and costs several times the plain preset.
+    /// Apple GPU family 7 and later (A14, M1). As it ships, the room-light preset runs its ambient
+    /// passes at the tube's size and costs several times the plain preset; `TVBezelRoomLightPasses`
+    /// is the smaller layout a host can give it.
     public static let gpuIsRecent: Bool = {
         #if canImport(Metal)
         return MTLCreateSystemDefaultDevice()?.supportsFamily(.apple7) ?? false
