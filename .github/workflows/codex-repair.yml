@@ -107,6 +107,10 @@ jobs:
           path: ${{ runner.temp }}/codex-context
       - name: Resolve Swift dependencies
         run: xcrun swift package resolve
+      - name: Keep setup output out of the patch
+        # Resolving writes an untracked Package.resolved. Ignore whatever setup created so the
+        # captured patch holds only the agent's changes.
+        run: git ls-files --others --exclude-standard | sed 's|^|/|' >> .git/info/exclude
       - name: Prepare result directory
         run: mkdir -p "$RUNNER_TEMP/codex-result"
       - name: Install Claude Code
