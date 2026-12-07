@@ -14,6 +14,11 @@ on:
         description: Open issue or PR number to fix
         required: true
         type: string
+      provider:
+        description: Agent for this run (default uses the REPAIR_PROVIDER repository variable, then claude)
+        type: choice
+        options: [default, claude, codex]
+        default: default
 
 permissions: {}
 
@@ -67,17 +72,31 @@ jobs:
     timeout-minutes: 30
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
+      # claude runs on a Claude subscription token; codex needs an OpenAI API key with API billing.
+      PROVIDER: ${{ (inputs.provider != 'default' && inputs.provider) || vars.REPAIR_PROVIDER || 'claude' }}
     permissions:
       contents: read
     steps:
-      - name: Check API key configuration
+      - name: Check provider credential
         env:
-          HAS_API_KEY: ${{ secrets.OPENAI_API_KEY != '' }}
+          HAS_CLAUDE_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+          HAS_OPENAI_KEY: ${{ secrets.OPENAI_API_KEY != '' }}
         run: |
-          if [ "$HAS_API_KEY" != true ]; then
-            echo '::error::Add an OPENAI_API_KEY Actions secret for this repository (or grant it access to an organization secret). No Codex cloud environment is needed.'
-            exit 1
-          fi
+          case "$PROVIDER" in
+            claude)
+              if [ "$HAS_CLAUDE_TOKEN" != true ]; then
+                echo '::error::Add a CLAUDE_CODE_OAUTH_TOKEN Actions secret: the token printed by "claude setup-token" on a Claude subscription. No API key is needed.'
+                exit 1
+              fi ;;
+            codex)
+              if [ "$HAS_OPENAI_KEY" != true ]; then
+                echo '::error::Add an OPENAI_API_KEY Actions secret for this repository (or grant it access to an organization secret). No Codex cloud environment is needed.'
+                exit 1
+              fi ;;
+            *)
+              echo "::error::Unknown repair provider '$PROVIDER'. Use claude or codex."
+              exit 1 ;;
+          esac
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.prepare.outputs.sha }}
@@ -90,7 +109,35 @@ jobs:
         run: xcrun swift package resolve
       - name: Prepare result directory
         run: mkdir -p "$RUNNER_TEMP/codex-result"
-      - name: Generate and verify repair
+      - name: Install Claude Code
+        if: env.PROVIDER == 'claude'
+        run: npm install --global @anthropic-ai/claude-code@2.1.337
+      - name: Generate and verify repair (Claude)
+        if: env.PROVIDER == 'claude'
+        env:
+          # Subscription sign-in, not API billing.
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Keep the token out of the commands the agent runs.
+          CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1'
+          DISABLE_AUTOUPDATER: '1'
+          PROMPT_FILE: ${{ runner.temp }}/codex-context/codex-prompt.txt
+          SUMMARY_FILE: ${{ runner.temp }}/codex-result/summary.txt
+        # The allowlist is the sandbox: file edits in the checkout, the package's own build and
+        # test commands, and read-only git. Anything else is denied without a prompt.
+        run: |
+          rc=0
+          claude --print \
+            --setting-sources project \
+            --permission-prompts none \
+            --allowedTools 'Read' 'Edit' 'Write' 'Glob' 'Grep' \
+              'Bash(xcrun swift *)' 'Bash(scripts/ci-test.sh *)' \
+              'Bash(git status *)' 'Bash(git diff *)' 'Bash(git log *)' 'Bash(git show *)' \
+            --disallowedTools 'WebFetch' 'WebSearch' \
+            < "$PROMPT_FILE" > "$SUMMARY_FILE" || rc=$?
+          cat "$SUMMARY_FILE"
+          exit "$rc"
+      - name: Generate and verify repair (Codex)
+        if: env.PROVIDER == 'codex'
         uses: openai/codex-action@1d82a3dba7c7988ec71ecae1ed5b8e8db96495c5 # v1
         with:
           openai-api-key: ${{ secrets.OPENAI_API_KEY }}
@@ -150,7 +197,7 @@ jobs:
           branch: ${{ needs.prepare.outputs.branch }}
           title: ${{ needs.prepare.outputs.title }}
           body-path: ${{ runner.temp }}/codex-result/body.txt
-          commit-message: 'fix: apply Codex repair'
+          commit-message: 'fix: apply automated repair'
           draft: true
       - name: Report result on the issue
         if: needs.prepare.outputs.issue != ''
