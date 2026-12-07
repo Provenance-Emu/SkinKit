@@ -75,6 +75,13 @@ public struct DeltaSkinInteractionSettings: Sendable {
         return isButtonVibrationEnabled() ? baseIntensity : nil
     }
 
+    /// Whether any haptic could play under these settings: a control's own `haptic` (gated on button
+    /// vibration alone, see `DeltaSkinHaptic.play()`), or a default haptic at one of `baseIntensities`.
+    /// Views ask this before they wake the Taptic Engine, with the intensities their controls play at.
+    public func playsHaptics(atAnyOf baseIntensities: [Double]) -> Bool {
+        isButtonVibrationEnabled() || baseIntensities.contains { hapticIntensity($0) != nil }
+    }
+
     private static let lock = NSLock()
     private static var _current = DeltaSkinInteractionSettings()
 

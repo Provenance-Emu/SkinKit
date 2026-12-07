@@ -191,6 +191,12 @@ public struct Skin2SkinView: View {
                                       onClick: onInput, onReleaseAll: onReleaseAll)
                 )
                 .overlay(handleAccessibility(resolution, tester: tester))
+                // Every control here plays through `DeltaSkinHaptic.play()`, which button vibration gates.
+                .onAppear {
+                    if playsHaptics, DeltaSkinInteractionSettings.current.isButtonVibrationEnabled() {
+                        SkinHapticPlayer.warmUp()
+                    }
+                }
                 .allowsHitTesting(!usesPanelFocus)
                 .accessibilityHidden(usesPanelFocus)
                 // Detach the previous input surface so a held press is released when modes change.

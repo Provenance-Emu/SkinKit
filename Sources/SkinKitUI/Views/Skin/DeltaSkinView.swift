@@ -118,11 +118,6 @@ public struct DeltaSkinView: View {
     @State private var holdSlideOwner: ObjectIdentifier?
     @State private var holdAnchorX: CGFloat = 0
 
-    // Add feedback generator
-    #if !os(tvOS) && !os(visionOS)
-    private let impactGenerator = UIImpactFeedbackGenerator(style: .rigid)
-    #endif
-
     // Audio engine for positional audio
     private static let audioEngine = AudioEngine()
 
@@ -604,6 +599,14 @@ public struct DeltaSkinView: View {
             Color.clear.onAppear {
                 self.previewSize = geometry.size
                 self.viewSafeAreaInsets = geometry.safeAreaInsets
+                #if canImport(UIKit) && !os(tvOS) && !os(visionOS)
+                // A button plays at 1.0 and a D-pad direction at 0.6; a control's own `haptic` plays
+                // whenever button vibration is on.
+                if !ProcessInfo.processInfo.isiOSAppOnMac,
+                   DeltaSkinInteractionSettings.current.playsHaptics(atAnyOf: [1.0, 0.6]) {
+                    SkinHapticPlayer.warmUp()
+                }
+                #endif
             }
             .onChange(of: geometry.size) { newSize in
                 self.previewSize = newSize
@@ -1008,8 +1011,7 @@ public struct DeltaSkinView: View {
                                                 DLOG("Turbo toggled via long-press for \(buttonId): \(wasEnabled ? "ON" : "OFF")")
                                                 #if canImport(UIKit) && !os(tvOS) && !os(visionOS)
                                                 if !ProcessInfo.processInfo.isiOSAppOnMac {
-                                                    let generator = UINotificationFeedbackGenerator()
-                                                    generator.notificationOccurred(wasEnabled ? .success : .warning)
+                                                    SkinHapticPlayer.notification(wasEnabled ? .success : .warning)
                                                 }
                                                 #endif
                                             }
@@ -1695,15 +1697,6 @@ public struct DeltaSkinView: View {
 
     // We're now using a simplified approach with DragGesture instead of individual touch tracking
 
-    #if !os(tvOS) && !os(visionOS)
-    private let buttonGenerator: UIImpactFeedbackGenerator = {
-        // Haptic feedback
-        let buttonGenerator = UIImpactFeedbackGenerator(style: .medium)
-        buttonGenerator.prepare()
-        return buttonGenerator
-    }()
-    #endif
-
     /// Calculate button transformation parameters using the same logic as calculateLayout.
     /// `safeAreaInsets` must match the insets used in `calculateLayout` so that hit areas
     /// align with the visually-rendered skin position (portrait iPhone positions the skin
@@ -2064,7 +2057,7 @@ public struct DeltaSkinView: View {
                     haptic.play()
                 } else if let intensity = hapticIntensity(0.6) {
                     #if !os(visionOS)
-                    buttonGenerator.impactOccurred(intensity: intensity)
+                    SkinHapticPlayer.impact(.medium, intensity: intensity)
                     #endif
                 }
             }
@@ -2462,7 +2455,7 @@ public struct DeltaSkinView: View {
             #if canImport(UIKit) && !os(tvOS)
             if !ProcessInfo.processInfo.isiOSAppOnMac, DeltaSkinInteractionSettings.current.isButtonVibrationEnabled() {
                 #if !os(visionOS)
-                impactGenerator.impactOccurred()
+                SkinHapticPlayer.impact(.rigid)
                 #endif
             }
             #endif
@@ -2510,12 +2503,12 @@ public struct DeltaSkinView: View {
                 } else if DeltaSkinInteractionSettings.current.scaledHapticIntensity != nil {
                     if let intensity = hapticIntensity(1.0) {
                         #if !os(visionOS)
-                        impactGenerator.impactOccurred(intensity: intensity)
+                        SkinHapticPlayer.impact(.rigid, intensity: intensity)
                         #endif
                     }
                 } else if DeltaSkinInteractionSettings.current.isButtonVibrationEnabled() {
                     #if !os(visionOS)
-                    impactGenerator.impactOccurred()
+                    SkinHapticPlayer.impact(.rigid)
                     #endif
                 }
             }
