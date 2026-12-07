@@ -600,7 +600,12 @@ public struct DeltaSkinView: View {
                 self.previewSize = geometry.size
                 self.viewSafeAreaInsets = geometry.safeAreaInsets
                 #if canImport(UIKit) && !os(tvOS) && !os(visionOS)
-                if !ProcessInfo.processInfo.isiOSAppOnMac { SkinHapticPlayer.warmUpIfEnabled() }
+                // A button plays at 1.0 and a D-pad direction at 0.6; a control's own `haptic` plays
+                // whenever button vibration is on.
+                if !ProcessInfo.processInfo.isiOSAppOnMac,
+                   DeltaSkinInteractionSettings.current.playsHaptics(atAnyOf: [1.0, 0.6]) {
+                    SkinHapticPlayer.warmUp()
+                }
                 #endif
             }
             .onChange(of: geometry.size) { newSize in

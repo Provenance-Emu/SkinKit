@@ -127,7 +127,12 @@ struct DeltaSkinThumbstick: View {
             .position(x: scaledFrame.midX, y: scaledFrame.midY)
             .onAppear {
                 #if !os(tvOS) && !os(visionOS)
-                SkinHapticPlayer.warmUpIfEnabled()
+                // Mirrors `generateHapticFeedback`: without the app's scaled preference the stick always
+                // plays; with it, at the edge (0.7) or a drag (up to 0.5) when that preference allows.
+                let scaled = DeltaSkinInteractionSettings.current.scaledHapticIntensity
+                if scaled.map({ $0(0.7) != nil || $0(0.5) != nil }) ?? true {
+                    SkinHapticPlayer.warmUp([.soft, .medium])
+                }
                 #endif
             }
         }

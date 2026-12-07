@@ -13,16 +13,17 @@ import UIKit
 /// in a run finds the engine awake. Call `warmUp()` when controls come on screen, so the first
 /// press is warm too. The first press after several idle seconds can still land on a cold engine.
 ///
-/// This type decides nothing about whether a haptic should play: callers apply
-/// `DeltaSkinInteractionSettings` (or their own preference) first.
+/// This type decides nothing about whether a haptic should play, or whether the engine is worth
+/// waking: callers apply `DeltaSkinInteractionSettings` (or their own preference) first.
 @MainActor
 public enum SkinHapticPlayer {
     private static var impacts: [UIImpactFeedbackGenerator.FeedbackStyle: UIImpactFeedbackGenerator] = [:]
     private static let selectionGenerator = UISelectionFeedbackGenerator()
     private static let notificationGenerator = UINotificationFeedbackGenerator()
 
-    /// The styles `warmUp()` prepares when none are given: the ones skin controls play by default.
-    public static let defaultStyles: [UIImpactFeedbackGenerator.FeedbackStyle] = [.rigid, .medium, .soft]
+    /// The styles `warmUp()` prepares when none are given: every impact style a skin can name
+    /// (`DeltaSkinHaptic.feedbackStyle`), so a control's own `haptic` is warm on its first press too.
+    public static let defaultStyles: [UIImpactFeedbackGenerator.FeedbackStyle] = [.light, .medium, .heavy, .soft, .rigid]
 
     /// The session's generator for `style`.
     static func generator(_ style: UIImpactFeedbackGenerator.FeedbackStyle) -> UIImpactFeedbackGenerator {
@@ -43,13 +44,6 @@ public enum SkinHapticPlayer {
         let impact = generator(style)
         impact.impactOccurred(intensity: max(0, min(1, intensity)))
         impact.prepare()
-    }
-
-    /// `warmUp()` when the user's settings would play a button haptic
-    /// (`DeltaSkinInteractionSettings.hapticIntensity`), so a muted app leaves the engine asleep.
-    public static func warmUpIfEnabled(_ styles: [UIImpactFeedbackGenerator.FeedbackStyle] = defaultStyles) {
-        guard DeltaSkinInteractionSettings.current.hapticIntensity(1) != nil else { return }
-        warmUp(styles)
     }
 
     /// A selection tick.
