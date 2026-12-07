@@ -1,0 +1,15 @@
+{
+  "originHash" : "0a26da55618c820783f9e22412aa26f9208bfc9250052f501b81bac81bb47ac9",
+  "pins" : [
+    {
+      "identity" : "pvdependencies",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/Provenance-Emu/PVDependencies.git",
+      "state" : {
+        "revision" : "107ce000bafebf037a33c110d4f6bf4137b55316",
+        "version" : "1.0.1"
+      }
+    }
+  ],
+  "version" : 3
+}
