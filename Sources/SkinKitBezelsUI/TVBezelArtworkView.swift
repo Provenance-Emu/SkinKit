@@ -76,6 +76,11 @@ public struct TVBezelArtworkView: View {
                 onLoad?(loaded != nil)
             }
         }
+        // The caller sizes and places this view (`TVBezelLayout.artworkFrame`), often partly
+        // under a safe area: the Mac title bar, a notch. Fit the art to that whole frame, as
+        // the layout did, not to the part of it outside the safe area: a Mac window's title
+        // bar made the TV shorter than its frame, and the picture ran past its screen.
+        .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
