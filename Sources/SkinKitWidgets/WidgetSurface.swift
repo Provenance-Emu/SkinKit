@@ -24,7 +24,7 @@ struct Surface {
 
         // Composite translucent fills over a known opaque backing for predictable text contrast.
         let base = theme.color(.token(.surface))
-        let opacity = reduceTransparency || increasedContrast ? 1 : fill.alpha
+        let opacity = fill.alpha
         fill = Skin2Color(red: fill.red * opacity + base.red * (1 - opacity),
                           green: fill.green * opacity + base.green * (1 - opacity),
                           blue: fill.blue * opacity + base.blue * (1 - opacity))
@@ -33,10 +33,49 @@ struct Surface {
         if ink.contrast(with: fill) < minimum {
             fill = fill.adjustedBacking(for: ink, minimum: minimum)
         }
+        constrainFinish(minimum: minimum)
         if states.contains(.focused) {
             width = max(width, increasedContrast ? 4 : 3)
             ring = (ring ?? ink).readable(on: fill, minimum: 3)
         }
+    }
+
+    /// Bound the final, non-linear sRGB composite, including the highlight and bevel.
+    /// A finish consists only of gray shades, so the two extremes bound every intermediate pixel.
+    func finishBounds(at strength: Double) -> (dark: Skin2Color, light: Skin2Color) {
+        let limits: (black: Double, white: Double)
+        switch finish {
+        case .crt: limits = (0.38, 0)
+        case .gloss: limits = (0.14, 0.8)
+        case .brushedMetal: limits = (0.11, 0.11)
+        case .plasticGrain: limits = (0.11 + 0.55 * (1 - 0.11), 1)
+        case nil: return (fill, fill)
+        }
+        func composite(_ shade: Double, _ alpha: Double) -> Skin2Color {
+            let weight = alpha * strength
+            func mix(_ channel: Double) -> Double { channel * (1 - weight) + shade * weight }
+            return Skin2Color(red: mix(fill.red), green: mix(fill.green), blue: mix(fill.blue))
+        }
+        return (composite(0, limits.black), composite(1, limits.white))
+    }
+
+    private mutating func constrainFinish(minimum: Double) {
+        guard finish != nil else { return }
+        func passes(_ strength: Double) -> Bool {
+            let bounds = finishBounds(at: strength)
+            let lightInk = ink.luminance > fill.luminance
+            let worst = lightInk ? bounds.light : bounds.dark
+            return (ink.luminance > worst.luminance) == lightInk && worst.contrast(with: ink) >= minimum
+        }
+        guard !passes(intensity) else { return }
+        // Find the strongest usable finish without crossing to the opposite side of the ink.
+        var safe = 0.0
+        var upper = intensity
+        for _ in 0..<10 {
+            let middle = (safe + upper) / 2
+            if passes(middle) { safe = middle } else { upper = middle }
+        }
+        intensity = safe
     }
 
     private mutating func apply(_ property: WidgetProperty, theme: WidgetTheme, flat: Bool) {
@@ -130,11 +169,10 @@ struct WidgetDecoration: ViewModifier {
         let shape = RoundedRectangle(cornerRadius: surface.radius, style: .circular)
         return content
             .foregroundStyle(surface.ink.swiftUI)
-            .offset(y: surface.travel)
             .background {
                 ZStack {
                     surface.fill.swiftUI
-                    Finish(surface: surface).opacity(surface.intensity)
+                    Finish(surface: surface).compositingGroup().opacity(surface.intensity)
                 }.clipShape(shape).allowsHitTesting(false).accessibilityHidden(true)
             }
             .overlay {
@@ -149,6 +187,7 @@ struct WidgetDecoration: ViewModifier {
                         .allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
+            .offset(y: surface.travel)
     }
 }
 
@@ -170,8 +209,8 @@ public struct SkinKitButtonStyle: ButtonStyle {
         if selected { states.insert(.selected) }
         if configuration.isPressed { states.insert(.pressed) }
         return configuration.label
-            .contentShape(Rectangle())
             .skinKitSurface(role, states: states)
+            .contentShape(Rectangle())
             .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

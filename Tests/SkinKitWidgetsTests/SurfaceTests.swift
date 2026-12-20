@@ -16,6 +16,9 @@ final class SurfaceTests: XCTestCase {
                     let style = Surface(theme, role: role, states: states, reduceMotion: false,
                                         reduceTransparency: false, increasedContrast: false)
                     XCTAssertGreaterThanOrEqual(style.ink.contrast(with: style.fill), 4.5)
+                    let bounds = style.finishBounds(at: style.intensity)
+                    XCTAssertGreaterThanOrEqual(style.ink.contrast(with: bounds.dark), 4.5)
+                    XCTAssertGreaterThanOrEqual(style.ink.contrast(with: bounds.light), 4.5)
                     if states.contains(.focused) {
                         XCTAssertGreaterThanOrEqual(try XCTUnwrap(style.ring).contrast(with: style.fill), 3)
                         XCTAssertGreaterThanOrEqual(style.width, 3)
@@ -46,7 +49,7 @@ final class SurfaceTests: XCTestCase {
         let normal = Surface(theme, role: .actionTile, states: [.pressed], reduceMotion: false,
                              reduceTransparency: false, increasedContrast: false)
         XCTAssertEqual(normal.travel, 2)
-        XCTAssertEqual(normal.intensity, 0.4)
+        XCTAssertLessThanOrEqual(normal.intensity, 0.4)
         XCTAssertEqual(normal.fill.alpha, 1)
         let accessible = Surface(theme, role: .actionTile, states: [.focused, .pressed], reduceMotion: true,
                                  reduceTransparency: false, increasedContrast: true)
@@ -72,6 +75,37 @@ final class SurfaceTests: XCTestCase {
             XCTAssertNotEqual(normal.fill, accessible.fill)
             XCTAssertGreaterThanOrEqual(accessible.ink.contrast(with: accessible.fill), 7)
             XCTAssertGreaterThanOrEqual(try XCTUnwrap(accessible.ring).contrast(with: accessible.fill), 3)
+        }
+    }
+
+    func testScanLinesCannotDarkenMidtoneBelowMinimumContrast() throws {
+        let style = try WidgetStyleDocument(id: "test.crt", name: "CRT") {
+            Widget(.panel) {
+                Fill(.hex("#777777"))
+                Material(.crt, intensity: 1)
+            }
+        }
+        let imported = try WidgetStyleDocument.importJSON(style.exportJSON())
+        let theme = WidgetTheme(document: imported, palette: [:])
+        let normal = Surface(theme, role: .panel, states: [], reduceMotion: false,
+                             reduceTransparency: false, increasedContrast: false)
+        XCTAssertGreaterThan(normal.intensity, 0)
+        XCTAssertLessThan(normal.intensity, 1)
+        let channel = (119.0 / 255) * (1 - 0.38 * normal.intensity)
+        let ratio = (pow((channel + 0.055) / 1.055, 2.4) + 0.05) / 0.05
+        XCTAssertGreaterThanOrEqual(ratio, 4.5)
+    }
+
+    func testClearFillRetainsItsOpaqueBackingInAccessibilityModes() throws {
+        let style = try WidgetStyleDocument(id: "test.clear", name: "Clear") {
+            Widget(.actionTile) { Fill(.hex("#00000000")) }
+        }
+        let theme = WidgetTheme(document: style, palette: WidgetTheme.workbench.palette)
+        for flat in [false, true] {
+            let resolved = Surface(theme, role: .actionTile, states: [], reduceMotion: false,
+                                   reduceTransparency: flat, increasedContrast: !flat)
+            XCTAssertEqual(resolved.fill, theme.palette[.surface])
+            XCTAssertEqual(resolved.fill.alpha, 1)
         }
     }
 
