@@ -1,0 +1,223 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SkinKit widget style v1",
+  "type": "object",
+  "properties": {
+    "format": {
+      "const": "skinkit.widgets/1"
+    },
+    "base": {
+      "const": "standard/1"
+    },
+    "id": {
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+(?![\\s\\S])"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "widgets": {
+      "type": "object",
+      "properties": {
+        "panel": {
+          "$ref": "#/$defs/recipe"
+        },
+        "actionTile": {
+          "$ref": "#/$defs/recipe"
+        },
+        "primaryButton": {
+          "$ref": "#/$defs/recipe"
+        },
+        "secondaryButton": {
+          "$ref": "#/$defs/recipe"
+        },
+        "destructiveButton": {
+          "$ref": "#/$defs/recipe"
+        },
+        "tab": {
+          "$ref": "#/$defs/recipe"
+        },
+        "badge": {
+          "$ref": "#/$defs/recipe"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "base",
+    "id",
+    "name",
+    "widgets"
+  ],
+  "$defs": {
+    "color": {
+      "anyOf": [
+        {
+          "enum": [
+            "$surface",
+            "$text",
+            "$selection",
+            "$accent",
+            "$focus",
+            "$primary",
+            "$onPrimary",
+            "$destructive",
+            "$muted"
+          ]
+        },
+        {
+          "type": "string",
+          "pattern": "^#[A-Fa-f0-9]{6}([A-Fa-f0-9]{2})?(?![\\s\\S])"
+        }
+      ]
+    },
+    "face": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "shape": {
+              "enum": [
+                "capsule",
+                "rectangle"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "shape"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "shape": {
+              "enum": [
+                "roundedRect"
+              ]
+            },
+            "radius": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 32
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "shape",
+            "radius"
+          ]
+        }
+      ]
+    },
+    "patch": {
+      "type": "object",
+      "properties": {
+        "face": {
+          "$ref": "#/$defs/face"
+        },
+        "fill": {
+          "$ref": "#/$defs/color"
+        },
+        "ink": {
+          "$ref": "#/$defs/color"
+        },
+        "material": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "enum": [
+                "gloss",
+                "brushedMetal",
+                "plasticGrain",
+                "crt"
+              ]
+            },
+            "intensity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "intensity"
+          ]
+        },
+        "ring": {
+          "type": "object",
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/color"
+            },
+            "width": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 4
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "color",
+            "width"
+          ]
+        },
+        "offsetY": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2
+        }
+      },
+      "additionalProperties": false
+    },
+    "recipe": {
+      "type": "object",
+      "properties": {
+        "face": {
+          "$ref": "#/$defs/patch/properties/face"
+        },
+        "fill": {
+          "$ref": "#/$defs/patch/properties/fill"
+        },
+        "ink": {
+          "$ref": "#/$defs/patch/properties/ink"
+        },
+        "material": {
+          "$ref": "#/$defs/patch/properties/material"
+        },
+        "ring": {
+          "$ref": "#/$defs/patch/properties/ring"
+        },
+        "offsetY": {
+          "$ref": "#/$defs/patch/properties/offsetY"
+        },
+        "states": {
+          "type": "object",
+          "properties": {
+            "selected": {
+              "$ref": "#/$defs/patch"
+            },
+            "pressed": {
+              "$ref": "#/$defs/patch"
+            },
+            "focused": {
+              "$ref": "#/$defs/patch"
+            },
+            "disabled": {
+              "$ref": "#/$defs/patch"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}
