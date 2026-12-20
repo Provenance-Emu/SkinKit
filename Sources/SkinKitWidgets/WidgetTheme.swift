@@ -119,6 +119,19 @@ extension Skin2Color {
         (max(luminance, other.luminance) + 0.05) / (min(luminance, other.luminance) + 0.05)
     }
 
+    /// When even the higher-contrast black or white ink misses the target, shift only
+    /// the backing toward the opposite endpoint. Stop at the first sufficient step.
+    func adjustedBacking(for ink: Self, minimum: Double) -> Self {
+        let endpoint = ink.red == 0 ? 1.0 : 0.0
+        for step in 1...16 {
+            let amount = Double(step) / 16
+            func mix(_ value: Double) -> Double { value * (1 - amount) + endpoint * amount }
+            let candidate = Self(red: mix(red), green: mix(green), blue: mix(blue))
+            if candidate.contrast(with: ink) >= minimum { return candidate }
+        }
+        return Self(red: endpoint, green: endpoint, blue: endpoint)
+    }
+
     func readable(on background: Self, minimum: Double) -> Self {
         if alpha == 1, contrast(with: background) >= minimum { return self }
         return .rgb(background.luminance > 0.179 ? 0 : 0xffffff)

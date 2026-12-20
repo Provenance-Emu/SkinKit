@@ -28,7 +28,11 @@ struct Surface {
         fill = Skin2Color(red: fill.red * opacity + base.red * (1 - opacity),
                           green: fill.green * opacity + base.green * (1 - opacity),
                           blue: fill.blue * opacity + base.blue * (1 - opacity))
-        ink = ink.readable(on: fill, minimum: increasedContrast ? 7 : 4.5)
+        let minimum = increasedContrast ? 7.0 : 4.5
+        ink = ink.readable(on: fill, minimum: minimum)
+        if ink.contrast(with: fill) < minimum {
+            fill = fill.adjustedBacking(for: ink, minimum: minimum)
+        }
         if states.contains(.focused) {
             width = max(width, increasedContrast ? 4 : 3)
             ring = (ring ?? ink).readable(on: fill, minimum: 3)

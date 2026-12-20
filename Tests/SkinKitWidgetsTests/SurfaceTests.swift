@@ -57,6 +57,24 @@ final class SurfaceTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(try XCTUnwrap(accessible.ring).contrast(with: accessible.fill), 3)
     }
 
+    func testIncreasedContrastAdjustsImportedMidtones() throws {
+        for gray in ["#777777", "#666666"] {
+            let style = try WidgetStyleDocument(id: "test.midtone", name: "Midtone") {
+                Widget(.panel) { Fill(.hex(gray)) }
+            }
+            let imported = try WidgetStyleDocument.importJSON(style.exportJSON())
+            let theme = WidgetTheme(document: imported, palette: [:])
+            let normal = Surface(theme, role: .panel, states: [], reduceMotion: false,
+                                 reduceTransparency: false, increasedContrast: false)
+            XCTAssertEqual(normal.fill.description, gray + "FF")
+            let accessible = Surface(theme, role: .panel, states: [.focused], reduceMotion: false,
+                                     reduceTransparency: false, increasedContrast: true)
+            XCTAssertNotEqual(normal.fill, accessible.fill)
+            XCTAssertGreaterThanOrEqual(accessible.ink.contrast(with: accessible.fill), 7)
+            XCTAssertGreaterThanOrEqual(try XCTUnwrap(accessible.ring).contrast(with: accessible.fill), 3)
+        }
+    }
+
     func testMonitorPair() throws {
         let bezel = try XCTUnwrap(TVBezelCatalog.bezel(id: WidgetTheme.bubbleMonitorID))
         let art = try TVBezelArtwork(bezel: bezel)
