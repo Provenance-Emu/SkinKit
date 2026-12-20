@@ -68,6 +68,16 @@ struct TVBezelFormsTests {
         #expect(abs(aspect(layout.screenFrame) - 4.0 / 3) < 0.01)
     }
 
+    @Test("Bubble 2000's wide portrait base clears the accessory shelf")
+    func bubbleShelf() throws {
+        let bezel = try #require(TVBezelCatalog.bezel(id: "org.provenance.bubble2000.monitor"))
+        let artwork = try TVBezelArtwork(bezel: bezel, canvas: CGSize(width: 1440, height: 2600),
+                                         shape: .wide, topInset: 180, shelf: true)
+        let base = try #require(artwork.frame(ofNode: "base"))
+        let shelf = try #require(artwork.shelfRect)
+        #expect(base.maxY < shelf.minY)
+    }
+
     @Test("Every bundled TV has both forms", arguments: TVBezelCatalog.bundled.map(\.id))
     func everyTV(id: String) throws {
         let bezel = try #require(TVBezelCatalog.bezel(id: id))
@@ -90,7 +100,8 @@ struct TVBezelFormsTests {
     }
 
     /// The node of each TV whose top edge is the top of the set (`scripts/tv_bezel_forms.py`).
-    static let topNodes = ["flat-tube-tv": "cabinet", "studio-monitor": "body", "computer-monitor": "case",
+    static let topNodes = ["org.provenance.bubble2000.monitor": "case",
+                           "flat-tube-tv": "cabinet", "studio-monitor": "body", "computer-monitor": "case",
                            "vga-monitor": "case", "dorm-tv": "cabinet", "living-room-tv": "cabinet",
                            "candy-cabinet": "header"]
     /// A phone with a Dynamic Island, and the same phone's window shortened for a clamshell controller.

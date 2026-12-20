@@ -33,3 +33,68 @@ The host supplies palette colors, contrast correction, a visible focus indicator
 native controls and all behavior. No rendering or callbacks are serialized.
 
 Run `xcrun swift test --filter WidgetTests` for the shared fixture and invalid inputs.
+
+## Rendering native controls
+
+Add the SkinKitWidgets product. Its SwiftUI adapter uses the same public document
+for compiled and imported styles. Install a theme on a view subtree and keep the
+same view identity when switching. The default is Afterglow.
+
+~~~swift
+import SkinKitWidgets
+import SwiftUI
+
+struct Controls: View {
+    @Binding var saveOnQuit: Bool
+    let resume: () -> Void
+    let controllerFocus: Bool
+
+    var body: some View {
+        VStack {
+            Toggle("Save on quit", isOn: $saveOnQuit).toggleStyle(.skinKit)
+            Button(action: resume) {
+                Label("Resume", systemImage: "play.fill")
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.skinKit(.primaryButton, isFocused: controllerFocus))
+        }
+        .padding()
+        .skinKitSurface(.panel)
+        .environment(\.skinKitWidgetTheme, .bubble2000)
+    }
+}
+~~~
+
+Use WidgetTheme.afterglow, .workbench or .bubble2000, or initialize a theme
+with a decoded WidgetStyleDocument and a token palette. Missing colors fall back
+to the Afterglow palette. WidgetTheme.bubbleMonitorID is the optional pairing
+key for the bundled Bubble 2000 monitor. Choosing a style never changes a bezel.
+
+Apply skinKitSurface to existing labels, native field and slider containers,
+panels and badges. The host owns layout, minimum target size, keyboard handling,
+actual game inputs, focus traversal and persistence. Supply an explicit focus
+signal for custom controller navigation. Standard SwiftUI focus and enabled
+state are also read from the environment. Distinguish selection with a check
+or value in the label in addition to the style's color.
+
+The adapter composites fills over the palette surface and checks text and focus
+contrast against that backing. It uses tiny shared grayscale tiles for static
+grain, draws highlights and scan lines in SwiftUI, and keeps labels live.
+Increased contrast and Reduce Transparency remove decorative finishes.
+Reduce Motion suppresses press travel.
+
+### Standalone playground
+
+On macOS 14 or newer, open [the example package](../Examples/WidgetPlayground/Package.swift)
+in Xcode or run the following from the SkinKit checkout.
+
+~~~sh
+xcrun swift run --package-path Examples/WidgetPlayground WidgetPlayground
+~~~
+
+Switch among all three presets while editing fields. Save captures the sample
+volume and enables Load. Try the focus override, speed, the low-pass filter
+and its dependent level, and an invalid preset URL. The monitor uses actual
+catalog artwork and an illustrative game screen. Session values are local,
+no URL is fetched and no emulator is loaded. The example package stays outside
+the products distributed to apps.

@@ -69,7 +69,8 @@ struct TVBezelCatalogTests {
     /// Displays at the ends and the middle of the supported range.
     private static let shapes = [CGSize(width: 4, height: 3), CGSize(width: 16, height: 9), CGSize(width: 12, height: 5)]
     /// Each built-in TV's cabinet node and the floor it stands on.
-    private static let furniture = ["living-room-tv": (cabinet: "cabinet", floor: "carpet"),
+    private static let furniture = ["org.provenance.bubble2000.monitor": (cabinet: "case", floor: "desk"),
+                                    "living-room-tv": (cabinet: "cabinet", floor: "carpet"),
                                     "studio-monitor": (cabinet: "body", floor: "shelf"),
                                     "computer-monitor": (cabinet: "case", floor: "desk"),
                                     "flat-tube-tv": (cabinet: "cabinet", floor: "floor"),
@@ -96,7 +97,8 @@ struct TVBezelCatalogTests {
 
     @Test("From the back at 16:9 the tubes are where they were")
     func backSixteenNineUnchanged() throws {
-        let expected = ["living-room-tv": CGRect(x: 480, y: 180, width: 960, height: 720),
+        let expected = ["org.provenance.bubble2000.monitor": CGRect(x: 456, y: 162, width: 1008, height: 756),
+                        "living-room-tv": CGRect(x: 480, y: 180, width: 960, height: 720),
                         "studio-monitor": CGRect(x: 456, y: 162, width: 1008, height: 756),
                         "computer-monitor": CGRect(x: 456, y: 162, width: 1008, height: 756),
                         "flat-tube-tv": CGRect(x: 440, y: 150, width: 1040, height: 780),

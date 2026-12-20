@@ -68,6 +68,8 @@ PORTRAIT_WIDE = {"orientation": "portrait", "flag": WIDE_FLAG}
 # base: the lower surface's colour. texture: holes, tufts or slats. lip: a trim strip's
 # colours along the top, or None. plate: the text of a name plate, or None.
 TVS = {
+    "bubble-2000": {"cabinet": "case", "surface": "desk", "base": "#598792", "texture": "slats",
+                    "lip": ("#E5FFFE", "#53CED7"), "plate": None},
     "flat-tube-tv": {"cabinet": "cabinet", "surface": "stand-side", "base": "#2B2D33", "texture": "holes",
                      "lip": ("#F2F4F6", "#7C828B"), "plate": "HI-FI  STEREO  SYSTEM"},
     "studio-monitor": {"cabinet": "body", "surface": "shelf", "base": "#25272C", "texture": "holes",

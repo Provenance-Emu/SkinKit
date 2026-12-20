@@ -10,6 +10,7 @@
 //   SkinKitUI       SwiftUI skin rendering and store/picker views (iOS/tvOS); uses SkinKitRetroArch for Send to RetroArch (iOS only)
 //   SkinKit2Core    skin format 2.0: model, preprocessor, validator, layout resolver, JSON Schema (no UI, no deps)
 //   SkinKitWidgetCore  typed interface style documents and resolution (Foundation only)
+//   SkinKitWidgets  native SwiftUI styles for widget documents (source in both configurations)
 //   SkinKit2Render  skin format 2.0: Core Graphics drawer and hit testing for resolved layouts (no UIKit/SwiftUI)
 //   SkinKitBezels   the TV drawn around the game picture: selection rules, bundled TVs (format 2 documents),
 //                   image bezels, The Bezel Project, settings behind a protocol (no UI, runs no shader)
@@ -60,7 +61,11 @@ let zip: Target.Dependency = .product(name: "ZIPFoundation", package: "PVDepende
 let widgetTarget = Target.target(name: "SkinKitWidgetCore", dependencies: ["SkinKit2Core"])
 let widgetProduct = Product.library(name: "SkinKitWidgetCore", targets: ["SkinKitWidgetCore"])
 
+let widgetsTarget = Target.target(name: "SkinKitWidgets", dependencies: ["SkinKitWidgetCore", "SkinKit2Core"])
+let widgetsProduct = Product.library(name: "SkinKitWidgets", targets: ["SkinKitWidgets"])
+
 let sourceProducts: [Product] = [
+    widgetsProduct,
     widgetProduct,
     .library(name: "SkinKitCore", type: libraryTypeFor("SkinKitCore"), targets: ["SkinKitCore"]),
     .library(name: "SkinCatalogKit", type: libraryTypeFor("SkinCatalogKit"), targets: ["SkinCatalogKit"]),
@@ -76,6 +81,8 @@ let sourceProducts: [Product] = [
 ]
 
 let sourceTargets: [Target] = [
+    widgetsTarget,
+    .testTarget(name: "SkinKitWidgetsTests", dependencies: ["SkinKitWidgets", "SkinKitWidgetCore", "SkinKitBezels"]),
     widgetTarget,
     .testTarget(name: "SkinKitWidgetCoreTests", dependencies: ["SkinKitWidgetCore"], resources: [.copy("Fixtures")]),
     module(.target(
@@ -164,6 +171,7 @@ let binaryTargets: [Target] = binaryRelease.map { release in
         )
     } + [
         widgetTarget,
+        widgetsTarget,
         // What the prebuilt frameworks link against.
         .target(name: "SkinKitDependencies", dependencies: [zip], path: "Sources/BinaryDependencies"),
     ]
@@ -171,7 +179,7 @@ let binaryTargets: [Target] = binaryRelease.map { release in
 
 // Each binary product carries all ten frameworks: they link each other. The `skinkit-bake`
 // tool is built from source only.
-let binaryProducts: [Product] = [widgetProduct] + releasedModules.map {
+let binaryProducts: [Product] = [widgetProduct, widgetsProduct] + releasedModules.map {
     .library(name: $0, targets: releasedModules + ["SkinKitDependencies"])
 }
 

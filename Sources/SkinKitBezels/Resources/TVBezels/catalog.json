@@ -240,6 +240,38 @@
         "shader": "slang:crt/crt-lottes",
         "values": {}
       }
+    },
+    {
+      "id": "org.provenance.bubble2000.monitor",
+      "portrait": true,
+      "name": "Bubble 2000",
+      "artwork": "bubble-2000.skin.json",
+      "lightsRoom": true,
+      "preferredSystems": [],
+      "frame": {
+        "bz_red": 83,
+        "bz_green": 206,
+        "bz_blue": 215,
+        "bz_inner_bezel_x": 0,
+        "bz_inner_bezel_y": 0,
+        "bz_middle_bezel_x": 0.075,
+        "bz_middle_bezel_y": 0.1,
+        "bz_outer_bezel_x": 0,
+        "bz_outer_bezel_y": 0,
+        "bz_radius": 0.05,
+        "bz_ref_str": 0.25,
+        "bz_shine": 0.19,
+        "h_curvature": 1,
+        "h_shape": 0,
+        "h_radius": 5.5,
+        "h_cornersize": 0.035,
+        "border_dimming": 0.7,
+        "AMBI_POWER": 0.6
+      },
+      "look": {
+        "shader": "slang:crt/crt-lottes",
+        "values": {}
+      }
     }
   ]
 }
