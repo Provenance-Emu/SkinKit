@@ -589,7 +589,7 @@ struct CatalogMatchIndex {
             systemsByEntry.append(entry.systems)
             // The earliest entry keeps each key, as the entry-by-entry search found the earliest match.
             byIdentifier[entry.id] = byIdentifier[entry.id] ?? position
-            let preferredStem = Self.stem(of: URL(fileURLWithPath: entry.preferredLocalDownloadFileName()))
+            let preferredStem = entry.preferredLocalDownloadStem
             if !preferredStem.isEmpty {
                 byPreferredStem[preferredStem] = byPreferredStem[preferredStem] ?? position
             }
@@ -673,6 +673,33 @@ private final class CatalogSidecarLinkCache: @unchecked Sendable {
     }
 }
 
+/// Membership-only counterpart of matchingInstalledSkin. Resolve sidecars once
+/// per installed skin, not once per pair of catalog and installed skins.
+struct InstalledSkinIndex {
+    private var ids = Set<String>()
+    private var stems = Set<String>()
+    private var names = Set<String>()
+
+    init(_ skins: [any DeltaSkinProtocol]) {
+        for skin in skins {
+            if let linked = SkinSystemOverrideRegistry.catalogEntryId(for: skin) {
+                ids.insert(linked)
+                continue
+            }
+            ids.insert(skin.identifier)
+            let stem = skin.fileURL.deletingPathExtension().lastPathComponent.lowercased()
+            if !stem.isEmpty { stems.insert(stem) }
+            names.insert(skin.name.lowercased())
+        }
+    }
+
+    func contains(_ entry: SkinCatalogEntry) -> Bool {
+        ids.contains(entry.id) || stems.contains(entry.preferredLocalDownloadStem)
+            || stems.contains(entry.downloadURL.deletingPathExtension().lastPathComponent.lowercased())
+            || names.contains(entry.name.lowercased())
+    }
+}
+
 /// Finds the first locally installed skin that matches a catalog entry.
 ///
 /// Matching is done in priority order:
@@ -701,7 +728,7 @@ public func matchingInstalledSkin(for entry: SkinCatalogEntry, in skins: [any De
         return match
     }
 
-    let preferredStem = URL(fileURLWithPath: entry.preferredLocalDownloadFileName()).deletingPathExtension().lastPathComponent.lowercased()
+    let preferredStem = entry.preferredLocalDownloadStem
     if !preferredStem.isEmpty, let match = unlinked.first(where: {
         $0.fileURL.deletingPathExtension().lastPathComponent.lowercased() == preferredStem
     }) {
@@ -739,6 +766,12 @@ extension SkinCatalogEntry {
     public func preferredLocalDownloadFileName() -> String {
         let sanitized = Self.sanitizedCatalogSkinIdForFileName(id)
         return "\(sanitized).deltaskin"
+    }
+
+    // Relative file URLs resolve the current directory (getcwd/stat) on every
+    // catalog comparison. The preferred name is the sanitized ID plus a fixed extension.
+    fileprivate var preferredLocalDownloadStem: String {
+        Self.sanitizedCatalogSkinIdForFileName(id).lowercased()
     }
 
     /// Removes characters that are unsafe or misleading in a single path component.

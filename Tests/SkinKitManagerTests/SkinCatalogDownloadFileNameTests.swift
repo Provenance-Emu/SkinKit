@@ -61,6 +61,17 @@ struct MatchingInstalledSkinTests {
         try TestSupport.entry(id: id, name: name, systems: ["gba"], url: url)
     }
 
+    @Test("Achievement membership agrees with browser matches, including sanitized dotted IDs")
+    func indexedMembership() throws {
+        let candidate = try entry(id: "author.test/game")
+        for item in [skin(candidate.id, file: "other.zip"), skin("a", file: "AUTHOR.test-game.deltaskin"),
+                     skin("b", file: "download-name.zip"), skin("c", name: "catalog NAME", file: "x.zip"),
+                     skin("unrelated", file: "none.zip")] {
+            let expected = matchingInstalledSkin(for: candidate, in: [item]) != nil
+            #expect(InstalledSkinIndex([item]).contains(candidate) == expected)
+        }
+    }
+
     @Test("1. catalog id equals the skin's identifier")
     func byIdentifier() throws {
         let skins = [skin("other", file: "a.deltaskin"), skin("catalog-id", file: "b.deltaskin")]
