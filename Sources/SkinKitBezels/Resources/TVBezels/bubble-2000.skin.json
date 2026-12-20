@@ -1,0 +1,2426 @@
+{
+  "formatVersion": "2.0",
+  "requires": [
+    "shapes.parametric",
+    "paint.gradients",
+    "effects.shadow",
+    "layout.repeat"
+  ],
+  "identifier": "org.provenance-emu.tv.bubble-2000",
+  "name": "Bubble 2000",
+  "author": "Provenance",
+  "gameTypes": [
+    "org.provenance-emu.tv"
+  ],
+  "reference": {
+    "shortSide": 1080,
+    "minScale": 1.0,
+    "maxScale": 1.0
+  },
+  "root": {
+    "type": "group",
+    "id": "root",
+    "children": [
+      {
+        "type": "shape",
+        "id": "wall",
+        "shape": {
+          "kind": "rect"
+        },
+        "fills": [
+          {
+            "type": "linear",
+            "start": [
+              0.5,
+              0
+            ],
+            "end": [
+              0.5,
+              1
+            ],
+            "stops": [
+              [
+                "#13354D",
+                0
+              ],
+              [
+                "#548A99",
+                0.7
+              ],
+              [
+                "#C6E5EE",
+                1
+              ]
+            ]
+          },
+          {
+            "type": "radial",
+            "center": [
+              0.5,
+              0.45
+            ],
+            "radius": 0.62,
+            "stops": [
+              [
+                "#000000",
+                0,
+                0.45
+              ],
+              [
+                "#000000",
+                0.5,
+                1
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "type": "group",
+        "id": "room-band",
+        "layout": {
+          "size": {
+            "width": "100%",
+            "height": 1080
+          }
+        },
+        "children": [
+          {
+            "type": "shape",
+            "id": "desk",
+            "layout": {
+              "frame": [
+                0,
+                1038,
+                "100%",
+                42
+              ]
+            },
+            "shape": {
+              "kind": "rect"
+            },
+            "fills": [
+              {
+                "type": "linear",
+                "start": [
+                  0.5,
+                  0
+                ],
+                "end": [
+                  0.5,
+                  1
+                ],
+                "stops": [
+                  [
+                    "#AAC5CE",
+                    0
+                  ],
+                  [
+                    "#375163",
+                    1
+                  ]
+                ]
+              }
+            ],
+            "when": [
+              {
+                "orientation": "portrait",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    0,
+                    849,
+                    "100%",
+                    42
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "shape",
+            "id": "desk-edge",
+            "layout": {
+              "frame": [
+                0,
+                1038,
+                "100%",
+                3
+              ]
+            },
+            "shape": {
+              "kind": "rect"
+            },
+            "fills": [
+              {
+                "type": "solid",
+                "color": "#D7F9FF",
+                "opacity": 0.9
+              }
+            ],
+            "when": [
+              {
+                "orientation": "portrait",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    0,
+                    849,
+                    "100%",
+                    3
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "when": [
+          {
+            "orientation": "portrait",
+            "layout": {
+              "anchor": {
+                "y": "top"
+              },
+              "offset": {
+                "y": {
+                  "max": [
+                    60,
+                    {
+                      "sum": [
+                        {
+                          "safe": "top"
+                        },
+                        -44
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "type": "group",
+        "id": "set",
+        "layout": {
+          "size": {
+            "width": 1920,
+            "height": 1080
+          }
+        },
+        "children": [
+          {
+            "type": "shape",
+            "id": "console-body",
+            "layout": {
+              "frame": [
+                150,
+                1080,
+                1620,
+                6000
+              ]
+            },
+            "shape": {
+              "kind": "rect"
+            },
+            "fills": [
+              {
+                "type": "linear",
+                "start": [
+                  0,
+                  0.5
+                ],
+                "end": [
+                  1,
+                  0.5
+                ],
+                "stops": [
+                  [
+                    "#496F78",
+                    0
+                  ],
+                  [
+                    "#66919B",
+                    0.18
+                  ],
+                  [
+                    "#4E7780",
+                    0.36
+                  ],
+                  [
+                    "#7098A1",
+                    0.55
+                  ],
+                  [
+                    "#507A83",
+                    0.74
+                  ],
+                  [
+                    "#638E99",
+                    0.9
+                  ],
+                  [
+                    "#456972",
+                    1
+                  ]
+                ]
+              }
+            ],
+            "visible": {
+              "orientation": "portrait"
+            },
+            "when": [
+              {
+                "orientation": "portrait",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    150,
+                    891,
+                    1620,
+                    6000
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "shape",
+            "id": "console-falloff",
+            "layout": {
+              "frame": [
+                150,
+                1080,
+                1620,
+                2400
+              ]
+            },
+            "shape": {
+              "kind": "rect"
+            },
+            "fills": [
+              {
+                "type": "linear",
+                "start": [
+                  0.5,
+                  0
+                ],
+                "end": [
+                  0.5,
+                  1
+                ],
+                "stops": [
+                  [
+                    "#000000",
+                    0.0,
+                    0
+                  ],
+                  [
+                    "#000000",
+                    0.5,
+                    1
+                  ]
+                ]
+              }
+            ],
+            "visible": {
+              "orientation": "portrait"
+            },
+            "when": [
+              {
+                "orientation": "portrait",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    150,
+                    891,
+                    1620,
+                    2400
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "shape",
+            "id": "console-deep",
+            "layout": {
+              "frame": [
+                150,
+                3480,
+                1620,
+                6000
+              ]
+            },
+            "shape": {
+              "kind": "rect"
+            },
+            "fills": [
+              {
+                "type": "solid",
+                "color": "#000000",
+                "opacity": 0.5
+              }
+            ],
+            "visible": {
+              "orientation": "portrait"
+            },
+            "when": [
+              {
+                "orientation": "portrait",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    150,
+                    3291,
+                    1620,
+                    6000
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "shape",
+            "id": "console-shade",
+            "layout": {
+              "frame": [
+                150,
+                1080,
+                1620,
+                60
+              ]
+            },
+            "shape": {
+              "kind": "rect"
+            },
+            "fills": [
+              {
+                "type": "linear",
+                "start": [
+                  0.5,
+                  0
+                ],
+                "end": [
+                  0.5,
+                  1
+                ],
+                "stops": [
+                  [
+                    "#000000",
+                    0.55,
+                    0
+                  ],
+                  [
+                    "#000000",
+                    0.0,
+                    1
+                  ]
+                ]
+              }
+            ],
+            "visible": {
+              "orientation": "portrait"
+            },
+            "when": [
+              {
+                "orientation": "portrait",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    150,
+                    891,
+                    1620,
+                    60
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "shape",
+            "id": "console-groove",
+            "layout": {
+              "frame": [
+                150,
+                1176,
+                1620,
+                4
+              ]
+            },
+            "shape": {
+              "kind": "rect"
+            },
+            "fills": [
+              {
+                "type": "solid",
+                "color": "#000000",
+                "opacity": 0.55
+              }
+            ],
+            "visible": {
+              "orientation": "portrait"
+            },
+            "when": [
+              {
+                "orientation": "portrait",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    150,
+                    987,
+                    1620,
+                    4
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "shape",
+            "id": "console-groove-light",
+            "layout": {
+              "frame": [
+                150,
+                1180,
+                1620,
+                2
+              ]
+            },
+            "shape": {
+              "kind": "rect"
+            },
+            "fills": [
+              {
+                "type": "solid",
+                "color": "#FFFFFF",
+                "opacity": 0.08
+              }
+            ],
+            "visible": {
+              "orientation": "portrait"
+            },
+            "when": [
+              {
+                "orientation": "portrait",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    150,
+                    991,
+                    1620,
+                    2
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "shape",
+            "id": "console-lip",
+            "layout": {
+              "frame": [
+                150,
+                1080,
+                1620,
+                14
+              ]
+            },
+            "shape": {
+              "kind": "rect"
+            },
+            "fills": [
+              {
+                "type": "linear",
+                "start": [
+                  0.5,
+                  0
+                ],
+                "end": [
+                  0.5,
+                  1
+                ],
+                "stops": [
+                  [
+                    "#E5FFFE",
+                    0
+                  ],
+                  [
+                    "#9CE6EA",
+                    0.35
+                  ],
+                  [
+                    "#53CED7",
+                    0.6
+                  ],
+                  [
+                    "#C0F3F4",
+                    1
+                  ]
+                ]
+              }
+            ],
+            "effects": [
+              {
+                "type": "shadow",
+                "color": "#000000",
+                "opacity": 0.7,
+                "radius": 18,
+                "offset": [
+                  0,
+                  10
+                ]
+              }
+            ],
+            "visible": {
+              "orientation": "portrait"
+            },
+            "when": [
+              {
+                "orientation": "portrait",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    150,
+                    891,
+                    1620,
+                    14
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "shape",
+            "id": "console-slats",
+            "layout": {
+              "frame": [
+                150,
+                1230,
+                1620,
+                3
+              ]
+            },
+            "shape": {
+              "kind": "rect"
+            },
+            "fills": [
+              {
+                "type": "solid",
+                "color": "#000000",
+                "opacity": 0.4
+              }
+            ],
+            "repeat": {
+              "count": 64,
+              "offset": {
+                "x": 0,
+                "y": 46
+              }
+            },
+            "visible": {
+              "orientation": "portrait"
+            },
+            "when": [
+              {
+                "orientation": "portrait",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    150,
+                    1041,
+                    1620,
+                    3
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "shape",
+            "id": "console-slats-light",
+            "layout": {
+              "frame": [
+                150,
+                1233,
+                1620,
+                2
+              ]
+            },
+            "shape": {
+              "kind": "rect"
+            },
+            "fills": [
+              {
+                "type": "solid",
+                "color": "#FFFFFF",
+                "opacity": 0.07
+              }
+            ],
+            "repeat": {
+              "count": 64,
+              "offset": {
+                "x": 0,
+                "y": 46
+              }
+            },
+            "visible": {
+              "orientation": "portrait"
+            },
+            "when": [
+              {
+                "orientation": "portrait",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    150,
+                    1044,
+                    1620,
+                    2
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "shape",
+            "id": "console-shelf",
+            "layout": {
+              "frame": [
+                744.0,
+                1196,
+                432,
+                296
+              ]
+            },
+            "shape": {
+              "kind": "rect",
+              "cornerRadius": 16
+            },
+            "fills": [
+              {
+                "type": "linear",
+                "start": [
+                  0.5,
+                  0
+                ],
+                "end": [
+                  0.5,
+                  1
+                ],
+                "stops": [
+                  [
+                    "#7EA1AA",
+                    0
+                  ],
+                  [
+                    "#66919B",
+                    0.5
+                  ],
+                  [
+                    "#43656E",
+                    1
+                  ]
+                ]
+              }
+            ],
+            "strokes": [
+              {
+                "color": "#000000",
+                "width": 2,
+                "align": "outer",
+                "opacity": 0.6
+              }
+            ],
+            "effects": [
+              {
+                "type": "shadow",
+                "color": "#000000",
+                "opacity": 0.6,
+                "radius": 14,
+                "offset": [
+                  0,
+                  8
+                ]
+              }
+            ],
+            "visible": {
+              "orientation": "portrait",
+              "flag": "tv.shelf"
+            },
+            "when": [
+              {
+                "orientation": "portrait",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    744.0,
+                    1007,
+                    432,
+                    296
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "shape",
+            "id": "console-shelf-screen",
+            "layout": {
+              "frame": [
+                756.0,
+                1208,
+                408,
+                272
+              ]
+            },
+            "shape": {
+              "kind": "rect",
+              "cornerRadius": 8
+            },
+            "fills": [
+              {
+                "type": "solid",
+                "color": "#0B0C0E",
+                "opacity": 1
+              }
+            ],
+            "strokes": [
+              {
+                "color": "#000000",
+                "width": 2,
+                "align": "inner",
+                "opacity": 0.8
+              }
+            ],
+            "visible": {
+              "orientation": "portrait",
+              "flag": "tv.shelf"
+            },
+            "when": [
+              {
+                "orientation": "portrait",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    756.0,
+                    1019,
+                    408,
+                    272
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "shape",
+            "id": "base",
+            "layout": {
+              "frame": [
+                620,
+                1014,
+                680,
+                30
+              ]
+            },
+            "shape": {
+              "kind": "rect",
+              "cornerRadius": 15
+            },
+            "fills": [
+              {
+                "type": "linear",
+                "start": [
+                  0.5,
+                  0
+                ],
+                "end": [
+                  0.5,
+                  1
+                ],
+                "stops": [
+                  [
+                    "#E5FFFE",
+                    0
+                  ],
+                  [
+                    "#53CED7",
+                    0.06
+                  ],
+                  [
+                    "#1A8FA2",
+                    0.48
+                  ],
+                  [
+                    "#5DDDE3",
+                    0.84
+                  ],
+                  [
+                    "#087D8D",
+                    0.97
+                  ],
+                  [
+                    "#8FE6EE",
+                    1
+                  ]
+                ]
+              }
+            ],
+            "when": [
+              {
+                "orientation": "landscape",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    620,
+                    1014,
+                    680,
+                    30
+                  ]
+                }
+              },
+              {
+                "orientation": "portrait",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    620,
+                    825,
+                    680,
+                    30
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "shape",
+            "id": "neck",
+            "layout": {
+              "frame": [
+                800,
+                994,
+                320,
+                30
+              ]
+            },
+            "shape": {
+              "kind": "rect",
+              "cornerRadius": 10
+            },
+            "fills": [
+              {
+                "type": "linear",
+                "start": [
+                  0.5,
+                  0
+                ],
+                "end": [
+                  0.5,
+                  1
+                ],
+                "stops": [
+                  [
+                    "#F8FEFF",
+                    0
+                  ],
+                  [
+                    "#C7D8E1",
+                    0.37
+                  ],
+                  [
+                    "#97B1BD",
+                    0.84
+                  ],
+                  [
+                    "#EEF7F9",
+                    1
+                  ]
+                ]
+              }
+            ],
+            "when": [
+              {
+                "orientation": "landscape",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    800,
+                    994,
+                    320,
+                    30
+                  ]
+                }
+              },
+              {
+                "orientation": "portrait",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    800,
+                    805,
+                    320,
+                    30
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "shape",
+            "id": "case",
+            "layout": {
+              "frame": [
+                330,
+                56,
+                1260,
+                946
+              ]
+            },
+            "shape": {
+              "kind": "rect",
+              "cornerRadius": 116
+            },
+            "fills": [
+              {
+                "type": "linear",
+                "start": [
+                  0.5,
+                  0
+                ],
+                "end": [
+                  0.5,
+                  1
+                ],
+                "stops": [
+                  [
+                    "#E5FFFE",
+                    0
+                  ],
+                  [
+                    "#53CED7",
+                    0.06
+                  ],
+                  [
+                    "#1A8FA2",
+                    0.48
+                  ],
+                  [
+                    "#5DDDE3",
+                    0.84
+                  ],
+                  [
+                    "#087D8D",
+                    0.97
+                  ],
+                  [
+                    "#8FE6EE",
+                    1
+                  ]
+                ]
+              }
+            ],
+            "strokes": [
+              {
+                "color": "#B9FFFF",
+                "width": 5,
+                "align": "inner",
+                "opacity": 0.88
+              }
+            ],
+            "effects": [
+              {
+                "type": "shadow",
+                "color": "#000000",
+                "opacity": 0.6,
+                "radius": 70,
+                "offset": [
+                  0,
+                  26
+                ]
+              }
+            ],
+            "when": [
+              {
+                "orientation": "landscape",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    162,
+                    56,
+                    1596,
+                    946
+                  ]
+                }
+              },
+              {
+                "orientation": "portrait",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    330,
+                    56,
+                    1260,
+                    757
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "shape",
+            "id": "tub",
+            "layout": {
+              "frame": [
+                366,
+                88,
+                1188,
+                884
+              ]
+            },
+            "shape": {
+              "kind": "rect",
+              "cornerRadius": 85
+            },
+            "fills": [
+              {
+                "type": "linear",
+                "start": [
+                  0.5,
+                  0
+                ],
+                "end": [
+                  0.5,
+                  1
+                ],
+                "stops": [
+                  [
+                    "#F8FEFF",
+                    0
+                  ],
+                  [
+                    "#C7D8E1",
+                    0.37
+                  ],
+                  [
+                    "#97B1BD",
+                    0.84
+                  ],
+                  [
+                    "#EEF7F9",
+                    1
+                  ]
+                ]
+              }
+            ],
+            "strokes": [
+              {
+                "color": "#246B7A",
+                "width": 5,
+                "align": "inner",
+                "opacity": 0.88
+              }
+            ],
+            "when": [
+              {
+                "orientation": "landscape",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    198,
+                    88,
+                    1524,
+                    884
+                  ]
+                }
+              },
+              {
+                "orientation": "portrait",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    366,
+                    88,
+                    1188,
+                    695
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "shape",
+            "id": "left-ribs",
+            "layout": {
+              "frame": [
+                379,
+                202,
+                20,
+                3
+              ]
+            },
+            "shape": {
+              "kind": "rect",
+              "cornerRadius": 1
+            },
+            "fills": [
+              {
+                "type": "solid",
+                "color": "#205264",
+                "opacity": 0.66
+              }
+            ],
+            "repeat": {
+              "count": 44,
+              "offset": {
+                "x": 0,
+                "y": 12
+              }
+            },
+            "when": [
+              {
+                "orientation": "landscape",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    211,
+                    202,
+                    20,
+                    3
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "shape",
+            "id": "left-ribs-rest",
+            "layout": {
+              "frame": [
+                379,
+                730,
+                20,
+                3
+              ]
+            },
+            "shape": {
+              "kind": "rect",
+              "cornerRadius": 1
+            },
+            "fills": [
+              {
+                "type": "solid",
+                "color": "#205264",
+                "opacity": 0.66
+              }
+            ],
+            "repeat": {
+              "count": 13,
+              "offset": {
+                "x": 0,
+                "y": 12
+              }
+            },
+            "when": [
+              {
+                "orientation": "landscape",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    211,
+                    730,
+                    20,
+                    3
+                  ]
+                }
+              },
+              {
+                "orientation": "portrait",
+                "flag": "tv.wide",
+                "visible": false
+              }
+            ]
+          },
+          {
+            "type": "shape",
+            "id": "left-resin",
+            "layout": {
+              "frame": [
+                359,
+                154,
+                60,
+                772
+              ]
+            },
+            "shape": {
+              "kind": "rect",
+              "cornerRadius": 28
+            },
+            "fills": [
+              {
+                "type": "linear",
+                "start": [
+                  0,
+                  0.5
+                ],
+                "end": [
+                  1,
+                  0.5
+                ],
+                "stops": [
+                  [
+                    "#82FFFF",
+                    0.28,
+                    0
+                  ],
+                  [
+                    "#01ADBC",
+                    0.6,
+                    0.6
+                  ],
+                  [
+                    "#E0FFFF",
+                    0.5,
+                    1
+                  ]
+                ]
+              }
+            ],
+            "when": [
+              {
+                "orientation": "landscape",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    191,
+                    154,
+                    60,
+                    772
+                  ]
+                }
+              },
+              {
+                "orientation": "portrait",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    359,
+                    154,
+                    60,
+                    583
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "shape",
+            "id": "lefttop",
+            "layout": {
+              "frame": [
+                387,
+                145,
+                22,
+                22
+              ]
+            },
+            "shape": {
+              "kind": "rect",
+              "cornerRadius": 11
+            },
+            "fills": [
+              {
+                "type": "linear",
+                "start": [
+                  0.5,
+                  0
+                ],
+                "end": [
+                  0.5,
+                  1
+                ],
+                "stops": [
+                  [
+                    "#F8FEFF",
+                    0
+                  ],
+                  [
+                    "#C7D8E1",
+                    0.37
+                  ],
+                  [
+                    "#97B1BD",
+                    0.84
+                  ],
+                  [
+                    "#EEF7F9",
+                    1
+                  ]
+                ]
+              }
+            ],
+            "strokes": [
+              {
+                "color": "#38768B",
+                "width": 3,
+                "align": "inner",
+                "opacity": 0.88
+              }
+            ],
+            "when": [
+              {
+                "orientation": "landscape",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    219,
+                    145,
+                    22,
+                    22
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "shape",
+            "id": "lefttop-slot",
+            "layout": {
+              "frame": [
+                391,
+                155,
+                14,
+                3
+              ]
+            },
+            "shape": {
+              "kind": "rect",
+              "cornerRadius": 1
+            },
+            "fills": [
+              {
+                "type": "solid",
+                "color": "#1B5160",
+                "opacity": 1
+              }
+            ],
+            "when": [
+              {
+                "orientation": "landscape",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    223,
+                    155,
+                    14,
+                    3
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "shape",
+            "id": "leftbottom",
+            "layout": {
+              "frame": [
+                387,
+                920,
+                22,
+                22
+              ]
+            },
+            "shape": {
+              "kind": "rect",
+              "cornerRadius": 11
+            },
+            "fills": [
+              {
+                "type": "linear",
+                "start": [
+                  0.5,
+                  0
+                ],
+                "end": [
+                  0.5,
+                  1
+                ],
+                "stops": [
+                  [
+                    "#F8FEFF",
+                    0
+                  ],
+                  [
+                    "#C7D8E1",
+                    0.37
+                  ],
+                  [
+                    "#97B1BD",
+                    0.84
+                  ],
+                  [
+                    "#EEF7F9",
+                    1
+                  ]
+                ]
+              }
+            ],
+            "strokes": [
+              {
+                "color": "#38768B",
+                "width": 3,
+                "align": "inner",
+                "opacity": 0.88
+              }
+            ],
+            "when": [
+              {
+                "orientation": "landscape",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    219,
+                    920,
+                    22,
+                    22
+                  ]
+                }
+              },
+              {
+                "orientation": "portrait",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    387,
+                    731,
+                    22,
+                    22
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "shape",
+            "id": "leftbottom-slot",
+            "layout": {
+              "frame": [
+                391,
+                930,
+                14,
+                3
+              ]
+            },
+            "shape": {
+              "kind": "rect",
+              "cornerRadius": 1
+            },
+            "fills": [
+              {
+                "type": "solid",
+                "color": "#1B5160",
+                "opacity": 1
+              }
+            ],
+            "when": [
+              {
+                "orientation": "landscape",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    223,
+                    930,
+                    14,
+                    3
+                  ]
+                }
+              },
+              {
+                "orientation": "portrait",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    391,
+                    741,
+                    14,
+                    3
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "shape",
+            "id": "right-ribs",
+            "layout": {
+              "frame": [
+                1521,
+                202,
+                20,
+                3
+              ]
+            },
+            "shape": {
+              "kind": "rect",
+              "cornerRadius": 1
+            },
+            "fills": [
+              {
+                "type": "solid",
+                "color": "#205264",
+                "opacity": 0.66
+              }
+            ],
+            "repeat": {
+              "count": 44,
+              "offset": {
+                "x": 0,
+                "y": 12
+              }
+            },
+            "when": [
+              {
+                "orientation": "landscape",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    1689,
+                    202,
+                    20,
+                    3
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "shape",
+            "id": "right-ribs-rest",
+            "layout": {
+              "frame": [
+                1521,
+                730,
+                20,
+                3
+              ]
+            },
+            "shape": {
+              "kind": "rect",
+              "cornerRadius": 1
+            },
+            "fills": [
+              {
+                "type": "solid",
+                "color": "#205264",
+                "opacity": 0.66
+              }
+            ],
+            "repeat": {
+              "count": 13,
+              "offset": {
+                "x": 0,
+                "y": 12
+              }
+            },
+            "when": [
+              {
+                "orientation": "landscape",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    1689,
+                    730,
+                    20,
+                    3
+                  ]
+                }
+              },
+              {
+                "orientation": "portrait",
+                "flag": "tv.wide",
+                "visible": false
+              }
+            ]
+          },
+          {
+            "type": "shape",
+            "id": "right-resin",
+            "layout": {
+              "frame": [
+                1501,
+                154,
+                60,
+                772
+              ]
+            },
+            "shape": {
+              "kind": "rect",
+              "cornerRadius": 28
+            },
+            "fills": [
+              {
+                "type": "linear",
+                "start": [
+                  0,
+                  0.5
+                ],
+                "end": [
+                  1,
+                  0.5
+                ],
+                "stops": [
+                  [
+                    "#82FFFF",
+                    0.28,
+                    0
+                  ],
+                  [
+                    "#01ADBC",
+                    0.6,
+                    0.6
+                  ],
+                  [
+                    "#E0FFFF",
+                    0.5,
+                    1
+                  ]
+                ]
+              }
+            ],
+            "when": [
+              {
+                "orientation": "landscape",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    1669,
+                    154,
+                    60,
+                    772
+                  ]
+                }
+              },
+              {
+                "orientation": "portrait",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    1501,
+                    154,
+                    60,
+                    583
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "shape",
+            "id": "righttop",
+            "layout": {
+              "frame": [
+                1529,
+                145,
+                22,
+                22
+              ]
+            },
+            "shape": {
+              "kind": "rect",
+              "cornerRadius": 11
+            },
+            "fills": [
+              {
+                "type": "linear",
+                "start": [
+                  0.5,
+                  0
+                ],
+                "end": [
+                  0.5,
+                  1
+                ],
+                "stops": [
+                  [
+                    "#F8FEFF",
+                    0
+                  ],
+                  [
+                    "#C7D8E1",
+                    0.37
+                  ],
+                  [
+                    "#97B1BD",
+                    0.84
+                  ],
+                  [
+                    "#EEF7F9",
+                    1
+                  ]
+                ]
+              }
+            ],
+            "strokes": [
+              {
+                "color": "#38768B",
+                "width": 3,
+                "align": "inner",
+                "opacity": 0.88
+              }
+            ],
+            "when": [
+              {
+                "orientation": "landscape",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    1697,
+                    145,
+                    22,
+                    22
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "shape",
+            "id": "righttop-slot",
+            "layout": {
+              "frame": [
+                1533,
+                155,
+                14,
+                3
+              ]
+            },
+            "shape": {
+              "kind": "rect",
+              "cornerRadius": 1
+            },
+            "fills": [
+              {
+                "type": "solid",
+                "color": "#1B5160",
+                "opacity": 1
+              }
+            ],
+            "when": [
+              {
+                "orientation": "landscape",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    1701,
+                    155,
+                    14,
+                    3
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "shape",
+            "id": "rightbottom",
+            "layout": {
+              "frame": [
+                1529,
+                920,
+                22,
+                22
+              ]
+            },
+            "shape": {
+              "kind": "rect",
+              "cornerRadius": 11
+            },
+            "fills": [
+              {
+                "type": "linear",
+                "start": [
+                  0.5,
+                  0
+                ],
+                "end": [
+                  0.5,
+                  1
+                ],
+                "stops": [
+                  [
+                    "#F8FEFF",
+                    0
+                  ],
+                  [
+                    "#C7D8E1",
+                    0.37
+                  ],
+                  [
+                    "#97B1BD",
+                    0.84
+                  ],
+                  [
+                    "#EEF7F9",
+                    1
+                  ]
+                ]
+              }
+            ],
+            "strokes": [
+              {
+                "color": "#38768B",
+                "width": 3,
+                "align": "inner",
+                "opacity": 0.88
+              }
+            ],
+            "when": [
+              {
+                "orientation": "landscape",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    1697,
+                    920,
+                    22,
+                    22
+                  ]
+                }
+              },
+              {
+                "orientation": "portrait",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    1529,
+                    731,
+                    22,
+                    22
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "shape",
+            "id": "rightbottom-slot",
+            "layout": {
+              "frame": [
+                1533,
+                930,
+                14,
+                3
+              ]
+            },
+            "shape": {
+              "kind": "rect",
+              "cornerRadius": 1
+            },
+            "fills": [
+              {
+                "type": "solid",
+                "color": "#1B5160",
+                "opacity": 1
+              }
+            ],
+            "when": [
+              {
+                "orientation": "landscape",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    1701,
+                    930,
+                    14,
+                    3
+                  ]
+                }
+              },
+              {
+                "orientation": "portrait",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    1533,
+                    741,
+                    14,
+                    3
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "shape",
+            "id": "lip",
+            "layout": {
+              "frame": [
+                341,
+                66,
+                1238,
+                926
+              ]
+            },
+            "shape": {
+              "kind": "rect",
+              "cornerRadius": 108
+            },
+            "fills": [
+              {
+                "type": "linear",
+                "start": [
+                  0.5,
+                  0
+                ],
+                "end": [
+                  0.5,
+                  1
+                ],
+                "stops": [
+                  [
+                    "#FFFFFF",
+                    0.37,
+                    0
+                  ],
+                  [
+                    "#9FFFFE",
+                    0.04,
+                    0.11
+                  ],
+                  [
+                    "#51E5F0",
+                    0.13,
+                    0.9
+                  ],
+                  [
+                    "#DDFFFF",
+                    0.37,
+                    1
+                  ]
+                ]
+              }
+            ],
+            "strokes": [
+              {
+                "color": "#DCFFFF",
+                "width": 4,
+                "align": "inner",
+                "opacity": 0.88
+              }
+            ],
+            "when": [
+              {
+                "orientation": "landscape",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    173,
+                    66,
+                    1574,
+                    926
+                  ]
+                }
+              },
+              {
+                "orientation": "portrait",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    341,
+                    66,
+                    1238,
+                    737
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "shape",
+            "id": "recess",
+            "layout": {
+              "frame": [
+                418,
+                124,
+                1084,
+                832
+              ]
+            },
+            "shape": {
+              "kind": "rect",
+              "cornerRadius": 58
+            },
+            "fills": [
+              {
+                "type": "linear",
+                "start": [
+                  0.5,
+                  0
+                ],
+                "end": [
+                  0.5,
+                  1
+                ],
+                "stops": [
+                  [
+                    "#768B97",
+                    0
+                  ],
+                  [
+                    "#F5FFFF",
+                    1
+                  ]
+                ]
+              }
+            ],
+            "when": [
+              {
+                "orientation": "landscape",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    250,
+                    124,
+                    1420,
+                    832
+                  ]
+                }
+              },
+              {
+                "orientation": "portrait",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    418,
+                    124,
+                    1084,
+                    643
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "shape",
+            "id": "gasket",
+            "layout": {
+              "frame": [
+                430,
+                136,
+                1060,
+                808
+              ]
+            },
+            "shape": {
+              "kind": "rect",
+              "cornerRadius": 44
+            },
+            "fills": [
+              {
+                "type": "linear",
+                "start": [
+                  0.5,
+                  0
+                ],
+                "end": [
+                  0.5,
+                  1
+                ],
+                "stops": [
+                  [
+                    "#071524",
+                    0
+                  ],
+                  [
+                    "#293A47",
+                    1
+                  ]
+                ]
+              }
+            ],
+            "strokes": [
+              {
+                "color": "#375664",
+                "width": 4,
+                "align": "inner",
+                "opacity": 0.88
+              }
+            ],
+            "when": [
+              {
+                "orientation": "landscape",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    262,
+                    136,
+                    1396,
+                    808
+                  ]
+                }
+              },
+              {
+                "orientation": "portrait",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    430,
+                    136,
+                    1060,
+                    619
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "shape",
+            "id": "grille",
+            "layout": {
+              "frame": [
+                786,
+                101,
+                5,
+                12
+              ]
+            },
+            "shape": {
+              "kind": "rect",
+              "cornerRadius": 2
+            },
+            "fills": [
+              {
+                "type": "solid",
+                "color": "#245564",
+                "opacity": 0.8
+              }
+            ],
+            "repeat": {
+              "count": 39,
+              "offset": {
+                "x": 9,
+                "y": 0
+              }
+            },
+            "when": [
+              {
+                "orientation": "landscape",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    618,
+                    101,
+                    5,
+                    12
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "shape",
+            "id": "switch",
+            "layout": {
+              "frame": [
+                910,
+                952,
+                100,
+                34
+              ]
+            },
+            "shape": {
+              "kind": "rect",
+              "cornerRadius": 17
+            },
+            "fills": [
+              {
+                "type": "linear",
+                "start": [
+                  0.5,
+                  0
+                ],
+                "end": [
+                  0.5,
+                  1
+                ],
+                "stops": [
+                  [
+                    "#E5FFFE",
+                    0
+                  ],
+                  [
+                    "#53CED7",
+                    0.06
+                  ],
+                  [
+                    "#1A8FA2",
+                    0.48
+                  ],
+                  [
+                    "#5DDDE3",
+                    0.84
+                  ],
+                  [
+                    "#087D8D",
+                    0.97
+                  ],
+                  [
+                    "#8FE6EE",
+                    1
+                  ]
+                ]
+              }
+            ],
+            "strokes": [
+              {
+                "color": "#F2FFFF",
+                "width": 3,
+                "align": "inner",
+                "opacity": 0.88
+              }
+            ],
+            "when": [
+              {
+                "orientation": "landscape",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    910,
+                    952,
+                    100,
+                    34
+                  ]
+                }
+              },
+              {
+                "orientation": "portrait",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    910,
+                    763,
+                    100,
+                    34
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "shape",
+            "id": "lamp",
+            "layout": {
+              "frame": [
+                952,
+                961,
+                16,
+                16
+              ]
+            },
+            "shape": {
+              "kind": "rect",
+              "cornerRadius": 8
+            },
+            "fills": [
+              {
+                "type": "solid",
+                "color": "#EBFFFF",
+                "opacity": 1
+              }
+            ],
+            "when": [
+              {
+                "orientation": "landscape",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    952,
+                    961,
+                    16,
+                    16
+                  ]
+                }
+              },
+              {
+                "orientation": "portrait",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    952,
+                    772,
+                    16,
+                    16
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "screen",
+            "id": "tube",
+            "layout": {
+              "frame": [
+                456,
+                162,
+                1008,
+                756
+              ]
+            },
+            "when": [
+              {
+                "orientation": "landscape",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    288,
+                    162,
+                    1344,
+                    756
+                  ]
+                }
+              },
+              {
+                "orientation": "portrait",
+                "flag": "tv.wide",
+                "layout": {
+                  "frame": [
+                    456,
+                    162,
+                    1008,
+                    567
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "when": [
+          {
+            "orientation": "portrait",
+            "layout": {
+              "anchor": {
+                "y": "top"
+              },
+              "offset": {
+                "y": {
+                  "max": [
+                    60,
+                    {
+                      "sum": [
+                        {
+                          "safe": "top"
+                        },
+                        -44
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

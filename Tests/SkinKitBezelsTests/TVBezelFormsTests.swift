@@ -90,7 +90,8 @@ struct TVBezelFormsTests {
     }
 
     /// The node of each TV whose top edge is the top of the set (`scripts/tv_bezel_forms.py`).
-    static let topNodes = ["flat-tube-tv": "cabinet", "studio-monitor": "body", "computer-monitor": "case",
+    static let topNodes = ["org.provenance.bubble2000.monitor": "case",
+                           "flat-tube-tv": "cabinet", "studio-monitor": "body", "computer-monitor": "case",
                            "vga-monitor": "case", "dorm-tv": "cabinet", "living-room-tv": "cabinet",
                            "candy-cabinet": "header"]
     /// A phone with a Dynamic Island, and the same phone's window shortened for a clamshell controller.
