@@ -133,9 +133,8 @@ public final class SkinAchievementTracker: ObservableObject {
         } else if let catalog, !installedSkins.isEmpty {
             // A catalog id can differ from the skin's `info.json` identifier, so match the way the
             // browser does (identifier, file name, then name) rather than by identifier alone.
-            installedIds = Set(catalog.skins.lazy
-                .filter { matchingInstalledSkin(for: $0, in: installedSkins) != nil }
-                .map(\.id))
+            let index = InstalledSkinIndex(installedSkins)
+            installedIds = Set(catalog.skins.lazy.filter(index.contains).map(\.id))
         } else {
             installedIds = []
         }
