@@ -26,7 +26,7 @@ import PackageDescription
 // `main` always builds from source. The release workflow fills this in on the tagged
 // commit only, so it stays `nil` on every branch.
 // Set PV_BUILD_FROM_SOURCE=1 to build a tagged version from source instead.
-let binaryRelease: (version: String, checksums: [String: String])? = nil
+let binaryRelease: (version: String, checksums: [String: String])? = ("0.17.5", ["SkinCatalogKit": "959ac5a601810b0be855126c09db9357c4cedfc9a41ddc3f13ab7ace3bdf89f9", "SkinKit2Bake": "36bdfd49aab6ac2635c3aaca37abc4f9ac756ed650d837d2f5dd3c92dce29879", "SkinKit2Core": "f6f81e52a310c7de5bab18f3c45c3d17aeee0b24e698c0153c3f53d673b752cc", "SkinKit2Render": "36a9ef1d2930acc64b246b705a6a08be74d084f34d236c4755a3d3097e7ef4ad", "SkinKitBezels": "5b40f83b33909a3f85c7ab22d4d9a71ec1401921a77f15f70a8757204fa1b6f6", "SkinKitBezelsUI": "fa235b87537bb0fb8891fb8b7a8ba74554dd46a04917ae42f4236986a03988ff", "SkinKitCore": "736c5a8ac87dd9ae0affaf81759255779ee48fca7102e237d3a6ea90eca9d490", "SkinKitManager": "10459054c1ec1c240d86c439f7a08fe5b8601470dc559b1fa6ccce2b5e42399e", "SkinKitRetroArch": "9a3ba126e924e0fac1ce70e20720b9e2089552f991fe843856d0945e7c8963f7", "SkinKitUI": "806b1a7db591e3c8a294d63ba36c75475cfc9e305c20f3b8b8e76d87516fe371"])
 
 let environment = ProcessInfo.processInfo.environment
 let buildFromSource = binaryRelease == nil || environment["PV_BUILD_FROM_SOURCE"] != nil
