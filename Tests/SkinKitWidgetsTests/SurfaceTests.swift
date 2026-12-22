@@ -4,6 +4,15 @@ import SkinKitBezels
 import XCTest
 
 final class SurfaceTests: XCTestCase {
+    func testConsolePreferences() {
+        XCTAssertNil(ConsoleStyle(nil))
+        XCTAssertEqual(Set(ConsoleStyle.allCases.map(\.preference)),
+                       ["afterglow", "walnut76", "workbench", "studioRGB", "atomicViolet", "aquaGT", "bubble2000"])
+        for style in ConsoleStyle.allCases {
+            XCTAssertEqual(ConsoleStyle(style.theme), style)
+        }
+    }
+
     func testConsoleDiscsAreScopedToViolet() {
         XCTAssertNil(WidgetTheme.walnut76.discTint(for: "gearshape"))
         let colors = ["square.and.arrow.down", "clock.arrow.circlepath", "gamecontroller", "gearshape"]

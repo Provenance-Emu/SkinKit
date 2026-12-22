@@ -224,13 +224,28 @@ extension ButtonStyle where Self == SkinKitButtonStyle {
 
 /// Use the host's binding and a native accessibility representation.
 public struct SkinKitToggleStyle: ToggleStyle {
+    @Environment(\.skinKitWidgetTheme) private var theme
     public func makeBody(configuration: Configuration) -> some View {
         Button { configuration.isOn.toggle() } label: {
             HStack {
                 configuration.label
                 Spacer()
-                Image(systemName: configuration.isOn ? "checkmark.circle.fill" : "circle")
+                if let style = ConsoleStyle(theme) {
+                    HStack(spacing: 5) {
+                        if configuration.isOn { Text("On") }
+                        Circle().fill(style.accent.gradient)
+                            .overlay(Circle().strokeBorder(.white.opacity(0.7)))
+                            .shadow(radius: 1, y: 1).frame(width: 17, height: 17)
+                        if !configuration.isOn { Text("Off") }
+                    }
+                    .font(.system(size: 13, weight: .bold, design: style.type))
+                    .padding(.horizontal, 10).frame(minHeight: 34)
+                    .consoleKey(configuration.isOn ? .resume : .secondary, style: style)
                     .accessibilityHidden(true)
+                } else {
+                    Image(systemName: configuration.isOn ? "checkmark.circle.fill" : "circle")
+                        .accessibilityHidden(true)
+                }
             }.padding(.horizontal, 16).frame(minHeight: 44)
         }
         .buttonStyle(.skinKit(.secondaryButton, selected: configuration.isOn))

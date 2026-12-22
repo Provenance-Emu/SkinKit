@@ -21,21 +21,29 @@ struct PlaygroundApp: App {
 enum Preset: String, CaseIterable {
     case afterglow = "Afterglow"
     case workbench = "Workbench"
+    case walnut = "Walnut 76"
+    case studio = "Studio RGB"
+    case violet = "Atomic Violet"
+    case aqua = "Aqua GT"
     case bubble = "Bubble 2000"
 
     var theme: WidgetTheme {
         switch self {
         case .afterglow: .afterglow
         case .workbench: .workbench
+        case .walnut: .walnut76
+        case .studio: .studioRGB
+        case .violet: .atomicViolet
+        case .aqua: .aquaGT
         case .bubble: .bubble2000
         }
     }
 
     var bezel: String {
         switch self {
-        case .afterglow: "studio-monitor"
+        case .afterglow, .studio, .walnut, .violet: "studio-monitor"
         case .workbench: "computer-monitor"
-        case .bubble: WidgetTheme.bubbleMonitorID
+        case .bubble, .aqua: WidgetTheme.bubbleMonitorID
         }
     }
 }
@@ -86,7 +94,7 @@ struct Monitor: View {
         let tube: CGRect
     }
 
-    // Three fixed-size previews. Control changes never re-rasterize the cabinet.
+    // Fixed-size previews. Control changes never re-rasterize the cabinet.
     private static let previews = Preset.allCases.reduce(into: [Preset: Cabinet]()) { result, preset in
         guard let bezel = TVBezelCatalog.bezel(id: preset.bezel),
               let artwork = try? TVBezelArtwork(bezel: bezel),
@@ -153,12 +161,18 @@ struct Playground: View {
                 Spacer()
                 Picker("Interface style", selection: $preset) {
                     ForEach(Preset.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }.labelsHidden().pickerStyle(.segmented).frame(width: 344)
+                }.labelsHidden().pickerStyle(.menu).frame(width: 190)
             }
             ScrollView {
                 HStack(alignment: .top, spacing: 16) {
-                    controls.padding(18).frame(maxWidth: .infinity).skinKitSurface(.panel)
-                    options.padding(18).frame(maxWidth: .infinity).skinKitSurface(.panel)
+                    VStack(spacing: 0) {
+                        if let style = ConsoleStyle(preset.theme) { ConsoleBelt(style, name: "Provenance") }
+                        controls.padding(18)
+                    }.frame(maxWidth: .infinity).consolePanel(ConsoleStyle(preset.theme)).clipShape(RoundedRectangle(cornerRadius: 18))
+                    VStack(spacing: 0) {
+                        if let style = ConsoleStyle(preset.theme) { ConsoleBelt(style, name: "Libretro") }
+                        options.padding(18)
+                    }.frame(maxWidth: .infinity).consolePanel(ConsoleStyle(preset.theme)).clipShape(RoundedRectangle(cornerRadius: 18))
                 }
                 .padding(4)
             }
@@ -171,7 +185,7 @@ struct Playground: View {
         .padding(18)
         .environment(\.skinKitWidgetTheme, preset.theme)
         .tint(preset.theme.color(.accent))
-        .preferredColorScheme(preset == .afterglow ? .dark : .light)
+        .preferredColorScheme(ConsoleStyle(preset.theme)?.dark == true ? .dark : .light)
     }
 
     private func heading(_ text: String) -> some View {
