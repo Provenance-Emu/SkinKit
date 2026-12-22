@@ -92,7 +92,7 @@ in Xcode or run the following from the SkinKit checkout.
 xcrun swift run --package-path Examples/WidgetPlayground WidgetPlayground
 ~~~
 
-Switch among all three presets while editing fields. Save captures the sample
+Switch among all seven presets while editing fields. Save captures the sample
 volume and enables Load. Try the focus override, speed, the low-pass filter
 and its dependent level, and an invalid preset URL. The monitor uses actual
 catalog artwork and an illustrative game screen. Session values are local,
@@ -101,9 +101,23 @@ the products distributed to apps.
 
 ### Console pause styles
 
-Use `WidgetTheme.walnut76`, `.studioRGB`, `.atomicViolet` or `.aquaGT` in the
-same environment as the original themes. Place `ConsoleTrim(theme)` beside the
-pause title for the lamp, calibration bars, vents or racing marks. It ignores
-hit testing and VoiceOver. Apply `.consoleIcon(symbol, theme: theme, diameter: 28)`
-to the image before app-specific ink modifiers. It draws a candy disc for Atomic
-Violet only. Keep the host's destructive glyph and the original action handlers.
+The seven presets are Afterglow, Walnut 76, Workbench, Studio RGB, Atomic
+Violet, Aqua GT and Bubble 2000. Classic belongs to the host app. Pass its
+stored preference to `ConsoleStylePicker(selection:)` as a string binding.
+Use `ConsoleStyle.preference` for persisted values, including mixed-case
+names such as `studioRGB`. Keep the picker accessible in Classic so users
+can opt in without leaving the pause menu.
+
+Use `ConsoleStyle(theme)` to select a built-in panel. A nil result leaves
+the host layout in control. Give the panel a `.consolePanel(style)` background
+and place `ConsoleBelt(style, name: appName)` above the game title. Render
+`ConsoleTile` inside existing buttons to preserve actions, hit testing and
+controller focus. Use the save, tab, quit and resume roles for their respective
+rows. When `style.list` is true, use a single column for the action grid.
+Keep the controller navigation model in sync with the visible column count.
+
+Install `style.theme` in the `skinKitWidgetTheme` environment for controls
+that use `.toggleStyle(.skinKit)` or `.buttonStyle(.skinKit(...))`.
+Hosts with custom tile layouts can apply `.consoleIcon(symbol, theme: theme,
+diameter: 28)` directly to a symbol and place `ConsoleTrim(theme)` beside the
+title. ConsoleTile already draws its own icon treatment.
