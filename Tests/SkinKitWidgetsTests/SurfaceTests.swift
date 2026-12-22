@@ -4,8 +4,15 @@ import SkinKitBezels
 import XCTest
 
 final class SurfaceTests: XCTestCase {
+    func testConsoleDiscsAreScopedToViolet() {
+        XCTAssertNil(WidgetTheme.walnut76.discTint(for: "gearshape"))
+        let colors = ["square.and.arrow.down", "clock.arrow.circlepath", "gamecontroller", "gearshape"]
+            .compactMap { WidgetTheme.atomicViolet.discTint(for: $0) }
+        XCTAssertEqual(Set(colors).count, 4)
+    }
+
     func testReferenceMatrix() throws {
-        for theme in [WidgetTheme.afterglow, .workbench, .bubble2000] {
+        for theme in [WidgetTheme.afterglow, .workbench, .bubble2000, .walnut76, .studioRGB, .atomicViolet, .aquaGT] {
             let decoded = try WidgetStyleDocument.importJSON(theme.document.exportJSON())
             XCTAssertEqual(decoded, theme.document)
             for role in WidgetRole.allCases {

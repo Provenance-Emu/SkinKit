@@ -98,3 +98,12 @@ and its dependent level, and an invalid preset URL. The monitor uses actual
 catalog artwork and an illustrative game screen. Session values are local,
 no URL is fetched and no emulator is loaded. The example package stays outside
 the products distributed to apps.
+
+### Console pause styles
+
+Use `WidgetTheme.walnut76`, `.studioRGB`, `.atomicViolet` or `.aquaGT` in the
+same environment as the original themes. Place `ConsoleTrim(theme)` beside the
+pause title for the lamp, calibration bars, vents or racing marks. It ignores
+hit testing and VoiceOver. Apply `.consoleIcon(symbol, theme: theme, diameter: 28)`
+to the image before app-specific ink modifiers. It draws a candy disc for Atomic
+Violet only. Keep the host's destructive glyph and the original action handlers.
