@@ -151,7 +151,29 @@ private struct Finish: View {
     }
 }
 
+extension WidgetTheme {
+    public func resolved(for scheme: ColorScheme) -> Self {
+        let overrides = scheme == .dark ? document.appearance?.dark : document.appearance?.light
+        guard let overrides else { return self }
+        var result = palette
+        for (token, value) in overrides.colors { result[token] = Skin2Color(hex: value) }
+        return Self(document: document, palette: result)
+    }
+}
+
+extension WidgetFontDesign {
+    var design: Font.Design {
+        switch self {
+        case .system: .default
+        case .monospaced: .monospaced
+        case .serif: .serif
+        case .rounded: .rounded
+        }
+    }
+}
+
 struct WidgetDecoration: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.skinKitWidgetTheme) private var theme
     @Environment(\.isEnabled) private var enabled
     @Environment(\.isFocused) private var focused
@@ -164,10 +186,11 @@ struct WidgetDecoration: ViewModifier {
 
     func body(content: Content) -> some View {
         let active = states.union(focused ? [.focused] : []).union(enabled ? [] : [.disabled])
-        let surface = Surface(theme, role: role, states: active, reduceMotion: reduceMotion,
+        let surface = Surface(theme.resolved(for: scheme), role: role, states: active, reduceMotion: reduceMotion,
                               reduceTransparency: reduceTransparency, increasedContrast: contrast == .increased)
         let shape = RoundedRectangle(cornerRadius: surface.radius, style: .circular)
         return content
+            .fontDesign(theme.document.appearance?.font?.design)
             .foregroundStyle(surface.ink.swiftUI)
             .background {
                 ZStack {
@@ -224,16 +247,41 @@ extension ButtonStyle where Self == SkinKitButtonStyle {
 
 /// Use the host's binding and a native accessibility representation.
 public struct SkinKitToggleStyle: ToggleStyle {
-    public func makeBody(configuration: Configuration) -> some View {
+    @Environment(\.skinKitWidgetTheme) private var theme
+    @ViewBuilder public func makeBody(configuration: Configuration) -> some View {
+        if let style = ConsoleStyle(theme) {
+            toggle(configuration).buttonStyle(.plain)
+                .foregroundStyle(style.ink)
+                .overlay(alignment: .bottom) { Divider() }
+        } else {
+            toggle(configuration).buttonStyle(.skinKit(.secondaryButton, selected: configuration.isOn))
+        }
+    }
+
+    private func toggle(_ configuration: Configuration) -> some View {
         Button { configuration.isOn.toggle() } label: {
             HStack {
                 configuration.label
                 Spacer()
-                Image(systemName: configuration.isOn ? "checkmark.circle.fill" : "circle")
+                if let style = ConsoleStyle(theme) {
+                    HStack(spacing: 5) {
+                        if configuration.isOn { Text("On") }
+                        Circle().fill(style.accent.gradient)
+                            .overlay(Circle().strokeBorder(.white.opacity(0.7)))
+                            .shadow(radius: 1, y: 1).frame(width: 17, height: 17)
+                        if !configuration.isOn { Text("Off") }
+                    }
+                    .font(.system(.subheadline, design: style.type, weight: .bold))
+                    .padding(.horizontal, 10).frame(minHeight: 34)
+                    .consoleKey(configuration.isOn ? .resume : .secondary, style: style)
                     .accessibilityHidden(true)
-            }.padding(.horizontal, 16).frame(minHeight: 44)
+                } else {
+                    Image(systemName: configuration.isOn ? "checkmark.circle.fill" : "circle")
+                        .accessibilityHidden(true)
+                }
+            }.padding(.horizontal, ConsoleStyle(theme) == nil ? 16 : 2)
+                .frame(minHeight: 44).contentShape(Rectangle())
         }
-        .buttonStyle(.skinKit(.secondaryButton, selected: configuration.isOn))
         .accessibilityRepresentation {
             Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.automatic)
         }

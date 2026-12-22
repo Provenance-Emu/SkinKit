@@ -2,10 +2,72 @@ import SkinKitWidgetCore
 @testable import SkinKitWidgets
 import SkinKitBezels
 import XCTest
+import SwiftUI
 
 final class SurfaceTests: XCTestCase {
+    @MainActor
+    func testTileAdaptsToTextSizeAndKeepsTouchTarget() throws {
+        func measure(_ size: DynamicTypeSize, height: CGFloat) throws -> Int {
+            let tile = ConsoleTile(.workbench, "Memory Cards", icon: "memorychip", value: "Slot 3", height: height)
+                .frame(width: 104).environment(\.dynamicTypeSize, size)
+            let renderer = ImageRenderer(content: tile)
+            renderer.scale = 1
+            return try XCTUnwrap(renderer.cgImage).height
+        }
+        XCTAssertGreaterThanOrEqual(try measure(.large, height: 30), 44)
+        XCTAssertGreaterThan(try measure(.accessibility5, height: 72), try measure(.large, height: 72))
+    }
+
+    func testAppearanceRoundTripAndFallback() throws {
+        let appearance = try WidgetAppearance(light: WidgetPalette([.surface: "#FAFAFA"]),
+                                              dark: WidgetPalette([.surface: "#101010"]), font: .serif)
+        let document = try WidgetStyleDocument(format: .widgets2, id: "test.dual", name: "Dual", appearance: appearance) {
+            Widget(.actionTile) { Fill(.token(.surface)) }
+        }
+        let json = try document.exportJSON()
+        let decoded = try WidgetStyleDocument.importJSON(json)
+        XCTAssertEqual(document, decoded)
+        let theme = WidgetTheme(document: decoded, palette: WidgetTheme.workbench.palette)
+        XCTAssertEqual(theme.resolved(for: .light).palette[.surface], .rgb(0xfafafa))
+        XCTAssertEqual(theme.resolved(for: .dark).palette[.surface], .rgb(0x101010))
+        XCTAssertEqual(theme.resolved(for: .dark).palette[.accent], theme.palette[.accent])
+        let text = String(decoding: json, as: UTF8.self)
+        for (key, bad) in [("serif", "https://example.org/font"), ("#101010", "red"),
+                           ("surface", "unknown"), ("widgets/2", "widgets/1"), ("light", "daylight")] {
+            XCTAssertThrowsError(try WidgetStyleDocument.importJSON(Data(text.replacingOccurrences(of: key, with: bad).utf8)))
+        }
+    }
+
+    func testSelectedTabSymbolsUseTheSameInkAsTheirLabels() {
+        for style in ConsoleStyle.allCases {
+            for hot in [false, true] {
+                XCTAssertEqual(style.glyphInk(.tab, icon: "gearshape", selected: true, hot: hot),
+                               style.strongInk(.tab), style.preference)
+            }
+        }
+    }
+
+    func testConsolePreferences() {
+        XCTAssertNil(ConsoleStyle(nil))
+        XCTAssertNil(ConsoleStyle(preference: "classic"))
+        XCTAssertNil(ConsoleStyle(preference: "unknown"))
+        XCTAssertEqual(Set(ConsoleStyle.allCases.map(\.preference)),
+                       ["afterglow", "walnut76", "workbench", "studioRGB", "atomicViolet", "aquaGT", "bubble2000", "woodgrain", "win31", "win98", "starship", "aqua", "nextstep", "platinum"])
+        for style in ConsoleStyle.allCases {
+            XCTAssertEqual(ConsoleStyle(style.theme), style)
+            XCTAssertEqual(ConsoleStyle(preference: style.preference), style)
+        }
+    }
+
+    func testConsoleDiscsAreScopedToViolet() {
+        XCTAssertNil(WidgetTheme.walnut76.discTint(for: "gearshape"))
+        let colors = ["square.and.arrow.down", "clock.arrow.circlepath", "gamecontroller", "gearshape"]
+            .compactMap { WidgetTheme.atomicViolet.discTint(for: $0) }
+        XCTAssertEqual(Set(colors).count, 4)
+    }
+
     func testReferenceMatrix() throws {
-        for theme in [WidgetTheme.afterglow, .workbench, .bubble2000] {
+        for theme in ConsoleStyle.allCases.map(\.theme) {
             let decoded = try WidgetStyleDocument.importJSON(theme.document.exportJSON())
             XCTAssertEqual(decoded, theme.document)
             for role in WidgetRole.allCases {

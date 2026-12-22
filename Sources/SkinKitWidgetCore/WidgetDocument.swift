@@ -99,27 +99,30 @@ extension WidgetRecipe: Codable {
 
 /// Authored values only. Use importJSON for external bytes before a decoder can discard duplicate keys.
 public struct WidgetStyleDocument: Codable, Equatable, Sendable {
-    public enum Format: String, Codable, Sendable { case widgets1 = "skinkit.widgets/1" }
+    public enum Format: String, Codable, Sendable { case widgets1 = "skinkit.widgets/1", widgets2 = "skinkit.widgets/2" }
     public enum Base: String, Codable, Sendable { case standard1 = "standard/1" }
 
     public let id: String
     public let name: String
     public let widgets: [WidgetRole: WidgetRecipe]
-    public var format: Format { .widgets1 }
+    public let appearance: WidgetAppearance?
+    public var format: Format { appearance == nil ? .widgets1 : .widgets2 }
     public var base: Base { .standard1 }
 
     public init(format: Format = .widgets1, id: String, name: String, base: Base = .standard1,
-                @WidgetBuilder _ content: () -> [WidgetDefinition]) throws {
+                appearance: WidgetAppearance? = nil, @WidgetBuilder _ content: () -> [WidgetDefinition]) throws {
         var widgets = [WidgetRole: WidgetRecipe]()
         for definition in content() {
             let path = "widgets." + definition.role.rawValue
             guard widgets[definition.role] == nil else { throw WidgetStyleError.duplicate(path) }
             widgets[definition.role] = try WidgetRecipe(definition.entries, path: path)
         }
-        try self.init(id: id, name: name, widgets: widgets)
+        guard (format == .widgets2) == (appearance != nil) else { throw WidgetStyleError.invalid("appearance") }
+        try self.init(id: id, name: name, widgets: widgets, appearance: appearance)
     }
 
-    private init(id: String, name: String, widgets: [WidgetRole: WidgetRecipe]) throws {
+    private init(id: String, name: String, widgets: [WidgetRole: WidgetRecipe], appearance: WidgetAppearance?) throws {
+        self.appearance = appearance
         guard id.utf8.count <= 128,
               id.range(of: #"\A[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+\z"#, options: .regularExpression) != nil else {
             throw WidgetStyleError.invalid("id")
@@ -131,20 +134,25 @@ public struct WidgetStyleDocument: Codable, Equatable, Sendable {
     }
 
     public init(from decoder: Decoder) throws {
-        let fields = try decoder.widgetFields(["id", "name", "format", "base", "widgets"])
-        _ = try fields.read(Format.self, "format")
+        let fields = try decoder.widgetFields(["id", "name", "format", "base", "widgets", "appearance"])
+        let format = try fields.read(Format.self, "format")
+        guard fields.contains(Field("appearance")) == (format == .widgets2) else {
+            throw WidgetStyleError.invalid("appearance")
+        }
+        let appearance = format == .widgets2 ? try fields.read(WidgetAppearance.self, "appearance") : nil
         _ = try fields.read(Base.self, "base")
         let roles = try fields.superDecoder(forKey: Field("widgets")).widgetFields(WidgetRole.allCases.map(\.rawValue))
         var widgets = [WidgetRole: WidgetRecipe]()
         for role in WidgetRole.allCases where roles.contains(Field(role.rawValue)) {
             widgets[role] = try roles.read(WidgetRecipe.self, role.rawValue)
         }
-        try self.init(id: fields.read(String.self, "id"), name: fields.read(String.self, "name"), widgets: widgets)
+        try self.init(id: fields.read(String.self, "id"), name: fields.read(String.self, "name"), widgets: widgets, appearance: appearance)
     }
 
     public func encode(to encoder: Encoder) throws {
         var fields = encoder.container(keyedBy: Field.self)
         try fields.put(format, "format")
+        if let appearance { try fields.put(appearance, "appearance") }
         try fields.put(base, "base")
         try fields.put(id, "id")
         try fields.put(name, "name")
