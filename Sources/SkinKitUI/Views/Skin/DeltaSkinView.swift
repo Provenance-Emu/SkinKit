@@ -613,7 +613,9 @@ public struct DeltaSkinView: View {
             }
             .onChange(of: geometry.size) { newSize in
                 self.previewSize = newSize
-                self.viewSafeAreaInsets = geometry.safeAreaInsets
+            }
+            .onChange(of: geometry.safeAreaInsets) { _, insets in
+                self.viewSafeAreaInsets = insets
             }
             ZStack {
                 if let layout = calculateLayout(for: geometry) {
@@ -1373,24 +1375,21 @@ public struct DeltaSkinView: View {
         // Store the touch location for visual feedback and direction detection
         touchLocations.insert(HashableTouchPoint(location))
 
-        // Claim the stylus before extended D-pad or button hit areas can steal it.
-        if stylusContacts.contains(touchId) || (isTouchBegin && (skin.gameType == .nds || skin.gameType == .threeDS)) {
+        // A stylus drag cannot turn into a controller press, even after leaving the screen.
+        if stylusContacts.contains(touchId) {
             if let point = mapToNDSBottomScreen(location, in: size) {
-                stylusContacts.insert(touchId)
                 ndsScreenTouches.insert(touchId)
                 inputHandler.ndsBottomScreenTouched(at: point)
-                return
+            } else if ndsScreenTouches.remove(touchId) != nil && ndsScreenTouches.isEmpty {
+                inputHandler.ndsBottomScreenTouchReleased()
             }
-            if stylusContacts.contains(touchId) {
-                if ndsScreenTouches.remove(touchId) != nil && ndsScreenTouches.isEmpty {
-                    inputHandler.ndsBottomScreenTouchReleased()
-                }
-                return
-            }
+            return
         }
 
-        guard let buttons = skin.buttons(for: traits),
-              let mappingSize = skin.mappingSize(for: traits) else { return }
+        guard let mappingSize = skin.mappingSize(for: traits) else { return }
+        let buttons = skin.buttons(for: traits) ?? []
+        let isDS = skin.gameType == .nds || skin.gameType == .threeDS
+        let startsOnScreen = isTouchBegin && isDS && mapToNDSBottomScreen(location, in: size) != nil
 
         // Use the same transformation logic as transformFrame
         let (buttonScaleX, buttonScaleY, xOffset, yOffset) = calculateButtonTransform(in: size, mappingSize: mappingSize, safeAreaInsets: viewSafeAreaInsets)
@@ -1439,6 +1438,15 @@ public struct DeltaSkinView: View {
 
         for button in buttons where !button.input.isTouchScreen {
             let effective = buttonWithEffectiveFrame(button)
+            // Ignited overlays a layout toggle on a screen that can become the stylus surface
+            // after swapping displays. Only a direct hit on a system control takes precedence.
+            if startsOnScreen {
+                guard touchRole(of: button) == .system else { continue }
+                let frame = effective.frame
+                let directHit = CGRect(x: frame.minX * buttonScaleX + xOffset, y: frame.minY * buttonScaleY + yOffset,
+                                       width: frame.width * buttonScaleX, height: frame.height * buttonScaleY)
+                guard directHit.contains(location) else { continue }
+            }
             let isDPad: Bool
             if case .directional = button.input { isDPad = true } else { isDPad = false }
 
@@ -1537,6 +1545,7 @@ public struct DeltaSkinView: View {
             if let normalizedPoint = mapToNDSBottomScreen(location, in: size) {
                 DLOG("DS bottom screen touch began: normalized=\(normalizedPoint)")
                 releaseHeldInputs(for: touchId)
+                endHold(for: touchId, handler: inputHandler.holdHandler)
                 stylusContacts.insert(touchId)
                 ndsScreenTouches.insert(touchId)
                 inputHandler.ndsBottomScreenTouched(at: normalizedPoint)
