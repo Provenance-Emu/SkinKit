@@ -92,7 +92,7 @@ in Xcode or run the following from the SkinKit checkout.
 xcrun swift run --package-path Examples/WidgetPlayground WidgetPlayground
 ~~~
 
-Switch among all seven presets while editing fields. Save captures the sample
+Switch among all fourteen presets while editing fields. Save captures the sample
 volume and enables Load. Try the focus override, speed, the low-pass filter
 and its dependent level, and an invalid preset URL. The monitor uses actual
 catalog artwork and an illustrative game screen. Session values are local,
@@ -105,7 +105,9 @@ The seven presets are Afterglow, Walnut 76, Workbench, Studio RGB, Atomic
 Violet, Aqua GT and Bubble 2000. Classic belongs to the host app. Pass its
 stored preference to `ConsoleStylePicker(selection:)` as a string binding.
 Use `ConsoleStyle.preference` for persisted values, including mixed-case
-names such as `studioRGB`. Restore picker values with `ConsoleStyle(preference:)`. Keep the picker accessible in Classic so users
+names such as `studioRGB`. Restore them with `ConsoleStyle(preference:)`.
+Classic and unknown strings return nil so the host can show its own menu.
+Keep the picker accessible in Classic so users
 can opt in without leaving the pause menu.
 
 Use `ConsoleStyle(theme)` to select a built-in panel. A nil result leaves
@@ -121,3 +123,37 @@ that use `.toggleStyle(.skinKit)` or `.buttonStyle(.skinKit(...))`.
 Hosts with custom tile layouts can apply `.consoleIcon(symbol, theme: theme,
 diameter: 28)` directly to a symbol and place `ConsoleTrim(theme)` beside the
 title. ConsoleTile already draws its own icon treatment.
+
+### Desktop collection and appearance variants
+
+The additional built-ins use the preference keys `woodgrain`, `win31`, `win98`,
+`starship`, `aqua`, `nextstep` and `platinum`. Aqua Desktop and Aqua GT have
+separate keys. None changes a user's existing selection.
+
+A document with an `appearance` object uses `skinkit.widgets/2`. Keep the
+original v1 file available for older apps. V1 readers reject unknown keys.
+The base recipes remain complete and work without overrides.
+
+~~~json
+{
+  "format": "skinkit.widgets/2",
+  "base": "standard/1",
+  "id": "org.example.desk",
+  "name": "Desk",
+  "appearance": {
+    "light": {"surface": "#F0F0EB", "text": "#101018"},
+    "dark": {"surface": "#19191C", "text": "#FFFFFF"},
+    "font": "monospaced"
+  },
+  "widgets": {"actionTile": {"fill": "$surface", "ink": "$text"}}
+}
+~~~
+
+Each optional appearance palette overrides only its listed tokens. Values
+are sRGB hex colors. Literal colors in recipes stay fixed. SwiftUI widget
+surfaces follow the local color scheme before state and contrast resolution.
+For custom controls, call `theme.resolved(for: colorScheme)` on the original
+theme each time the scheme changes. The console artwork has its own fixed
+palette. The optional `font` selects system, rounded, monospaced or serif.
+The host retains sizing, weight and accessibility scaling. An omitted font
+inherits the host design. Font files and network URLs are outside this format.

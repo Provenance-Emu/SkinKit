@@ -24,7 +24,14 @@ enum Preset: String, CaseIterable {
     case walnut = "Walnut 76"
     case studio = "Studio RGB"
     case violet = "Atomic Violet"
-    case aqua = "Aqua GT"
+    case racing = "Aqua GT"
+    case woodgrain = "Woodgrain"
+    case win31 = "Program Manager 3.1"
+    case win98 = "Desktop 95/98"
+    case starship = "Enterprise Console"
+    case aqua = "Aqua Desktop"
+    case nextstep = "NeXT Desktop"
+    case platinum = "Platinum 8/9"
     case bubble = "Bubble 2000"
 
     var theme: WidgetTheme {
@@ -34,7 +41,14 @@ enum Preset: String, CaseIterable {
         case .walnut: .walnut76
         case .studio: .studioRGB
         case .violet: .atomicViolet
-        case .aqua: .aquaGT
+        case .racing: .aquaGT
+        case .woodgrain: .woodgrain
+        case .win31: .win31
+        case .win98: .win98
+        case .starship: .starship
+        case .aqua: .aqua
+        case .nextstep: .nextstep
+        case .platinum: .platinum
         case .bubble: .bubble2000
         }
     }
@@ -42,8 +56,8 @@ enum Preset: String, CaseIterable {
     var bezel: String {
         switch self {
         case .afterglow, .studio, .walnut, .violet: "studio-monitor"
-        case .workbench: "computer-monitor"
-        case .bubble, .aqua: WidgetTheme.bubbleMonitorID
+        case .workbench, .woodgrain, .win31, .win98, .starship, .aqua, .nextstep, .platinum: "computer-monitor"
+        case .bubble, .racing: WidgetTheme.bubbleMonitorID
         }
     }
 }

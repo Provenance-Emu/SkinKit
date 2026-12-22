@@ -27,6 +27,48 @@ extension WidgetTheme {
                   .accent: .rgb(0x26608b), .focus: .rgb(0x001e49), .primary: .rgb(0x0054a2),
                   .onPrimary: .rgb(0xffffff), .destructive: .rgb(0x98183a), .muted: .rgb(0x425769)])
 
+    public static let woodgrain = console("woodgrain", "Woodgrain", shell: "#9c552a",
+        face: .roundedRect(radius: 8), finish: .material(.plasticGrain, intensity: 0.4),
+        palette: [.surface: .rgb(0x462b20), .text: .rgb(0xfff2cf), .selection: .rgb(0x27170f),
+                  .accent: .rgb(0xffd58a), .focus: .rgb(0xffd58a), .primary: .rgb(0xfbd483),
+                  .onPrimary: .rgb(0x111111), .destructive: .rgb(0xffab99), .muted: .rgb(0xe6d4c1)])
+
+    public static let win31 = console("win31", "Program Manager 3.1", shell: "#e9e9e9",
+        face: .rectangle, finish: .material(.plasticGrain, intensity: 0.4),
+        palette: [.surface: .rgb(0xffffff), .text: .rgb(0x111111), .selection: .rgb(0xe1e1e1),
+                  .accent: .rgb(0x000080), .focus: .rgb(0x000080), .primary: .rgb(0x000080),
+                  .onPrimary: .rgb(0xffffff), .destructive: .rgb(0x9b0000), .muted: .rgb(0x404040)])
+
+    public static let win98 = console("win98", "Desktop 95/98", shell: "#c0c0c0",
+        face: .rectangle, finish: .material(.plasticGrain, intensity: 0.4),
+        palette: [.surface: .rgb(0xcccccc), .text: .rgb(0x101010), .selection: .rgb(0xbbbbbb),
+                  .accent: .rgb(0x000080), .focus: .rgb(0x000080), .primary: .rgb(0x000080),
+                  .onPrimary: .rgb(0xffffff), .destructive: .rgb(0x820000), .muted: .rgb(0x404040)])
+
+    public static let starship = console("starship", "Enterprise Console", shell: "#090810",
+        face: .roundedRect(radius: 8), finish: .material(.plasticGrain, intensity: 0.4),
+        palette: [.surface: .rgb(0x211c2c), .text: .rgb(0xffe4bd), .selection: .rgb(0x15111b),
+                  .accent: .rgb(0xffb261), .focus: .rgb(0xffb261), .primary: .rgb(0xffbe72),
+                  .onPrimary: .rgb(0x111111), .destructive: .rgb(0xff8787), .muted: .rgb(0xe6d4c1)])
+
+    public static let aqua = console("aqua", "Aqua Desktop", shell: "#ffffff",
+        face: .roundedRect(radius: 8), finish: .material(.gloss, intensity: 0.4),
+        palette: [.surface: .rgb(0xffffff), .text: .rgb(0x162339), .selection: .rgb(0xcacfd8),
+                  .accent: .rgb(0x005499), .focus: .rgb(0x005499), .primary: .rgb(0x9ddaff),
+                  .onPrimary: .rgb(0x111111), .destructive: .rgb(0x972128), .muted: .rgb(0x404040)])
+
+    public static let nextstep = console("nextstep", "NeXT Desktop", shell: "#999999",
+        face: .rectangle, finish: .material(.plasticGrain, intensity: 0.4),
+        palette: [.surface: .rgb(0xc3c3c3), .text: .rgb(0x101010), .selection: .rgb(0xa7a7a7),
+                  .accent: .rgb(0x202020), .focus: .rgb(0x202020), .primary: .rgb(0x303030),
+                  .onPrimary: .rgb(0xffffff), .destructive: .rgb(0x770000), .muted: .rgb(0x404040)])
+
+    public static let platinum = console("platinum", "Platinum 8/9", shell: "#dddddd",
+        face: .roundedRect(radius: 8), finish: .material(.plasticGrain, intensity: 0.4),
+        palette: [.surface: .rgb(0xeeeeee), .text: .rgb(0x151515), .selection: .rgb(0xc6c6c6),
+                  .accent: .rgb(0x3d387c), .focus: .rgb(0x3d387c), .primary: .rgb(0x52549a),
+                  .onPrimary: .rgb(0xffffff), .destructive: .rgb(0x8a0010), .muted: .rgb(0x404040)])
+
     private static func console(_ id: String, _ name: String, shell: String, face: WidgetFace,
                                 finish: WidgetProperty, palette: [WidgetToken: Skin2Color]) -> WidgetTheme {
         let studio = id == "studiorgb"

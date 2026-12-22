@@ -3,6 +3,7 @@ import SwiftUI
 /// Native controls use the same artwork whether hosted in a grid, a rail or a list.
 public enum ConsoleStyle: String, CaseIterable, Sendable {
     case afterglow, walnut76, workbench, studiorgb, atomicviolet, aquagt, bubble2000
+    case woodgrain, win31, win98, starship, aqua, nextstep, platinum
 
     public init?(_ theme: WidgetTheme?) {
         guard let id = theme?.document.id, id.hasPrefix("org.provenance.") else { return nil }
@@ -18,18 +19,28 @@ public enum ConsoleStyle: String, CaseIterable, Sendable {
         case .atomicviolet: .atomicViolet
         case .aquagt: .aquaGT
         case .bubble2000: .bubble2000
+        case .woodgrain: .woodgrain
+        case .win31: .win31
+        case .win98: .win98
+        case .starship: .starship
+        case .aqua: .aqua
+        case .nextstep: .nextstep
+        case .platinum: .platinum
         }
     }
 
-    public var dark: Bool { [.afterglow, .walnut76, .studiorgb, .atomicviolet].contains(self) }
+    public var dark: Bool { [.afterglow, .walnut76, .studiorgb, .atomicviolet, .woodgrain, .starship].contains(self) }
     public var ink: Color { hex(colors[0]) }
     public var accent: Color { hex(colors[1]) }
     public var danger: Color { hex(colors[8]) }
+    var darkPrimary: Bool { [.workbench, .aquagt, .bubble2000, .win31, .win98, .nextstep, .platinum].contains(self) }
+    var desktopBevel: Bool { [.win31, .win98, .nextstep, .platinum].contains(self) }
     public var list: Bool { self == .studiorgb }
     public var type: Font.Design {
         switch self {
-        case .studiorgb, .workbench: .monospaced
-        case .atomicviolet, .bubble2000: .rounded
+        case .woodgrain: .serif
+        case .studiorgb, .workbench, .win31: .monospaced
+        case .atomicviolet, .bubble2000, .starship: .rounded
         default: .default
         }
     }
@@ -37,6 +48,13 @@ public enum ConsoleStyle: String, CaseIterable, Sendable {
     // Ink, accent, housing pair, key pair, primary pair and destructive ink.
     fileprivate var colors: [Int] {
         switch self {
+        case .woodgrain: [0xfff2cf,0xffd58a,0x703819,0x341b0f,0x462b20,0x27170f,0xfbd483,0xdca855,0xffab99]
+        case .win31: [0x111111,0x000080,0xffffff,0xe2e2e2,0xffffff,0xe1e1e1,0x000080,0x000080,0x9b0000]
+        case .win98: [0x101010,0x000080,0x9fceca,0x6ea3a4,0xcccccc,0xbbbbbb,0x000080,0x006a88,0x820000]
+        case .starship: [0xffe4bd,0xffb261,0x090810,0x000000,0x211c2c,0x15111b,0xffbe72,0xf79c54,0xff8787]
+        case .aqua: [0x162339,0x005499,0xffffff,0xd6dfe9,0xffffff,0xcacfd8,0x9ddaff,0x1475d1,0x972128]
+        case .nextstep: [0x101010,0x202020,0x939393,0x757575,0xc3c3c3,0xa7a7a7,0x303030,0x050505,0x770000]
+        case .platinum: [0x151515,0x3d387c,0xdddddd,0xbbbbbb,0xeeeeee,0xc6c6c6,0x52549a,0x302f72,0x8a0010]
         case .afterglow: [0xfff2ff,0x6deafa,0x271733,0x110d26,0x302044,0x1e1833,0x61eaf4,0x95baff,0xff90ba]
         case .walnut76: [0xfff1cd,0xffb45d,0x38342c,0x201f1b,0x49473d,0x33312c,0xffab54,0xec752b,0xffa482]
         case .workbench: [0x23201d,0x1646ad,0xd4cfbf,0xd4cfbf,0xebe8dc,0xf6f3e9,0x164bc0,0x1039a5,0x9c300b]
@@ -70,13 +88,26 @@ public struct ConsoleHousing: View {
         LinearGradient(colors: [style.hex(colors[2]), style.hex(colors[3])], startPoint: .topLeading, endPoint: .bottomTrailing)
             .overlay {
                 Canvas { context, size in
-                    if style == .atomicviolet || style == .aquagt {
+                    if style == .woodgrain {
+                        for i in 0..<Int(size.height / 2) {
+                            var grain = Path()
+                            for x in stride(from: CGFloat.zero, through: size.width + 5, by: 5) {
+                                let y = CGFloat(i * 2)
+                                let ripple = sin(x / 39 + y / 13) * 2.5 + sin(x / 62 + y / 24) * 8 + cos(x / 17 + y / 8)
+                                let knot = 20 * exp(-pow((x - 86) / 50, 2) - pow((y - 65) / 22, 2))
+                                let point = CGPoint(x: x, y: y + ripple + knot)
+                                if x == 0 { grain.move(to: point) } else { grain.addLine(to: point) }
+                            }
+                            context.stroke(grain, with: .color(i % 5 < 2 ? .orange.opacity(0.16) : .black.opacity(0.23)), lineWidth: 1)
+                        }
+                    }
+                    if style == .atomicviolet || style == .aquagt || style == .aqua || style == .platinum {
                         let violet = style == .atomicviolet
                         for y in stride(from: violet ? -size.width : 0, to: size.height, by: violet ? 24 : 3) {
                             var line = Path()
                             line.move(to: CGPoint(x: 0, y: y))
                             line.addLine(to: CGPoint(x: size.width, y: y + (violet ? size.width : 0)))
-                            context.stroke(line, with: .color(.white.opacity(violet ? 0.055 : 0.23)), lineWidth: 1)
+                            context.stroke(line, with: .color(.white.opacity(violet ? 0.055 : 0.38)), lineWidth: 1)
                         }
                     }
                     if style == .walnut76 || style == .bubble2000 {
@@ -102,7 +133,36 @@ public struct ConsoleBelt: View {
     private var stripe: some View {
         Canvas { context, size in
             let color = style == .workbench || style == .aquagt ? Color.white : style == .afterglow ? style.danger : style.ink
-            if style == .studiorgb {
+            if style == .woodgrain {
+                context.fill(Path(roundedRect: CGRect(x: 0, y: 0, width: 54, height: 11), cornerRadius: 2), with: .color(.black))
+                for x in stride(from: 3, to: 51, by: 5) {
+                    context.fill(Path(CGRect(x: x, y: 3, width: 3, height: 5)), with: .color(x < 38 ? .green : .gray.opacity(0.45)))
+                }
+            } else if style == .starship {
+                for (index, value) in [0xe58e6b, 0xb4a3ed, 0xffbe72].enumerated() {
+                    context.fill(Path(roundedRect: CGRect(x: index * 20, y: 0, width: 18, height: 11), cornerRadius: 4), with: .color(style.hex(value)))
+                }
+            } else if style == .aqua {
+                for (index, value) in [0xef5a50, 0xf5b538, 0x62ba4a].enumerated() {
+                    context.fill(Path(ellipseIn: CGRect(x: index * 15, y: 0, width: 11, height: 11)), with: .color(style.hex(value)))
+                }
+            } else if style == .win31 || style == .win98 || style == .nextstep {
+                let count = style == .win31 ? 2 : style == .nextstep ? 1 : 3
+                for i in 0..<count {
+                    let x = i * 15
+                    context.fill(Path(CGRect(x: x, y: 0, width: 12, height: 11)), with: .color(.white))
+                    context.fill(Path(CGRect(x: x+1, y: 1, width: 11, height: 10)), with: .color(Color(white: 0.76)))
+                    if i == 0 {
+                        context.fill(Path(CGRect(x: x+3, y: 7, width: 6, height: 2)), with: .color(.black))
+                    } else {
+                        context.stroke(Path(CGRect(x: x+3, y: 3, width: 6, height: 5)), with: .color(.black), lineWidth: 1)
+                    }
+                }
+            } else if style.desktopBevel {
+                for y in [1,4,7,10] {
+                    context.fill(Path(CGRect(x: 0, y: y, width: 58, height: 1)), with: .color(style == .platinum ? .black : .white))
+                }
+            } else if style == .studiorgb {
                 for (i, bar) in [Color.white,.yellow,.cyan,.green,.pink,.red,.blue].enumerated() {
                     context.fill(Path(CGRect(x: CGFloat(i)*8, y: 1, width: 8, height: 9)), with: .color(bar))
                 }
@@ -127,6 +187,13 @@ public struct ConsoleBelt: View {
 
     public var body: some View {
         let pair: [Int] = switch style {
+        case .woodgrain: [0x362319,0x1c130e]
+        case .win31: [0x000080,0x000080]
+        case .win98: [0x000080,0x006a88]
+        case .starship: [0x000000,0x000000]
+        case .nextstep: [0x282828,0x000000]
+        case .platinum: [0xffffff,0xaaaaaa]
+        case .aqua: [0xfdfdfd,0xb1bfce]
         case .walnut76: [0xf4e5be,0xa68d5b]
         case .workbench: [0x164bc0,0x164bc0]
         case .aquagt: [0x092b4f,0x0077a9]
@@ -134,16 +201,17 @@ public struct ConsoleBelt: View {
         default: []
         }
         HStack {
-            stripe
+            stripe.opacity(style == .win31 || style == .win98 || style == .nextstep ? 0 : 1)
             Spacer(minLength: 2)
-            Text("Ⅱ " + name.uppercased()).font(.system(size: 11, weight: .black, design: style.type))
-                .italic().tracking(1.6).lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
+            Text(style.desktopBevel || style == .aqua ? name : "Ⅱ " + name.uppercased())
+                .font(.system(size: style.desktopBevel ? 13 : 11, weight: .bold, design: style.type))
+                .italic(!style.desktopBevel && style != .aqua).tracking(style.desktopBevel ? 0 : 1.6).lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
             Spacer(minLength: 2)
-            stripe
+            stripe.opacity(style == .aqua || style == .woodgrain ? 0 : 1)
         }
-        .foregroundStyle(style == .walnut76 ? Color.black : style == .afterglow ? style.danger : style.dark || style == .workbench || style == .aquagt ? .white : style.ink)
+        .foregroundStyle(style == .walnut76 ? Color.black : style == .afterglow ? style.danger : style.dark || style == .workbench || style == .aquagt || (style.desktopBevel && style != .platinum) ? .white : style.ink)
         .padding(.horizontal, 14).frame(height: 26)
-        .background { if !pair.isEmpty { LinearGradient(colors: pair.map(style.hex), startPoint: .top, endPoint: .bottom) } }
+        .background { if !pair.isEmpty { LinearGradient(colors: pair.map(style.hex), startPoint: style == .win98 ? .leading : .top, endPoint: style == .win98 ? .trailing : .bottom) } }
         .accessibilityHidden(true)
     }
 }
@@ -162,9 +230,12 @@ private struct ConsoleFinish: ViewModifier {
 
     private var paint: [Int] {
         let c = style.colors
+        if style == .aqua {
+            return strong ? [0xe0f9ff,0x91caff,0x52aaff,0x88d8ff] : [0xffffff,0xf6f8fb,0xc9d4de,0xffffff]
+        }
         if strong {
-            if style == .aquagt { return [0x288bc8,0x0061bb,0x004da5,0x0067bd] }
-            if style == .bubble2000 { return [0x138497,0x00485c,0x00657d] }
+            if style == .aquagt { return [0x1174ad,0x0061bb,0x004da5,0x0067bd] }
+            if style == .bubble2000 { return [0x08798a,0x00485c,0x00657d] }
             if style == .atomicviolet && key == .tab { return [0x2b1b59] }
             return [c[6], c[7]]
         }
@@ -178,6 +249,10 @@ private struct ConsoleFinish: ViewModifier {
             default: break
             }
         }
+        if style == .win31 { return key == .action ? [0xffffff] : [0xeaeaea,0xbcbcbc] }
+        if style == .nextstep { return key == .save ? [0x252525] : [0xbbbbbb] }
+        if style == .starship && key == .save { return [0xc7abff] }
+        if style == .starship && key == .action { return [0x100e18] }
         if key == .save && style == .walnut76 { return [0xe7d8b5,0xd5c39e] }
         if key == .action && style.list { return [0x09100e] }
         if style == .aquagt { return [0xfaffff,0xe1f1fa,0xc3d7e7,0xebfaff] }
@@ -187,6 +262,8 @@ private struct ConsoleFinish: ViewModifier {
 
     private var ink: Color {
         if strong { return style.strongInk(key) }
+        if key == .save && style == .nextstep { return .white }
+        if key == .save && style == .starship { return .black }
         if (hot && style.list) || (!hot && key == .save && style == .walnut76) { return style.hex(0x1e1912) }
         if key == .quit && !hot { return style.danger }
         return style.ink
@@ -201,6 +278,11 @@ private struct ConsoleFinish: ViewModifier {
         case .atomicviolet: return key == .action ? 16 : 40
         case .aquagt: return key == .action ? 16 : 40
         case .bubble2000: return 32
+        case .woodgrain: return 6
+        case .win31, .win98, .nextstep: return 0
+        case .starship: return key == .action ? 7 : 35
+        case .aqua: return key == .action ? 12 : 35
+        case .platinum: return 5
         }
     }
 
@@ -208,8 +290,8 @@ private struct ConsoleFinish: ViewModifier {
         let tight: CGFloat = style == .aquagt && key == .action ? 5 : radius
         let shape = UnevenRoundedRectangle(topLeadingRadius: radius, bottomLeadingRadius: tight,
                                            bottomTrailingRadius: radius, topTrailingRadius: tight)
-        let line = style == .atomicviolet ? Color.yellow : style == .afterglow ? style.danger : style == .workbench || style.list ? Color.black : style.ink
-        let bevel = style == .workbench || style == .walnut76
+        let line = style == .atomicviolet ? Color.yellow : style == .afterglow ? style.danger : ink
+        let bevel = style.desktopBevel || style == .workbench || style == .walnut76
         let quietTab = key == .tab && !selected && !hot
         let colors = paint.map(style.hex)
         content.foregroundStyle(ink)
@@ -219,6 +301,14 @@ private struct ConsoleFinish: ViewModifier {
                                               startPoint: .top, endPoint: .bottom))
                         .shadow(color: .black.opacity(bevel ? 0.55 : 0.22), radius: bevel ? 0 : 1, y: bevel ? 2 : 1)
                         .overlay {
+                            if !flat && style == .aqua && contrast != .increased {
+                                GeometryReader { proxy in
+                                    Capsule().fill(LinearGradient(colors: [.white.opacity(0.85), .white.opacity(0.06)],
+                                                                  startPoint: .top, endPoint: .bottom))
+                                        .frame(height: proxy.size.height * 0.38)
+                                        .padding(.horizontal, 5).padding(.top, 2)
+                                }.clipShape(shape)
+                            }
                             if !flat {
                                 shape.strokeBorder(LinearGradient(colors: [.white.opacity(bevel || gel ? 0.87 : 0.22),
                                                                             .black.opacity(bevel ? 0.45 : 0.13)],
@@ -229,7 +319,7 @@ private struct ConsoleFinish: ViewModifier {
                 }
             }
             .overlay {
-                if hot || selected && key != .tab {
+                if hot || (selected && key != .tab) {
                     shape.strokeBorder(line, lineWidth: contrast == .increased ? 4 : 2)
                 } else if style.list && key == .action {
                     VStack { Spacer(); style.accent.opacity(0.3).frame(height: 1) }
@@ -263,6 +353,10 @@ public struct ConsoleTile: View {
     let height: CGFloat
     @Environment(\.isFocused) private var focus
 
+    @Environment(\.dynamicTypeSize) private var textSize
+    @ScaledMetric(relativeTo: .subheadline) private var labelSize: CGFloat = 13
+    @ScaledMetric(relativeTo: .caption) private var badgeSize: CGFloat = 11
+
     public init(_ style: ConsoleStyle, _ title: String, icon: String, value: String? = nil,
                 key: ConsoleKey = .action, focused: Bool = false, selected: Bool = false, height: CGFloat = 72) {
         self.style = style
@@ -276,63 +370,109 @@ public struct ConsoleTile: View {
     }
 
     public var body: some View {
-        let row = style.list && key == .action
+        let row = style.list && key == .action && !textSize.isAccessibilitySize
         let disc = style == .atomicviolet && key == .action
         let inline = key == .resume || key == .quit
-        let layout = row || inline ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 4))
+        let layout = row || inline ? AnyLayout(HStackLayout(spacing: inline ? 5 : 10)) : AnyLayout(VStackLayout(spacing: 4))
         let tint = style.group(icon)
-        let glyph = style.glyphInk(key, icon: icon, selected: selected, hot: focus || focused)
-        let size = min(height / 72, 1.65)
+        let colorful = [.win31, .win98, .platinum, .aqua].contains(style) && key != .tab && !inline
+        let glyph = colorful ? tint : style.glyphInk(key, icon: icon, selected: selected, hot: focus || focused)
+        let size = min(max(height / 72, 1), 1.65)
+        let large = textSize.isAccessibilitySize
+        let stacked = large || (value?.count ?? 0) > 3
         return layout {
-            Image(systemName: icon)
-                .font(.system(size: (row ? 16 : 18) * size, weight: .medium))
-                .foregroundStyle(glyph)
-                .frame(width: (disc ? 34 : 23) * size, height: (disc ? 34 : 22) * size)
-                .background {
-                    if disc {
-                        Circle().fill(tint.gradient).overlay(Circle().strokeBorder(.white.opacity(0.55)))
-                            .shadow(color: .black.opacity(0.85), radius: 1, y: 2)
-                    }
+            HStack(spacing: 4) {
+                if selected && key == .tab { Image(systemName: "checkmark").font(.caption.bold()) }
+                if !row && !stacked && value?.isEmpty == false { Spacer(minLength: 0) }
+                symbol(disc: disc, colorful: colorful, row: row, size: size, glyph: glyph, tint: tint)
+                if !row && !stacked, let value, !value.isEmpty {
+                    badge(value)
+                    Spacer(minLength: 0)
                 }
-                .accessibilityHidden(true)
-            Text(title).font(.system(size: 13 * size, weight: .semibold, design: style.type))
-                .multilineTextAlignment(row ? .leading : .center).lineLimit(2).minimumScaleFactor(0.76)
+            }
+            Text(title).font(.system(size: max(large ? 20 : 0, labelSize) * size, weight: .semibold, design: style.type))
+                .multilineTextAlignment(row ? .leading : .center)
+                .lineLimit(large ? nil : 3)
+                .minimumScaleFactor(large ? 1 : 0.88)
+                .fixedSize(horizontal: false, vertical: true)
             if row {
                 Spacer(minLength: 0)
-                if let value { Text(value).font(.caption.monospaced()).lineLimit(1) }
+                if let value { Text(value).font(.caption.monospaced()).lineLimit(large ? nil : 2) }
                 if focused || focus { Image(systemName: "arrowtriangle.left.fill").font(.caption) }
+            } else if stacked, let value, !value.isEmpty {
+                badge(value)
             }
         }
-        .padding(.horizontal, row ? 12 : 4)
-        .frame(maxWidth: .infinity, minHeight: row ? max(46, height * 0.65) : height)
+        .padding(.horizontal, row ? 12 : style == .starship && key == .action ? 7 : 3)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, minHeight: row ? max(46, height * 0.65) : max(44, height))
         .consoleKey(key, style: style, selected: selected, focused: focused)
-        .overlay(alignment: .topTrailing) {
-            if let value, !row, !value.isEmpty {
-                Text(value).font(.system(size: 10 * size, weight: .bold, design: style.type))
-                    .lineLimit(1).minimumScaleFactor(0.7).padding(3)
-                    .consoleKey(.badge, style: style).padding(4)
+        .overlay(alignment: .leading) {
+            if style == .starship && key == .action {
+                Path { path in
+                    path.move(to: CGPoint(x: 4, y: 45))
+                    path.addLine(to: CGPoint(x: 4, y: 13))
+                    path.addQuadCurve(to: CGPoint(x: 13, y: 4), control: CGPoint(x: 4, y: 4))
+                    path.addLine(to: CGPoint(x: 23, y: 4))
+                }.stroke(tint, lineWidth: 6).frame(width: 24, height: 46)
+                    .frame(maxHeight: .infinity, alignment: .top).allowsHitTesting(false)
             }
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(title)
         .accessibilityValue(value ?? "")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func badge(_ value: String) -> some View {
+        Text(value).font(.system(size: max(textSize.isAccessibilitySize ? 17 : 0, badgeSize), weight: .bold, design: style.type))
+            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 4).padding(.vertical, 2)
+            .consoleKey(.badge, style: style)
+    }
+
+    private func symbol(disc: Bool, colorful: Bool, row: Bool, size: CGFloat, glyph: Color, tint: Color) -> some View {
+        Image(systemName: icon)
+            .resizable().scaledToFit()
+            .frame(width: (row ? 17 : 19) * size, height: (row ? 16 : 18) * size)
+            .foregroundStyle(glyph)
+            .frame(width: (disc ? 34 : colorful ? 27 : 22) * size, height: (disc ? 34 : colorful ? 26 : 22) * size)
+            .background {
+                if colorful {
+                    let radius: CGFloat = style == .aqua ? 12 : style == .platinum ? 5 : 1
+                    RoundedRectangle(cornerRadius: radius)
+                        .fill(style.hex(style == .platinum ? 0x352c58 : style == .aqua ? 0x07346a : 0x102c51).gradient)
+                        .overlay {
+                            if style == .aqua {
+                                Capsule().fill(.white.opacity(0.24)).frame(height: 7).padding(.horizontal, 4).offset(y: -7)
+                            }
+                        }
+                        .shadow(color: .black.opacity(0.4), radius: style == .aqua ? 1 : 0, x: 0, y: 1)
+                } else if disc {
+                    Circle().fill(tint.gradient).overlay(Circle().strokeBorder(.white.opacity(0.55)))
+                        .shadow(color: .black.opacity(0.85), radius: 1, y: 2)
+                }
+            }
+            .accessibilityHidden(true)
     }
 }
 
 extension ConsoleStyle {
     func strongInk(_ key: ConsoleKey) -> Color {
         if key == .tab && self == .atomicviolet { return .white }
-        return self == .workbench || self == .aquagt || self == .bubble2000 ? .white : hex(0x161324)
+        return darkPrimary ? .white : hex(0x161324)
     }
 
     func glyphInk(_ key: ConsoleKey, icon: String, selected: Bool, hot: Bool) -> Color {
         if key == .resume || (key == .tab && selected) { return strongInk(key) }
-        if key == .action && self == .atomicviolet { return hex(0x211439) }
-        if key != .quit && self == .afterglow { return group(icon) }
-        if key != .quit && self == .workbench { return accent }
+        if key == .save && self == .nextstep { return .white }
+        if key == .save && self == .starship { return .black }
         if key == .quit && !hot { return danger }
-        if self == .walnut76 && key == .save && !hot || hot && list { return .black }
+        if (self == .walnut76 && key == .save && !hot) || (hot && list) { return .black }
         if hot && (self == .aquagt || self == .bubble2000) { return .white }
+        if key == .action && self == .atomicviolet { return hex(0x211439) }
+        if (self == .starship && key == .action) || (self == .afterglow && key != .quit) { return group(icon) }
+        if self == .workbench && key != .quit { return accent }
         return list ? accent : ink
     }
 }
@@ -350,7 +490,9 @@ public struct ConsoleStylePicker: View {
             }
         } label: {
             Image(systemName: "paintpalette.fill").frame(width: 44, height: 44).contentShape(Rectangle())
-        }.accessibilityLabel("Pause Style")
+        }
+        .accessibilityLabel("Pause Style")
+        .accessibilityValue(ConsoleStyle(preference: selection)?.theme.document.name ?? String(localized: "Classic"))
     }
 }
 
