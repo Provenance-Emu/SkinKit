@@ -175,7 +175,8 @@ extension DeltaSkin: DeltaSkinRenderable {
         for name in candidates {
             try Task.checkCancellation()
             let source = Self.artworkCacheIdentity(for: fileURL, assetName: name)
-            let diskURL = diskCacheURL(assetKey: "thumbnail|\(name)|\(source)", traits: traits, renderSize: thumbSize)
+            let diskURL = diskCacheURL(assetKey: "thumbnail-v2|\(name)|\(source)",
+                                       traits: traits, renderSize: thumbSize)
             if let cached = loadFromDiskCache(diskURL, scale: Self.thumbnailPixelScale) { return cached }
             do {
                 let data = try loadAssetData(name)
@@ -188,8 +189,15 @@ extension DeltaSkin: DeltaSkinRenderable {
                 } else if let full = UIImage(data: data) {
                     let format = UIGraphicsImageRendererFormat()
                     format.scale = UIGraphicsImageRendererFormat.preferred().scale
-                    rendered = UIGraphicsImageRenderer(size: canvas, format: format).image { _ in
-                        full.draw(in: CGRect(origin: .zero, size: canvas))
+                    // Simple raster skins use the image aspect in DeltaSkinView. Their mapping
+                    // size describes input coordinates and can be a different shape (HZN Saturn).
+                    var drawSize = canvas
+                    if rep.screens == nil, full.size.width > 0, full.size.height > 0 {
+                        let scale = max(canvas.width, canvas.height) / max(full.size.width, full.size.height)
+                        drawSize = CGSize(width: full.size.width * scale, height: full.size.height * scale)
+                    }
+                    rendered = UIGraphicsImageRenderer(size: drawSize, format: format).image { _ in
+                        full.draw(in: CGRect(origin: .zero, size: drawSize))
                     }
                 } else {
                     rendered = nil

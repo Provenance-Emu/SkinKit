@@ -172,6 +172,9 @@ public struct DeltaSkinView: View {
     // Track touch IDs that are actively touching the NDS bottom screen (for continuous updates and release)
     @State private var ndsScreenTouches: Set<ObjectIdentifier> = []
 
+    // A stylus drag stays separate from controller input even while outside the screen.
+    @State private var stylusContacts: Set<ObjectIdentifier> = []
+
     // Track the current preview size
     @State private var previewSize: CGSize = .zero
 
@@ -991,6 +994,8 @@ public struct DeltaSkinView: View {
                                 // Handle this touch location (touch-down: system controls may fire)
                                 handleTouchAtLocation(location, in: geometry.size, touchId: touch.id, isTouchBegin: true)
 
+                                if stylusContacts.contains(touch.id) { continue }
+
                                 // Empty-area hold: a touch that hit nothing it could press, over the game screen,
                                 // arms the hold. Additive: the button work above has already run.
                                 if allowsEmptyAreaHold, let holdHandler = inputHandler.holdHandler,
@@ -1121,6 +1126,7 @@ public struct DeltaSkinView: View {
                                     touchToDPadMap.removeValue(forKey: touch.id)
                                 }
 
+                                stylusContacts.remove(touch.id)
                                 // Release NDS bottom screen touch if this was a screen touch
                                 if ndsScreenTouches.contains(touch.id) {
                                     DLOG("Releasing NDS screen touch for touch \(touch.id)")
@@ -1367,23 +1373,19 @@ public struct DeltaSkinView: View {
         // Store the touch location for visual feedback and direction detection
         touchLocations.insert(HashableTouchPoint(location))
 
-        // NDS bottom-screen: if this touch is already tracked as an NDS screen touch,
-        // update the touch position or release if it has moved off the screen area.
-        if ndsScreenTouches.contains(touchId) {
-            if let normalizedPoint = mapToNDSBottomScreen(location, in: size) {
-                DLOG("DS bottom screen touch moved: normalized=\(normalizedPoint)")
-                inputHandler.ndsBottomScreenTouched(at: normalizedPoint)
+        // Claim the stylus before extended D-pad or button hit areas can steal it.
+        if stylusContacts.contains(touchId) || (isTouchBegin && (skin.gameType == .nds || skin.gameType == .threeDS)) {
+            if let point = mapToNDSBottomScreen(location, in: size) {
+                stylusContacts.insert(touchId)
+                ndsScreenTouches.insert(touchId)
+                inputHandler.ndsBottomScreenTouched(at: point)
                 return
-            } else {
-                // Touch dragged off the bottom screen — release stylus and fall through to button detection
-                DLOG("DS bottom screen touch left screen area for touchId=\(touchId), removing mapping")
-                ndsScreenTouches.remove(touchId)
-                // Only release when this was the last active NDS bottom-screen touch
-                if ndsScreenTouches.isEmpty {
-                    DLOG("No remaining DS bottom screen touches, releasing stylus")
+            }
+            if stylusContacts.contains(touchId) {
+                if ndsScreenTouches.remove(touchId) != nil && ndsScreenTouches.isEmpty {
                     inputHandler.ndsBottomScreenTouchReleased()
                 }
-                // Fall through: continue to button/D-pad hit-testing for this touch
+                return
             }
         }
 
@@ -1435,7 +1437,7 @@ public struct DeltaSkinView: View {
         var candidates: [SkinTouchCandidate] = []
         var buttonsById: [String: DeltaSkinButton] = [:]
 
-        for button in buttons {
+        for button in buttons where !button.input.isTouchScreen {
             let effective = buttonWithEffectiveFrame(button)
             let isDPad: Bool
             if case .directional = button.input { isDPad = true } else { isDPad = false }
@@ -1535,6 +1537,7 @@ public struct DeltaSkinView: View {
             if let normalizedPoint = mapToNDSBottomScreen(location, in: size) {
                 DLOG("DS bottom screen touch began: normalized=\(normalizedPoint)")
                 releaseHeldInputs(for: touchId)
+                stylusContacts.insert(touchId)
                 ndsScreenTouches.insert(touchId)
                 inputHandler.ndsBottomScreenTouched(at: normalizedPoint)
                 return
@@ -1567,6 +1570,7 @@ public struct DeltaSkinView: View {
             in: size, mappingSize: mappingSize, safeAreaInsets: viewSafeAreaInsets
         )
         return buttons.contains { button in
+            guard !button.input.isTouchScreen else { return false }
             let effective = buttonWithEffectiveFrame(button)
             if case .directional = button.input {
                 return isLocationInDPadDirection(location, button: effective, buttonScaleX: scaleX,
@@ -1895,7 +1899,9 @@ public struct DeltaSkinView: View {
             height: normalizedFrame.height * mappingSize.height
         )
 
-        let (scaleX, scaleY, xOffset, yOffset) = calculateButtonTransform(in: size, mappingSize: mappingSize)
+        let (scaleX, scaleY, xOffset, yOffset) = calculateButtonTransform(
+            in: size, mappingSize: mappingSize, safeAreaInsets: viewSafeAreaInsets
+        )
         let scaledFrame = CGRect(
             x: mappingFrame.minX * scaleX + xOffset,
             y: yOffset + mappingFrame.minY * scaleY,
@@ -2082,6 +2088,7 @@ public struct DeltaSkinView: View {
         }
 
         return buttons.first { button in
+            guard !button.input.isTouchScreen else { return false }
             let effective = buttonWithEffectiveFrame(button)
             let hitFrame = hitTestFrame(for: effective)
             let scaledFrame = transformFrame(hitFrame, in: geometry, mappingSize: mappingSize)
@@ -2732,6 +2739,7 @@ public struct DeltaSkinView: View {
         holdAnchorX = 0
         if !ndsScreenTouches.isEmpty { inputHandler.ndsBottomScreenTouchReleased() }
         ndsScreenTouches.removeAll()
+        stylusContacts.removeAll()
         for stickID in Set(activeThumbsticks.map(\.buttonId)) {
             inputHandler.analogStickMoved(stickID, x: 0, y: 0)
         }

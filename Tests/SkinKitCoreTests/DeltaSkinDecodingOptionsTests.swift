@@ -285,6 +285,22 @@ struct DeltaSkinDecodingOptionsTests {
         #expect(Self.inputs(try Self.items(json, .requiresCompleteDirections)) == [["x", "y"], ["a"]])
     }
 
+    @Test("Stylus items retain their indices but do not participate in controller hit testing")
+    func stylusMapping() throws {
+        let json = Self.portrait("""
+        "items":[{"inputs":{"x":"touchScreenX","y":"touchScreenY"},"frame":[0,0,1,1]},
+                 {"inputs":{"up":"up","down":"down","left":"left","right":"right"},"frame":[1,2,3,4]}]
+        """)
+        let url = try Self.directory(json)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let skin = try DeltaSkin(fileURL: url, options: .lenient)
+        let traits = DeltaSkinTraits(device: .iphone, displayType: .standard, orientation: .portrait)
+        let buttons = try #require(skin.buttons(for: traits))
+        #expect(buttons.map { $0.input.isTouchScreen } == [true, false])
+        #expect(!DeltaSkinInput.directional(["x": "stickX", "y": "stickY"]).isTouchScreen)
+        #expect(DeltaSkinInput.single("touchScreen").isTouchScreen)
+    }
+
     @Test("One file read strictly and leniently resolves each reading on its own, not from the other's cache")
     func cacheKeepsReadingsApart() throws {
         let json = Self.portrait(#""items":[{"inputs":{"up":"up","down":"down"},"frame":[0,0,1,1]},{"inputs":["a"],"frame":[1,2,3,4]}]"#)

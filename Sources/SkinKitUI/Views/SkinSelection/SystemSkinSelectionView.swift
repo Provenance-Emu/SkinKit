@@ -1373,10 +1373,12 @@ struct SkinSelectionPreviewCell: View {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let thumbnailImage {
+                let traits = previewTraits
+                let bottomAligned = traits.device == .iphone && traits.orientation == .portrait
                 Image(uiImage: thumbnailImage)
                     .resizable()
                     .scaledToFit()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: bottomAligned ? .bottom : .center)
                     .clipped()
             } else if loadFailed {
                 // Lightweight fallback instead of "No Image"
