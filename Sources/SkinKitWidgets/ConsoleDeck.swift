@@ -281,13 +281,17 @@ public struct ConsoleTile: View {
     public var body: some View {
         let row = style.list && key == .action
         let disc = style == .atomicviolet && key == .action
-        let layout = row ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 4))
+        let inline = key == .resume || key == .quit
+        let layout = row || inline ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 4))
         let tint = style.group(icon)
+        let glyph = inline ? style.inkForGlyph(key, hot: focus || focused)
+            : disc ? style.hex(0x211439) : style == .afterglow ? tint
+            : style == .workbench ? style.accent : style.inkForGlyph(key, hot: focus || focused)
         let size = min(height / 72, 1.65)
         return layout {
             Image(systemName: icon)
                 .font(.system(size: (row ? 16 : 18) * size, weight: .medium))
-                .foregroundStyle(disc ? style.hex(0x211439) : style == .afterglow ? tint : style == .workbench ? style.accent : style.inkForGlyph(key, hot: focus || focused))
+                .foregroundStyle(glyph)
                 .frame(width: (disc ? 34 : 23) * size, height: (disc ? 34 : 22) * size)
                 .background {
                     if disc {
@@ -322,6 +326,10 @@ public struct ConsoleTile: View {
 
 private extension ConsoleStyle {
     func inkForGlyph(_ key: ConsoleKey, hot: Bool) -> Color {
+        if key == .resume {
+            return self == .workbench || self == .aquagt || self == .bubble2000 ? .white : hex(0x161324)
+        }
+        if key == .quit && !hot { return danger }
         if self == .walnut76 && key == .save && !hot || hot && list { return .black }
         if hot && (self == .aquagt || self == .bubble2000) { return .white }
         return list ? accent : ink
