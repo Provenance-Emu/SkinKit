@@ -6,10 +6,13 @@ import XCTest
 final class SurfaceTests: XCTestCase {
     func testConsolePreferences() {
         XCTAssertNil(ConsoleStyle(nil))
+        XCTAssertNil(ConsoleStyle(preference: "classic"))
+        XCTAssertNil(ConsoleStyle(preference: "unknown"))
         XCTAssertEqual(Set(ConsoleStyle.allCases.map(\.preference)),
                        ["afterglow", "walnut76", "workbench", "studioRGB", "atomicViolet", "aquaGT", "bubble2000"])
         for style in ConsoleStyle.allCases {
             XCTAssertEqual(ConsoleStyle(style.theme), style)
+            XCTAssertEqual(ConsoleStyle(preference: style.preference), style)
         }
     }
 

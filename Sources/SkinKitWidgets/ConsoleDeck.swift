@@ -190,7 +190,7 @@ private struct ConsoleFinish: ViewModifier {
             if key == .tab && style == .atomicviolet { return .white }
             return gel || style == .workbench ? .white : style.hex(0x161324)
         }
-        if hot && style.list || key == .save && style == .walnut76 { return style.hex(0x1e1912) }
+        if (hot && style.list) || (!hot && key == .save && style == .walnut76) { return style.hex(0x1e1912) }
         if key == .quit && !hot { return style.danger }
         return style.ink
     }
@@ -354,6 +354,12 @@ public struct ConsoleStylePicker: View {
 }
 
 extension ConsoleStyle {
+    /// Restore a picker selection. Classic and unrecognized preferences use the host layout.
+    public init?(preference: String) {
+        guard let style = Self.allCases.first(where: { $0.preference == preference }) else { return nil }
+        self = style
+    }
+
     public var preference: String {
         switch self {
         case .atomicviolet: "atomicViolet"

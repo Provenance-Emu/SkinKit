@@ -105,7 +105,7 @@ The seven presets are Afterglow, Walnut 76, Workbench, Studio RGB, Atomic
 Violet, Aqua GT and Bubble 2000. Classic belongs to the host app. Pass its
 stored preference to `ConsoleStylePicker(selection:)` as a string binding.
 Use `ConsoleStyle.preference` for persisted values, including mixed-case
-names such as `studioRGB`. Keep the picker accessible in Classic so users
+names such as `studioRGB`. Restore picker values with `ConsoleStyle(preference:)`. Keep the picker accessible in Classic so users
 can opt in without leaving the pause menu.
 
 Use `ConsoleStyle(theme)` to select a built-in panel. A nil result leaves
