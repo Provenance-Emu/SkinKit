@@ -23,7 +23,9 @@ let focused = imported.resolve(.actionTile, states: [.focused])
 
 Use importJSON for raw UTF-8 documents. Its 64 KiB, depth 12 and duplicate-key
 checks need the original bytes. Codable alone cannot see duplicate object keys.
-The [schema](schema/widgets-1.schema.json) describes the decoded data.
+Validate the decoded data against the schema matching its `format` field.
+Use [v1](schema/widgets-1.schema.json) for base recipes or
+[v2](schema/widgets-2.schema.json) for documents with appearance overrides.
 Export sorts keys and preserves symbolic colors. Empty states maps normalize away.
 
 Resolution starts with standard/1 and overlays the authored role. For each active
