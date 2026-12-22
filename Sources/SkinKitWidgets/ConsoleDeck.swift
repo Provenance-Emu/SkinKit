@@ -186,10 +186,7 @@ private struct ConsoleFinish: ViewModifier {
     }
 
     private var ink: Color {
-        if strong {
-            if key == .tab && style == .atomicviolet { return .white }
-            return gel || style == .workbench ? .white : style.hex(0x161324)
-        }
+        if strong { return style.strongInk(key) }
         if (hot && style.list) || (!hot && key == .save && style == .walnut76) { return style.hex(0x1e1912) }
         if key == .quit && !hot { return style.danger }
         return style.ink
@@ -284,9 +281,7 @@ public struct ConsoleTile: View {
         let inline = key == .resume || key == .quit
         let layout = row || inline ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 4))
         let tint = style.group(icon)
-        let glyph = inline ? style.inkForGlyph(key, hot: focus || focused)
-            : disc ? style.hex(0x211439) : style == .afterglow ? tint
-            : style == .workbench ? style.accent : style.inkForGlyph(key, hot: focus || focused)
+        let glyph = style.glyphInk(key, icon: icon, selected: selected, hot: focus || focused)
         let size = min(height / 72, 1.65)
         return layout {
             Image(systemName: icon)
@@ -324,11 +319,17 @@ public struct ConsoleTile: View {
     }
 }
 
-private extension ConsoleStyle {
-    func inkForGlyph(_ key: ConsoleKey, hot: Bool) -> Color {
-        if key == .resume {
-            return self == .workbench || self == .aquagt || self == .bubble2000 ? .white : hex(0x161324)
-        }
+extension ConsoleStyle {
+    func strongInk(_ key: ConsoleKey) -> Color {
+        if key == .tab && self == .atomicviolet { return .white }
+        return self == .workbench || self == .aquagt || self == .bubble2000 ? .white : hex(0x161324)
+    }
+
+    func glyphInk(_ key: ConsoleKey, icon: String, selected: Bool, hot: Bool) -> Color {
+        if key == .resume || (key == .tab && selected) { return strongInk(key) }
+        if key == .action && self == .atomicviolet { return hex(0x211439) }
+        if key != .quit && self == .afterglow { return group(icon) }
+        if key != .quit && self == .workbench { return accent }
         if key == .quit && !hot { return danger }
         if self == .walnut76 && key == .save && !hot || hot && list { return .black }
         if hot && (self == .aquagt || self == .bubble2000) { return .white }

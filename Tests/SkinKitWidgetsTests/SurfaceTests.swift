@@ -4,6 +4,15 @@ import SkinKitBezels
 import XCTest
 
 final class SurfaceTests: XCTestCase {
+    func testSelectedTabSymbolsUseTheSameInkAsTheirLabels() {
+        for style in ConsoleStyle.allCases {
+            for hot in [false, true] {
+                XCTAssertEqual(style.glyphInk(.tab, icon: "gearshape", selected: true, hot: hot),
+                               style.strongInk(.tab), style.preference)
+            }
+        }
+    }
+
     func testConsolePreferences() {
         XCTAssertNil(ConsoleStyle(nil))
         XCTAssertNil(ConsoleStyle(preference: "classic"))
