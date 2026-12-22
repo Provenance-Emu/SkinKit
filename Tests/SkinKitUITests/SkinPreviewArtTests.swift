@@ -19,6 +19,25 @@ extension UIKitSerial {
             TestSupport.clearDiskRasterCache()
         }
 
+        @Test("A controller-only PNG keeps its artwork aspect even with a 4:3 input mapping")
+        func controllerPanelPreview() async throws {
+            let scratch = try TestSupport.makeScratch()
+            defer { try? FileManager.default.removeItem(at: scratch) }
+            var info = TestSupport.gbaInfo(identifier: "panel", asset: "panel.png")
+            let portrait: [String: Any] = [
+                "assets": ["large": "panel.png"],
+                "mappingSize": ["width": 320, "height": 240],
+                "items": [["inputs": ["a"], "frame": ["x": 180, "y": 142, "width": 40, "height": 30]]]
+            ]
+            info["representations"] = ["iphone": ["edgeToEdge": ["portrait": portrait]]]
+            let png = TestSupport.makeOpaquePNG(size: CGSize(width: 192, height: 191))
+            let url = try TestSupport.writeSkin(info: info, files: ["panel.png": png], in: scratch)
+            let skin = try DeltaSkin(fileURL: url)
+            let traits = DeltaSkinTraits(device: .iphone, displayType: .edgeToEdge, orientation: .portrait)
+            let image = try await skin.previewImage(for: traits, maxDimension: 256)
+            #expect(abs(image.size.height / image.size.width - 191.0 / 192.0) < 0.005)
+        }
+
         /// Red background, a green button image and a blue thumbstick cap.
         private func skin(in scratch: URL, identifier: String, withArt: Bool = true) throws -> DeltaSkin {
             func frame(_ rect: CGRect) -> [String: Any] {

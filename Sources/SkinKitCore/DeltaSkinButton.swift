@@ -6,6 +6,16 @@ import Foundation
     case single(String)
     case directional([String: String])
 
+    /// Delta stores stylus axes in the same dictionary format as D-pad directions.
+    public var isTouchScreen: Bool {
+        switch self {
+        case .single(let name):
+            return name.lowercased() == "touchscreen"
+        case .directional(let axes):
+            return axes["x"]?.lowercased() == "touchscreenx" && axes["y"]?.lowercased() == "touchscreeny"
+        }
+    }
+
     public init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
 
