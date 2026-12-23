@@ -252,7 +252,7 @@ public struct SkinKitToggleStyle: ToggleStyle {
         if let style = ConsoleStyle(theme) {
             toggle(configuration).buttonStyle(.plain)
                 .foregroundStyle(style.ink)
-                .overlay(alignment: .bottom) { Divider() }
+                .overlay(alignment: .bottom) { Divider().allowsHitTesting(false) }
         } else {
             toggle(configuration).buttonStyle(.skinKit(.secondaryButton, selected: configuration.isOn))
         }
@@ -266,13 +266,11 @@ public struct SkinKitToggleStyle: ToggleStyle {
                 if let style = ConsoleStyle(theme) {
                     HStack(spacing: 5) {
                         if configuration.isOn { Text("On") }
-                        Circle().fill(style.accent.gradient)
-                            .overlay(Circle().strokeBorder(.white.opacity(0.7)))
-                            .shadow(radius: 1, y: 1).frame(width: 17, height: 17)
+                        ConsoleKnob(style: style)
                         if !configuration.isOn { Text("Off") }
                     }
                     .font(.system(.subheadline, design: style.type, weight: .bold))
-                    .padding(.horizontal, 10).frame(minHeight: 34)
+                    .padding(.horizontal, 12).frame(minHeight: 44)
                     .consoleKey(configuration.isOn ? .resume : .secondary, style: style)
                     .accessibilityHidden(true)
                 } else {

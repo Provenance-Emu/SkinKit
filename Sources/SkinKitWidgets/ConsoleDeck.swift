@@ -314,15 +314,18 @@ private struct ConsoleFinish: ViewModifier {
                                               startPoint: .top, endPoint: .bottom))
                         .shadow(color: .black.opacity(bevel ? 0.55 : 0.22), radius: bevel ? 0 : 1, y: bevel ? 2 : 1)
                         .overlay {
-                            if !flat && !companion && style == .aqua && contrast != .increased {
+                            if !flat && (gel || (style == .aqua && !companion)) && contrast != .increased {
                                 GeometryReader { proxy in
-                                    Capsule().fill(LinearGradient(colors: [.white.opacity(0.85), .white.opacity(0.06)],
+                                    Capsule().fill(LinearGradient(colors: [.white.opacity(gel ? 0.46 : 0.85), .white.opacity(0.02)],
                                                                   startPoint: .top, endPoint: .bottom))
-                                        .frame(height: proxy.size.height * 0.38)
+                                        .frame(height: proxy.size.height * (gel ? 0.29 : 0.38))
                                         .padding(.horizontal, 5).padding(.top, 2)
                                 }.clipShape(shape)
                             }
-                            if !flat {
+                            if gel {
+                                shape.strokeBorder(style.accent.opacity(0.68), lineWidth: 1)
+                                shape.inset(by: 1).strokeBorder(.white.opacity(0.76), lineWidth: 1)
+                            } else if !flat {
                                 shape.strokeBorder(LinearGradient(colors: [.white.opacity(bevel || gel ? 0.87 : 0.22),
                                                                             .black.opacity(bevel ? 0.45 : 0.13)],
                                                                   startPoint: .topLeading, endPoint: .bottomTrailing),
@@ -351,6 +354,7 @@ extension View {
         if let style {
             self.foregroundStyle(style.ink).background(ConsoleHousing(style))
                 .environment(\.skinKitWidgetTheme, style.theme)
+                .modifier(ConsoleShell(style: style))
         } else { self }
     }
 }

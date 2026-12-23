@@ -206,3 +206,28 @@ final class SurfaceTests: XCTestCase {
         XCTAssertEqual(art.tubeRect, CGRect(x: 456, y: 162, width: 1008, height: 756))
     }
 }
+
+extension SurfaceTests {
+    @MainActor
+    func testPauseWindowAndControlsAcrossAppearances() throws {
+        for style in ConsoleStyle.allCases {
+            for scheme in [ColorScheme.light, .dark] {
+                let view = VStack {
+                    ConsoleWindow(style, image: Image(systemName: "gamecontroller")).frame(height: 125)
+                    ConsoleBelt(style, name: "iFly")
+                    HStack {
+                        ConsoleChoice(style, "1×", selected: true)
+                        ConsoleChoice(style, "2×")
+                    }
+                    Toggle("Save on quit", isOn: .constant(true)).toggleStyle(.skinKit)
+                }
+                .padding(14).frame(width: 320).consolePanel(style)
+                .environment(\.colorScheme, scheme)
+                let renderer = ImageRenderer(content: view)
+                let result = try XCTUnwrap(renderer.cgImage, style.rawValue)
+                XCTAssertEqual(result.width, 320)
+                XCTAssertGreaterThanOrEqual(result.height, 125 + 44 + 44)
+            }
+        }
+    }
+}
