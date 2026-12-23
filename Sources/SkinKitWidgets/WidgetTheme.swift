@@ -6,11 +6,13 @@ import SwiftUI
 /// A document and independently replaceable sRGB colors, scoped to a view tree.
 public struct WidgetTheme: Sendable, Equatable {
     public let document: WidgetStyleDocument
-    public let palette: [WidgetToken: Skin2Color]
+    public internal(set) var palette: [WidgetToken: Skin2Color]
+    let registeredFont: String?
 
     public init(document: WidgetStyleDocument, palette: [WidgetToken: Skin2Color]) {
         self.document = document
         self.palette = palette
+        self.registeredFont = Self.resolveFont(document.appearance?.fontName)
     }
 
     private static let fallback: [WidgetToken: Skin2Color] = [
@@ -28,19 +30,14 @@ public struct WidgetTheme: Sendable, Equatable {
 
     public func color(_ token: WidgetToken) -> Color { color(.token(token)).swiftUI }
 
-    public static let afterglow = WidgetTheme(
-        document: reference(.afterglow), palette: fallback
-    )
-    public static let workbench = WidgetTheme(document: reference(.workbench), palette: [
-        .surface: .rgb(0xeeeade), .text: .rgb(0x202128), .selection: .rgb(0xffab4b),
-        .accent: .rgb(0x1246aa), .focus: .rgb(0x13398c), .primary: .rgb(0x1549b9),
-        .onPrimary: .rgb(0xffffff), .destructive: .rgb(0x962715), .muted: .rgb(0x59554e)
-    ])
-    public static let bubble2000 = WidgetTheme(document: reference(.bubble), palette: [
-        .surface: .rgb(0xe6f7fa), .text: .rgb(0x102d42), .selection: .rgb(0x53ced7),
-        .accent: .rgb(0x006072), .focus: .rgb(0x003c63), .primary: .rgb(0x006072),
-        .onPrimary: .rgb(0xffffff), .destructive: .rgb(0x932045), .muted: .rgb(0x476271)
-    ])
+    static func builtIn(_ document: WidgetStyleDocument) -> WidgetTheme {
+        let theme = WidgetTheme(document: document, palette: [:])
+        return theme.resolved(for: ConsoleStyle(theme)?.dark == true ? .dark : .light)
+    }
+
+    public static let afterglow = builtIn(reference(.afterglow))
+    public static let workbench = builtIn(reference(.workbench))
+    public static let bubble2000 = builtIn(reference(.bubble))
 
     public static let bubbleMonitorID = "org.provenance.bubble2000.monitor"
 
@@ -50,23 +47,19 @@ public struct WidgetTheme: Sendable, Equatable {
 
     private static func reference(_ family: Family) -> WidgetStyleDocument {
         let name: String
-        let housing: String
         let face: WidgetFace
         let finish: WidgetProperty
         switch family {
         case .afterglow:
             name = "Afterglow"
-            housing = "#140F24"
             face = .roundedRect(radius: 10)
             finish = .material(.crt, intensity: 0.32)
         case .workbench:
             name = "Workbench"
-            housing = "#D5D0BF"
             face = .rectangle
             finish = .material(.plasticGrain, intensity: 0.75)
         case .bubble:
             name = "Bubble 2000"
-            housing = "#D5DFE5"
             face = .capsule
             finish = .material(.gloss, intensity: 0.8)
         }
@@ -81,10 +74,12 @@ public struct WidgetTheme: Sendable, Equatable {
             }
         }
         do {
-            return try WidgetStyleDocument(id: "org.provenance." + family.rawValue, name: name) {
+            let appearance = try ConsoleStyle(rawValue: family.rawValue)?.appearance()
+            return try WidgetStyleDocument(format: .widgets2, id: "org.provenance." + family.rawValue,
+                                           name: name, appearance: appearance) {
                 Widget(.panel) {
                     Face(.roundedRect(radius: family == .workbench ? 2 : family == .bubble ? 26 : 14))
-                    Fill(.hex(housing))
+                    Fill(.token(.surface))
                     Ring(.token(family == .bubble ? .selection : .accent), width: 2)
                     WidgetProperty.material(family == .bubble ? .brushedMetal : .plasticGrain, intensity: 0.35)
                 }
@@ -139,12 +134,17 @@ extension Skin2Color {
 }
 
 private struct ThemeKey: EnvironmentKey {
-    static let defaultValue = WidgetTheme.afterglow
+    static let defaultValue: WidgetTheme? = nil
 }
 
 extension EnvironmentValues {
-    public var skinKitWidgetTheme: WidgetTheme {
+    var suppliedWidgetTheme: WidgetTheme? {
         get { self[ThemeKey.self] }
+        set { self[ThemeKey.self] = newValue }
+    }
+
+    public var skinKitWidgetTheme: WidgetTheme {
+        get { suppliedWidgetTheme ?? .afterglow }
         set { self[ThemeKey.self] = newValue }
     }
 }

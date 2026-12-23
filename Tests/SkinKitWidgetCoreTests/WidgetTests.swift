@@ -2,6 +2,22 @@ import XCTest
 import SkinKitWidgetCore
 
 final class WidgetTests: XCTestCase {
+    func testNamedFontRequiresV3AndCannotLoadExternalResources() throws {
+        let face = try WidgetFontName("Example-Medium")
+        let appearance = WidgetAppearance(font: .rounded, fontName: face)
+        let doc = try WidgetStyleDocument(format: .widgets3, id: "test.font", name: "Font", appearance: appearance) {
+            Widget(.actionTile) { Fill(.token(.surface)) }
+        }
+        let bytes = try doc.exportJSON()
+        XCTAssertEqual(try WidgetStyleDocument.importJSON(bytes), doc)
+        let json = String(decoding: bytes, as: UTF8.self)
+        for invalid in ["", "../face", "https://example.org", "a b", String(repeating: "a", count: 64)] {
+            XCTAssertThrowsError(try WidgetFontName(invalid))
+        }
+        let old = json.replacingOccurrences(of: "widgets/3", with: "widgets/2")
+        XCTAssertThrowsError(try WidgetStyleDocument.importJSON(Data(old.utf8)))
+    }
+
     private func lagoon() throws -> WidgetStyleDocument {
         try WidgetStyleDocument(format: .widgets1, id: "org.provenance.bubble2000",
                                 name: "Bubble 2000", base: .standard1) {

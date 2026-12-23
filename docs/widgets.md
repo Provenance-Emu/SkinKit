@@ -24,8 +24,9 @@ let focused = imported.resolve(.actionTile, states: [.focused])
 Use importJSON for raw UTF-8 documents. Its 64 KiB, depth 12 and duplicate-key
 checks need the original bytes. Codable alone cannot see duplicate object keys.
 Validate the decoded data against the schema matching its `format` field.
-Use [v1](schema/widgets-1.schema.json) for base recipes or
-[v2](schema/widgets-2.schema.json) for documents with appearance overrides.
+Use [v1](schema/widgets-1.schema.json) for base recipes,
+[v2](schema/widgets-2.schema.json) for palettes and system designs, and
+[v3](schema/widgets-3.schema.json) for named local fonts.
 Export sorts keys and preserves symbolic colors. Empty states maps normalize away.
 
 Resolution starts with standard/1 and overlays the authored role. For each active
@@ -132,7 +133,7 @@ The additional built-ins use the preference keys `woodgrain`, `win31`, `win98`,
 `starship`, `aqua`, `nextstep` and `platinum`. Aqua Desktop and Aqua GT have
 separate keys. None changes a user's existing selection.
 
-A document with an `appearance` object uses `skinkit.widgets/2`. Keep the
+A document with palettes or a system font uses `skinkit.widgets/2`. Keep the
 original v1 file available for older apps. V1 readers reject unknown keys.
 The base recipes remain complete and work without overrides.
 
@@ -155,7 +156,37 @@ Each optional appearance palette overrides only its listed tokens. Values
 are sRGB hex colors. Literal colors in recipes stay fixed. SwiftUI widget
 surfaces follow the local color scheme before state and contrast resolution.
 For custom controls, call `theme.resolved(for: colorScheme)` on the original
-theme each time the scheme changes. The console artwork has its own fixed
-palette. The optional `font` selects system, rounded, monospaced or serif.
+theme each time the scheme changes. All 14 built-in console styles have both palettes. Housing, key faces and
+labels follow the local scheme. Signature title bars retain their original finishes. The optional `font` selects system, rounded, monospaced or serif.
 The host retains sizing, weight and accessibility scaling. An omitted font
 inherits the host design. Font files and network URLs are outside this format.
+
+### Optional local fonts
+
+Use `skinkit.widgets/3` when requesting a named face. The appearance object
+can include the same light and dark overrides as version 2.
+
+~~~json
+"appearance": {
+  "fontName": "ExampleDisplay-Semibold",
+  "font": "rounded"
+}
+~~~
+
+`fontName` is an exact PostScript name, 1–63 ASCII characters beginning
+with a letter or digit. Subsequent characters may also include hyphens,
+underscores and periods. Only faces registered locally by the OS or app
+are eligible. Register the face before constructing the theme. If a face is
+registered later, rebuild the theme from the original document and palette
+and inject it again to refresh the cached lookup. No downloads, paths or embedded font data are supported.
+If the face cannot be resolved, use the `font` system family, then the
+host design if absent. For v2 readers omit `fontName` and change the
+format back to `skinkit.widgets/2`. V1 has no appearance object.
+
+Inject the theme at the view boundary with
+`.environment(\.skinKitWidgetTheme, theme)`. Keep actions and bindings on
+native controls. Use `.skinKitSurface` for inherited body typography or
+`theme.widgetFont(size:weight:design:)` with an already scaled size for
+custom labels. A registered face supplies the default body font for otherwise unstyled
+labels. Explicit child fonts and inherited host fonts retain their size and
+weight. Call the sized helper to use the named face for a specific text role.

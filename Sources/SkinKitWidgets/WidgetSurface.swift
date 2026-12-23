@@ -155,9 +155,9 @@ extension WidgetTheme {
     public func resolved(for scheme: ColorScheme) -> Self {
         let overrides = scheme == .dark ? document.appearance?.dark : document.appearance?.light
         guard let overrides else { return self }
-        var result = palette
-        for (token, value) in overrides.colors { result[token] = Skin2Color(hex: value) }
-        return Self(document: document, palette: result)
+        var result = self
+        for (token, value) in overrides.colors { result.palette[token] = Skin2Color(hex: value) }
+        return result
     }
 }
 
@@ -190,7 +190,7 @@ struct WidgetDecoration: ViewModifier {
                               reduceTransparency: reduceTransparency, increasedContrast: contrast == .increased)
         let shape = RoundedRectangle(cornerRadius: surface.radius, style: .circular)
         return content
-            .fontDesign(theme.document.appearance?.font?.design)
+            .modifier(WidgetTypography())
             .foregroundStyle(surface.ink.swiftUI)
             .background {
                 ZStack {
@@ -252,7 +252,7 @@ public struct SkinKitToggleStyle: ToggleStyle {
         if let style = ConsoleStyle(theme) {
             toggle(configuration).buttonStyle(.plain)
                 .foregroundStyle(style.ink)
-                .overlay(alignment: .bottom) { Divider() }
+                .overlay(alignment: .bottom) { Divider().allowsHitTesting(false) }
         } else {
             toggle(configuration).buttonStyle(.skinKit(.secondaryButton, selected: configuration.isOn))
         }
@@ -266,13 +266,11 @@ public struct SkinKitToggleStyle: ToggleStyle {
                 if let style = ConsoleStyle(theme) {
                     HStack(spacing: 5) {
                         if configuration.isOn { Text("On") }
-                        Circle().fill(style.accent.gradient)
-                            .overlay(Circle().strokeBorder(.white.opacity(0.7)))
-                            .shadow(radius: 1, y: 1).frame(width: 17, height: 17)
+                        ConsoleKnob(style: style)
                         if !configuration.isOn { Text("Off") }
                     }
                     .font(.system(.subheadline, design: style.type, weight: .bold))
-                    .padding(.horizontal, 10).frame(minHeight: 34)
+                    .padding(.horizontal, 12).frame(minHeight: 44)
                     .consoleKey(configuration.isOn ? .resume : .secondary, style: style)
                     .accessibilityHidden(true)
                 } else {

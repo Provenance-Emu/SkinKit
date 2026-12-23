@@ -1,4 +1,5 @@
 import SkinKitWidgetCore
+import SkinKit2Core
 @testable import SkinKitWidgets
 import SkinKitBezels
 import XCTest
@@ -66,8 +67,58 @@ final class SurfaceTests: XCTestCase {
         XCTAssertEqual(Set(colors).count, 4)
     }
 
+    func testMissingFontFallsBack() throws {
+        let appearance = try WidgetAppearance(font: .monospaced, fontName: WidgetFontName("Missing-Example-1234"))
+        let doc = try WidgetStyleDocument(format: .widgets3, id: "test.font", name: "Font", appearance: appearance) {
+            Widget(.actionTile) { Fill(.token(.surface)) }
+        }
+        let theme = WidgetTheme(document: doc, palette: [:])
+        XCTAssertNil(theme.registeredFont)
+        XCTAssertEqual(theme.widgetFont(size: 16), Font.system(size: 16, weight: .regular, design: .monospaced))
+    }
+
+    func testBareColoredGlyphsContrastWithBothKeyStops() {
+        for style in [ConsoleStyle.afterglow, .starship] {
+            for scheme in [ColorScheme.light, .dark] {
+                for symbol in ["clock", "camera", "gamecontroller", "memorychip", "record", "arrow.clockwise", "star"] {
+                    let glyph = Skin2Color.rgb(style.glyphRGB(symbol, scheme: scheme))
+                    for fill in style.colors(for: scheme)[4...5] {
+                        XCTAssertGreaterThanOrEqual(glyph.contrast(with: .rgb(fill)), 3, symbol)
+                    }
+                }
+            }
+        }
+    }
+
+    @MainActor
+    func testWindowHasAnIdealHeight() throws {
+        let window = ConsoleWindow(.bubble2000, image: Image(systemName: "tv"), accessibilityLabel: "Paused")
+            .frame(width: 300).fixedSize(horizontal: false, vertical: true)
+        let image = try XCTUnwrap(ImageRenderer(content: window).cgImage)
+        XCTAssertGreaterThanOrEqual(image.height, 120)
+    }
+
+    func testAllConsoleVariants() throws {
+        XCTAssertEqual(ConsoleStyle.allCases.count, 14)
+        for style in ConsoleStyle.allCases {
+            let theme = style.theme
+            XCTAssertEqual(theme.palette, theme.resolved(for: style.dark ? .dark : .light).palette)
+            let light = try XCTUnwrap(theme.document.appearance?.light)
+            let dark = try XCTUnwrap(theme.document.appearance?.dark)
+            XCTAssertNotEqual(light, dark, style.rawValue)
+            for scheme in [ColorScheme.light, .dark] {
+                let colors = style.colors(for: scheme)
+                let resolved = theme.resolved(for: scheme)
+                XCTAssertEqual(resolved.palette[.text], .rgb(colors[0]))
+                XCTAssertEqual(resolved.palette[.surface], .rgb(colors[4]))
+                XCTAssertEqual(resolved.palette[.destructive], .rgb(colors[8]))
+                XCTAssertEqual(resolved.palette.count, WidgetToken.allCases.count)
+            }
+        }
+    }
+
     func testReferenceMatrix() throws {
-        for theme in ConsoleStyle.allCases.map(\.theme) {
+        for theme in ConsoleStyle.allCases.flatMap({ [$0.theme, $0.theme.resolved(for: .light), $0.theme.resolved(for: .dark)] }) {
             let decoded = try WidgetStyleDocument.importJSON(theme.document.exportJSON())
             XCTAssertEqual(decoded, theme.document)
             for role in WidgetRole.allCases {
@@ -176,5 +227,30 @@ final class SurfaceTests: XCTestCase {
         let art = try TVBezelArtwork(bezel: bezel)
         XCTAssertNotNil(art.image(pixelWidth: 640))
         XCTAssertEqual(art.tubeRect, CGRect(x: 456, y: 162, width: 1008, height: 756))
+    }
+}
+
+extension SurfaceTests {
+    @MainActor
+    func testPauseWindowAndControlsAcrossAppearances() throws {
+        for style in ConsoleStyle.allCases {
+            for scheme in [ColorScheme.light, .dark] {
+                let view = VStack {
+                    ConsoleWindow(style, image: Image(systemName: "gamecontroller")).frame(height: 125)
+                    ConsoleBelt(style, name: "iFly")
+                    HStack {
+                        ConsoleChoice(style, "1×", selected: true)
+                        ConsoleChoice(style, "2×")
+                    }
+                    Toggle("Save on quit", isOn: .constant(true)).toggleStyle(.skinKit)
+                }
+                .padding(14).frame(width: 320).consolePanel(style)
+                .environment(\.colorScheme, scheme)
+                let renderer = ImageRenderer(content: view)
+                let result = try XCTUnwrap(renderer.cgImage, style.rawValue)
+                XCTAssertEqual(result.width, 320)
+                XCTAssertGreaterThanOrEqual(result.height, 125 + 44 + 44)
+            }
+        }
     }
 }
