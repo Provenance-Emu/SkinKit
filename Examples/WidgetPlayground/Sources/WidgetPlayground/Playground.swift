@@ -199,7 +199,6 @@ struct Playground: View {
         .padding(18)
         .environment(\.skinKitWidgetTheme, preset.theme)
         .tint(preset.theme.color(.accent))
-        .preferredColorScheme(ConsoleStyle(preset.theme)?.dark == true ? .dark : .light)
     }
 
     private func heading(_ text: String) -> some View {

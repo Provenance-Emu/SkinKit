@@ -4,12 +4,14 @@ import SwiftUI
 public struct ConsoleWindow: View {
     private let style: ConsoleStyle
     private let image: Image
+    private let description: String?
     @Environment(\.accessibilityReduceTransparency) private var flat
     @Environment(\.colorSchemeContrast) private var contrast
 
-    public init(_ style: ConsoleStyle, image: Image) {
+    public init(_ style: ConsoleStyle, image: Image, accessibilityLabel: String? = nil) {
         self.style = style
         self.image = image
+        self.description = accessibilityLabel
     }
 
     private var radius: CGFloat {
@@ -69,9 +71,13 @@ public struct ConsoleWindow: View {
                     }.padding(10).frame(maxHeight: .infinity, alignment: .bottom)
                 }
             }
+            .frame(idealHeight: 144)
             .clipped()
             .allowsHitTesting(false)
-            .accessibilityHidden(true)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(description ?? ""))
+            .accessibilityAddTraits(.isImage)
+            .accessibilityHidden(description == nil)
     }
 
     private var ribs: some View {

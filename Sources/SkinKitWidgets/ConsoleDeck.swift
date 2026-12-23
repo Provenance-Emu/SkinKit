@@ -69,11 +69,20 @@ public enum ConsoleStyle: String, CaseIterable, Sendable {
         Color(.sRGB, red: Double(value >> 16) / 255, green: Double(value >> 8 & 255) / 255, blue: Double(value & 255) / 255)
     }
 
-    fileprivate func group(_ icon: String) -> Color {
+    func glyphRGB(_ icon: String, scheme: ColorScheme) -> Int {
         let groups = [(["clock","forward","speed","timer"],0x67e8fa),(["camera","photo","square.grid","stack"],0xffce62),
                       (["gamecontroller","dpad","info","network","gear"],0x9ebaff),(["arrow.down","memory","save"],0x70f1bc),
                       (["record","power","xmark"],0xff808e),(["arrow.clockwise","counterclockwise"],0xff90bb)]
-        return hex(groups.first { group in group.0.contains { icon.contains($0) } }?.1 ?? 0xc3a4ff)
+        let index = groups.firstIndex { group in group.0.contains { icon.contains($0) } }
+        if scheme == .light && (self == .afterglow || self == .starship) {
+            let deep = [0x006074, 0x7a4600, 0x293e9f, 0x005f40, 0x992332, 0x8c1754]
+            return index.map { deep[$0] } ?? 0x62308e
+        }
+        return index.map { groups[$0].1 } ?? 0xc3a4ff
+    }
+
+    fileprivate func group(_ icon: String, scheme: ColorScheme) -> Color {
+        hex(glyphRGB(icon, scheme: scheme))
     }
 }
 
@@ -303,7 +312,7 @@ private struct ConsoleFinish: ViewModifier {
         let tight: CGFloat = style == .aquagt && key == .action ? 5 : radius
         let shape = UnevenRoundedRectangle(topLeadingRadius: radius, bottomLeadingRadius: tight,
                                            bottomTrailingRadius: radius, topTrailingRadius: tight)
-        let line = style == .atomicviolet ? Color.yellow : style == .afterglow ? style.danger : ink
+        let line = style == .atomicviolet ? (scheme == .dark ? Color.yellow : style.accent) : style == .afterglow ? style.danger : ink
         let bevel = style.desktopBevel || style == .workbench || style == .walnut76
         let quietTab = key == .tab && !selected && !hot
         let colors = paint.map(style.hex)
@@ -353,13 +362,16 @@ extension View {
     @ViewBuilder public func consolePanel(_ style: ConsoleStyle?) -> some View {
         if let style {
             self.foregroundStyle(style.ink).background(ConsoleHousing(style))
-                .environment(\.skinKitWidgetTheme, style.theme)
+                .transformEnvironment(\.suppliedWidgetTheme) { theme in
+                    if theme == nil { theme = style.theme }
+                }
                 .modifier(ConsoleShell(style: style))
         } else { self }
     }
 }
 
 public struct ConsoleTile: View {
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.skinKitWidgetTheme) private var widgetTheme
     public let style: ConsoleStyle
     let title: String
@@ -392,9 +404,9 @@ public struct ConsoleTile: View {
         let disc = style == .atomicviolet && key == .action
         let inline = key == .resume || key == .quit
         let layout = row || inline ? AnyLayout(HStackLayout(spacing: inline ? 5 : 10)) : AnyLayout(VStackLayout(spacing: 4))
-        let tint = style.group(icon)
+        let tint = style.group(icon, scheme: scheme)
         let colorful = [.win31, .win98, .platinum, .aqua].contains(style) && key != .tab && !inline
-        let glyph = colorful ? tint : style.glyphInk(key, icon: icon, selected: selected, hot: focus || focused)
+        let glyph = colorful ? tint : style.glyphInk(key, icon: icon, selected: selected, hot: focus || focused, scheme: scheme)
         let size = min(max(height / 72, 1), 1.65)
         let large = textSize.isAccessibilitySize
         let stacked = large || (value?.count ?? 0) > 3
@@ -481,7 +493,7 @@ extension ConsoleStyle {
         return darkPrimary ? .white : hex(0x161324)
     }
 
-    func glyphInk(_ key: ConsoleKey, icon: String, selected: Bool, hot: Bool) -> Color {
+    func glyphInk(_ key: ConsoleKey, icon: String, selected: Bool, hot: Bool, scheme: ColorScheme = .dark) -> Color {
         if key == .resume || (key == .tab && selected) { return strongInk(key) }
         if key == .save && self == .nextstep { return .white }
         if key == .save && self == .starship { return .black }
@@ -489,7 +501,7 @@ extension ConsoleStyle {
         if (self == .walnut76 && key == .save && !hot) || (hot && list) { return .black }
         if hot && (self == .aquagt || self == .bubble2000) { return .white }
         if key == .action && self == .atomicviolet { return hex(0x211439) }
-        if (self == .starship && key == .action) || (self == .afterglow && key != .quit) { return group(icon) }
+        if (self == .starship && key == .action) || (self == .afterglow && key != .quit) { return group(icon, scheme: scheme) }
         if self == .workbench && key != .quit { return accent }
         return list ? accent : ink
     }

@@ -1,4 +1,5 @@
 import SkinKitWidgetCore
+import SkinKit2Core
 @testable import SkinKitWidgets
 import SkinKitBezels
 import XCTest
@@ -74,6 +75,27 @@ final class SurfaceTests: XCTestCase {
         let theme = WidgetTheme(document: doc, palette: [:])
         XCTAssertNil(theme.registeredFont)
         XCTAssertEqual(theme.widgetFont(size: 16), Font.system(size: 16, weight: .regular, design: .monospaced))
+    }
+
+    func testBareColoredGlyphsContrastWithBothKeyStops() {
+        for style in [ConsoleStyle.afterglow, .starship] {
+            for scheme in [ColorScheme.light, .dark] {
+                for symbol in ["clock", "camera", "gamecontroller", "memorychip", "record", "arrow.clockwise", "star"] {
+                    let glyph = Skin2Color.rgb(style.glyphRGB(symbol, scheme: scheme))
+                    for fill in style.colors(for: scheme)[4...5] {
+                        XCTAssertGreaterThanOrEqual(glyph.contrast(with: .rgb(fill)), 3, symbol)
+                    }
+                }
+            }
+        }
+    }
+
+    @MainActor
+    func testWindowHasAnIdealHeight() throws {
+        let window = ConsoleWindow(.bubble2000, image: Image(systemName: "tv"), accessibilityLabel: "Paused")
+            .frame(width: 300).fixedSize(horizontal: false, vertical: true)
+        let image = try XCTUnwrap(ImageRenderer(content: window).cgImage)
+        XCTAssertGreaterThanOrEqual(image.height, 120)
     }
 
     func testAllConsoleVariants() throws {

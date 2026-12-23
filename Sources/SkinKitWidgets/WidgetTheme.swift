@@ -137,12 +137,17 @@ extension Skin2Color {
 }
 
 private struct ThemeKey: EnvironmentKey {
-    static let defaultValue = WidgetTheme.afterglow
+    static let defaultValue: WidgetTheme? = nil
 }
 
 extension EnvironmentValues {
-    public var skinKitWidgetTheme: WidgetTheme {
+    var suppliedWidgetTheme: WidgetTheme? {
         get { self[ThemeKey.self] }
+        set { self[ThemeKey.self] = newValue }
+    }
+
+    public var skinKitWidgetTheme: WidgetTheme {
+        get { suppliedWidgetTheme ?? .afterglow }
         set { self[ThemeKey.self] = newValue }
     }
 }
