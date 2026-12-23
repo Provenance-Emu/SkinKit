@@ -155,9 +155,9 @@ extension WidgetTheme {
     public func resolved(for scheme: ColorScheme) -> Self {
         let overrides = scheme == .dark ? document.appearance?.dark : document.appearance?.light
         guard let overrides else { return self }
-        var result = palette
-        for (token, value) in overrides.colors { result[token] = Skin2Color(hex: value) }
-        return Self(document: document, palette: result)
+        var result = self
+        for (token, value) in overrides.colors { result.palette[token] = Skin2Color(hex: value) }
+        return result
     }
 }
 

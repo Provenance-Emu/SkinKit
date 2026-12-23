@@ -102,6 +102,7 @@ final class SurfaceTests: XCTestCase {
         XCTAssertEqual(ConsoleStyle.allCases.count, 14)
         for style in ConsoleStyle.allCases {
             let theme = style.theme
+            XCTAssertEqual(theme.palette, theme.resolved(for: style.dark ? .dark : .light).palette)
             let light = try XCTUnwrap(theme.document.appearance?.light)
             let dark = try XCTUnwrap(theme.document.appearance?.dark)
             XCTAssertNotEqual(light, dark, style.rawValue)

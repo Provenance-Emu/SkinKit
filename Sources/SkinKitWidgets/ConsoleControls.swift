@@ -22,6 +22,13 @@ public struct ConsoleChoice: View {
         .padding(.horizontal, 10)
         .frame(minWidth: 44, maxWidth: disclosure ? nil : .infinity, minHeight: 44)
         .consoleKey(selected ? .resume : .secondary, style: style)
+        .overlay(alignment: .bottom) {
+            if selected {
+                Capsule().fill(style.strongInk(.resume))
+                    .frame(width: 14, height: 3).padding(.bottom, 5)
+                    .allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

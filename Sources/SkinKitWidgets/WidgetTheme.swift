@@ -6,11 +6,13 @@ import SwiftUI
 /// A document and independently replaceable sRGB colors, scoped to a view tree.
 public struct WidgetTheme: Sendable, Equatable {
     public let document: WidgetStyleDocument
-    public let palette: [WidgetToken: Skin2Color]
+    public internal(set) var palette: [WidgetToken: Skin2Color]
+    let registeredFont: String?
 
     public init(document: WidgetStyleDocument, palette: [WidgetToken: Skin2Color]) {
         self.document = document
         self.palette = palette
+        self.registeredFont = Self.resolveFont(document.appearance?.fontName)
     }
 
     private static let fallback: [WidgetToken: Skin2Color] = [
@@ -28,19 +30,14 @@ public struct WidgetTheme: Sendable, Equatable {
 
     public func color(_ token: WidgetToken) -> Color { color(.token(token)).swiftUI }
 
-    public static let afterglow = WidgetTheme(
-        document: reference(.afterglow), palette: fallback
-    )
-    public static let workbench = WidgetTheme(document: reference(.workbench), palette: [
-        .surface: .rgb(0xeeeade), .text: .rgb(0x202128), .selection: .rgb(0xffab4b),
-        .accent: .rgb(0x1246aa), .focus: .rgb(0x13398c), .primary: .rgb(0x1549b9),
-        .onPrimary: .rgb(0xffffff), .destructive: .rgb(0x962715), .muted: .rgb(0x59554e)
-    ])
-    public static let bubble2000 = WidgetTheme(document: reference(.bubble), palette: [
-        .surface: .rgb(0xe6f7fa), .text: .rgb(0x102d42), .selection: .rgb(0x53ced7),
-        .accent: .rgb(0x006072), .focus: .rgb(0x003c63), .primary: .rgb(0x006072),
-        .onPrimary: .rgb(0xffffff), .destructive: .rgb(0x932045), .muted: .rgb(0x476271)
-    ])
+    static func builtIn(_ document: WidgetStyleDocument) -> WidgetTheme {
+        let theme = WidgetTheme(document: document, palette: [:])
+        return theme.resolved(for: ConsoleStyle(theme)?.dark == true ? .dark : .light)
+    }
+
+    public static let afterglow = builtIn(reference(.afterglow))
+    public static let workbench = builtIn(reference(.workbench))
+    public static let bubble2000 = builtIn(reference(.bubble))
 
     public static let bubbleMonitorID = "org.provenance.bubble2000.monitor"
 

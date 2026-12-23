@@ -4,73 +4,40 @@ import SkinKitWidgetCore
 
 extension WidgetTheme {
     public static let walnut76 = console("walnut76", "Walnut 76",
-        face: .roundedRect(radius: 6), finish: .material(.plasticGrain, intensity: 0.65),
-        palette: [.surface: .rgb(0x28241f), .text: .rgb(0xffefd3), .selection: .rgb(0x674126),
-                  .accent: .rgb(0xca9a59), .focus: .rgb(0xffb32e), .primary: .rgb(0xffe6b6),
-                  .onPrimary: .rgb(0x321f15), .destructive: .rgb(0xff9876), .muted: .rgb(0xc2afa2)])
+        face: .roundedRect(radius: 6), finish: .material(.plasticGrain, intensity: 0.65))
 
     public static let studioRGB = console("studiorgb", "Studio RGB",
-        face: .rectangle, finish: .material(.crt, intensity: 0.12),
-        palette: [.surface: .rgb(0x22282c), .text: .rgb(0xf1f4f2), .selection: .rgb(0x124737),
-                  .accent: .rgb(0x76848c), .focus: .rgb(0x32f8ae), .primary: .rgb(0xe4ece8),
-                  .onPrimary: .rgb(0x111516), .destructive: .rgb(0xff857e), .muted: .rgb(0xabb7bb)])
+        face: .rectangle, finish: .material(.crt, intensity: 0.12))
 
     public static let atomicViolet = console("atomicviolet", "Atomic Violet",
-        face: .roundedRect(radius: 22), finish: .material(.gloss, intensity: 0.64),
-        palette: [.surface: .rgb(0x371a63), .text: .rgb(0xfff6ff), .selection: .rgb(0x722a91),
-                  .accent: .rgb(0xc09afa), .focus: .rgb(0xffef45), .primary: .rgb(0x54f3d4),
-                  .onPrimary: .rgb(0x211145), .destructive: .rgb(0xff9acb), .muted: .rgb(0xcdbae3)])
+        face: .roundedRect(radius: 22), finish: .material(.gloss, intensity: 0.64))
 
     public static let aquaGT = console("aquagt", "Aqua GT",
-        face: .roundedRect(radius: 12), finish: .material(.gloss, intensity: 0.94),
-        palette: [.surface: .rgb(0xc7eaff), .text: .rgb(0x042a50), .selection: .rgb(0x61cafe),
-                  .accent: .rgb(0x26608b), .focus: .rgb(0x001e49), .primary: .rgb(0x0054a2),
-                  .onPrimary: .rgb(0xffffff), .destructive: .rgb(0x98183a), .muted: .rgb(0x425769)])
+        face: .roundedRect(radius: 12), finish: .material(.gloss, intensity: 0.94))
 
     public static let woodgrain = console("woodgrain", "Woodgrain",
-        face: .roundedRect(radius: 8), finish: .material(.plasticGrain, intensity: 0.4),
-        palette: [.surface: .rgb(0x462b20), .text: .rgb(0xfff2cf), .selection: .rgb(0x27170f),
-                  .accent: .rgb(0xffd58a), .focus: .rgb(0xffd58a), .primary: .rgb(0xfbd483),
-                  .onPrimary: .rgb(0x111111), .destructive: .rgb(0xffab99), .muted: .rgb(0xe6d4c1)])
+        face: .roundedRect(radius: 8), finish: .material(.plasticGrain, intensity: 0.4))
 
     public static let win31 = console("win31", "Program Manager 3.1",
-        face: .rectangle, finish: .material(.plasticGrain, intensity: 0.4),
-        palette: [.surface: .rgb(0xffffff), .text: .rgb(0x111111), .selection: .rgb(0xe1e1e1),
-                  .accent: .rgb(0x000080), .focus: .rgb(0x000080), .primary: .rgb(0x000080),
-                  .onPrimary: .rgb(0xffffff), .destructive: .rgb(0x9b0000), .muted: .rgb(0x404040)])
+        face: .rectangle, finish: .material(.plasticGrain, intensity: 0.4))
 
     public static let win98 = console("win98", "Desktop 95/98",
-        face: .rectangle, finish: .material(.plasticGrain, intensity: 0.4),
-        palette: [.surface: .rgb(0xcccccc), .text: .rgb(0x101010), .selection: .rgb(0xbbbbbb),
-                  .accent: .rgb(0x000080), .focus: .rgb(0x000080), .primary: .rgb(0x000080),
-                  .onPrimary: .rgb(0xffffff), .destructive: .rgb(0x820000), .muted: .rgb(0x404040)])
+        face: .rectangle, finish: .material(.plasticGrain, intensity: 0.4))
 
     public static let starship = console("starship", "Enterprise Console",
-        face: .roundedRect(radius: 8), finish: .material(.plasticGrain, intensity: 0.4),
-        palette: [.surface: .rgb(0x211c2c), .text: .rgb(0xffe4bd), .selection: .rgb(0x15111b),
-                  .accent: .rgb(0xffb261), .focus: .rgb(0xffb261), .primary: .rgb(0xffbe72),
-                  .onPrimary: .rgb(0x111111), .destructive: .rgb(0xff8787), .muted: .rgb(0xe6d4c1)])
+        face: .roundedRect(radius: 8), finish: .material(.plasticGrain, intensity: 0.4))
 
     public static let aqua = console("aqua", "Aqua Desktop",
-        face: .roundedRect(radius: 8), finish: .material(.gloss, intensity: 0.4),
-        palette: [.surface: .rgb(0xffffff), .text: .rgb(0x162339), .selection: .rgb(0xcacfd8),
-                  .accent: .rgb(0x005499), .focus: .rgb(0x005499), .primary: .rgb(0x9ddaff),
-                  .onPrimary: .rgb(0x111111), .destructive: .rgb(0x972128), .muted: .rgb(0x404040)])
+        face: .roundedRect(radius: 8), finish: .material(.gloss, intensity: 0.4))
 
     public static let nextstep = console("nextstep", "NeXT Desktop",
-        face: .rectangle, finish: .material(.plasticGrain, intensity: 0.4),
-        palette: [.surface: .rgb(0xc3c3c3), .text: .rgb(0x101010), .selection: .rgb(0xa7a7a7),
-                  .accent: .rgb(0x202020), .focus: .rgb(0x202020), .primary: .rgb(0x303030),
-                  .onPrimary: .rgb(0xffffff), .destructive: .rgb(0x770000), .muted: .rgb(0x404040)])
+        face: .rectangle, finish: .material(.plasticGrain, intensity: 0.4))
 
     public static let platinum = console("platinum", "Platinum 8/9",
-        face: .roundedRect(radius: 8), finish: .material(.plasticGrain, intensity: 0.4),
-        palette: [.surface: .rgb(0xeeeeee), .text: .rgb(0x151515), .selection: .rgb(0xc6c6c6),
-                  .accent: .rgb(0x3d387c), .focus: .rgb(0x3d387c), .primary: .rgb(0x52549a),
-                  .onPrimary: .rgb(0xffffff), .destructive: .rgb(0x8a0010), .muted: .rgb(0x404040)])
+        face: .roundedRect(radius: 8), finish: .material(.plasticGrain, intensity: 0.4))
 
     private static func console(_ id: String, _ name: String, face: WidgetFace,
-                                finish: WidgetProperty, palette: [WidgetToken: Skin2Color]) -> WidgetTheme {
+                                finish: WidgetProperty) -> WidgetTheme {
         let studio = id == "studiorgb"
         let walnut = id == "walnut76"
         func key(_ role: WidgetRole) -> WidgetDefinition {
@@ -111,7 +78,7 @@ extension WidgetTheme {
                 key(.tab)
                 key(.badge)
             }
-            return WidgetTheme(document: document, palette: palette)
+            return builtIn(document)
         } catch {
             preconditionFailure("Invalid built-in theme: \(error)")
         }

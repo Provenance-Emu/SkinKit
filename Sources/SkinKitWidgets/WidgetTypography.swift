@@ -5,8 +5,8 @@ import SwiftUI
 extension WidgetTheme {
     // Core Text substitutes a different face for unknown names. Check the result
     // before handing a name to SwiftUI so the authored fallback wins.
-    var registeredFont: String? {
-        guard let name = document.appearance?.fontName?.value else { return nil }
+    static func resolveFont(_ requested: WidgetFontName?) -> String? {
+        guard let name = requested?.value else { return nil }
         let face = CTFontCreateWithName(name as CFString, 14, nil)
         return CTFontCopyPostScriptName(face) as String == name ? name : nil
     }
