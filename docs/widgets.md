@@ -184,4 +184,6 @@ Inject the theme at the view boundary with
 `.environment(\.skinKitWidgetTheme, theme)`. Keep actions and bindings on
 native controls. Use `.skinKitSurface` for inherited body typography or
 `theme.widgetFont(size:weight:design:)` with an already scaled size for
-custom labels. Explicit child fonts take precedence over inherited fonts.
+custom labels. A registered face supplies the default body font for otherwise unstyled
+labels. Explicit child fonts and inherited host fonts retain their size and
+weight. Call the sized helper to use the named face for a specific text role.

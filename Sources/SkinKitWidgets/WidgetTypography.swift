@@ -22,8 +22,14 @@ extension WidgetTheme {
 struct WidgetTypography: ViewModifier {
     @Environment(\.skinKitWidgetTheme) private var theme
 
+    @Environment(\.font) private var inheritedFont
+
     @ViewBuilder func body(content: Content) -> some View {
-        if let name = theme.registeredFont {
+        // SwiftUI does not expose an inherited Font's size or weight. Preserve
+        // explicit host typography. Only unstyled labels use the body default.
+        if theme.registeredFont != nil && inheritedFont != nil {
+            content
+        } else if let name = theme.registeredFont {
             content.font(.custom(name, size: 17, relativeTo: .body))
         } else if let design = theme.document.appearance?.font {
             content.fontDesign(design.design)
