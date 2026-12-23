@@ -190,7 +190,7 @@ struct WidgetDecoration: ViewModifier {
                               reduceTransparency: reduceTransparency, increasedContrast: contrast == .increased)
         let shape = RoundedRectangle(cornerRadius: surface.radius, style: .circular)
         return content
-            .fontDesign(theme.document.appearance?.font?.design)
+            .modifier(WidgetTypography())
             .foregroundStyle(surface.ink.swiftUI)
             .background {
                 ZStack {

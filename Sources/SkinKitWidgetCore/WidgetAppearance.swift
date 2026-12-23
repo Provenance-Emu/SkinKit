@@ -31,21 +31,46 @@ public struct WidgetPalette: Codable, Equatable, Sendable {
     }
 }
 
+/// A locally registered PostScript face. A document cannot supply a URL or file path.
+public struct WidgetFontName: Codable, Equatable, Sendable {
+    public let value: String
+
+    public init(_ value: String) throws {
+        guard value.range(of: #"\A[A-Za-z0-9][A-Za-z0-9._-]{0,62}\z"#, options: .regularExpression) != nil else {
+            throw WidgetStyleError.invalid("fontName")
+        }
+        self.value = value
+    }
+
+    public init(from decoder: Decoder) throws {
+        try self.init(decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var field = encoder.singleValueContainer()
+        try field.encode(value)
+    }
+}
+
 public struct WidgetAppearance: Codable, Equatable, Sendable {
     public let light: WidgetPalette?
     public let dark: WidgetPalette?
     public let font: WidgetFontDesign?
+    public let fontName: WidgetFontName?
 
-    public init(light: WidgetPalette? = nil, dark: WidgetPalette? = nil, font: WidgetFontDesign? = nil) {
+    public init(light: WidgetPalette? = nil, dark: WidgetPalette? = nil, font: WidgetFontDesign? = nil,
+                fontName: WidgetFontName? = nil) {
         self.light = light
         self.dark = dark
         self.font = font
+        self.fontName = fontName
     }
 
     public init(from decoder: Decoder) throws {
-        let fields = try decoder.widgetFields(["light", "dark", "font"])
+        let fields = try decoder.widgetFields(["light", "dark", "font", "fontName"])
         light = fields.contains(Field("light")) ? try fields.read(WidgetPalette.self, "light") : nil
         dark = fields.contains(Field("dark")) ? try fields.read(WidgetPalette.self, "dark") : nil
+        fontName = fields.contains(Field("fontName")) ? try fields.read(WidgetFontName.self, "fontName") : nil
         font = fields.contains(Field("font")) ? try fields.read(WidgetFontDesign.self, "font") : nil
     }
 }

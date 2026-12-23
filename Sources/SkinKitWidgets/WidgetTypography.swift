@@ -1,0 +1,34 @@
+import CoreText
+import SkinKitWidgetCore
+import SwiftUI
+
+extension WidgetTheme {
+    // Core Text substitutes a different face for unknown names. Check the result
+    // before handing a name to SwiftUI so the authored fallback wins.
+    var registeredFont: String? {
+        guard let name = document.appearance?.fontName?.value else { return nil }
+        let face = CTFontCreateWithName(name as CFString, 14, nil)
+        return CTFontCopyPostScriptName(face) as String == name ? name : nil
+    }
+
+    /// Size is already scaled by the caller, usually with @ScaledMetric.
+    public func widgetFont(size: CGFloat, weight: Font.Weight = .regular,
+                           design: Font.Design = .default) -> Font {
+        if let name = registeredFont { return .custom(name, fixedSize: size).weight(weight) }
+        return .system(size: size, weight: weight, design: document.appearance?.font?.design ?? design)
+    }
+}
+
+struct WidgetTypography: ViewModifier {
+    @Environment(\.skinKitWidgetTheme) private var theme
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if let name = theme.registeredFont {
+            content.font(.custom(name, size: 17, relativeTo: .body))
+        } else if let design = theme.document.appearance?.font {
+            content.fontDesign(design.design)
+        } else {
+            content
+        }
+    }
+}

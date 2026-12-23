@@ -66,8 +66,36 @@ final class SurfaceTests: XCTestCase {
         XCTAssertEqual(Set(colors).count, 4)
     }
 
+    func testMissingFontFallsBack() throws {
+        let appearance = try WidgetAppearance(font: .monospaced, fontName: WidgetFontName("Missing-Example-1234"))
+        let doc = try WidgetStyleDocument(format: .widgets3, id: "test.font", name: "Font", appearance: appearance) {
+            Widget(.actionTile) { Fill(.token(.surface)) }
+        }
+        let theme = WidgetTheme(document: doc, palette: [:])
+        XCTAssertNil(theme.registeredFont)
+        XCTAssertEqual(theme.widgetFont(size: 16), Font.system(size: 16, weight: .regular, design: .monospaced))
+    }
+
+    func testAllConsoleVariants() throws {
+        XCTAssertEqual(ConsoleStyle.allCases.count, 14)
+        for style in ConsoleStyle.allCases {
+            let theme = style.theme
+            let light = try XCTUnwrap(theme.document.appearance?.light)
+            let dark = try XCTUnwrap(theme.document.appearance?.dark)
+            XCTAssertNotEqual(light, dark, style.rawValue)
+            for scheme in [ColorScheme.light, .dark] {
+                let colors = style.colors(for: scheme)
+                let resolved = theme.resolved(for: scheme)
+                XCTAssertEqual(resolved.palette[.text], .rgb(colors[0]))
+                XCTAssertEqual(resolved.palette[.surface], .rgb(colors[4]))
+                XCTAssertEqual(resolved.palette[.destructive], .rgb(colors[8]))
+                XCTAssertEqual(resolved.palette.count, WidgetToken.allCases.count)
+            }
+        }
+    }
+
     func testReferenceMatrix() throws {
-        for theme in ConsoleStyle.allCases.map(\.theme) {
+        for theme in ConsoleStyle.allCases.flatMap({ [$0.theme, $0.theme.resolved(for: .light), $0.theme.resolved(for: .dark)] }) {
             let decoded = try WidgetStyleDocument.importJSON(theme.document.exportJSON())
             XCTAssertEqual(decoded, theme.document)
             for role in WidgetRole.allCases {

@@ -50,23 +50,19 @@ public struct WidgetTheme: Sendable, Equatable {
 
     private static func reference(_ family: Family) -> WidgetStyleDocument {
         let name: String
-        let housing: String
         let face: WidgetFace
         let finish: WidgetProperty
         switch family {
         case .afterglow:
             name = "Afterglow"
-            housing = "#140F24"
             face = .roundedRect(radius: 10)
             finish = .material(.crt, intensity: 0.32)
         case .workbench:
             name = "Workbench"
-            housing = "#D5D0BF"
             face = .rectangle
             finish = .material(.plasticGrain, intensity: 0.75)
         case .bubble:
             name = "Bubble 2000"
-            housing = "#D5DFE5"
             face = .capsule
             finish = .material(.gloss, intensity: 0.8)
         }
@@ -81,10 +77,12 @@ public struct WidgetTheme: Sendable, Equatable {
             }
         }
         do {
-            return try WidgetStyleDocument(id: "org.provenance." + family.rawValue, name: name) {
+            let appearance = try ConsoleStyle(rawValue: family.rawValue)?.appearance()
+            return try WidgetStyleDocument(format: .widgets2, id: "org.provenance." + family.rawValue,
+                                           name: name, appearance: appearance) {
                 Widget(.panel) {
                     Face(.roundedRect(radius: family == .workbench ? 2 : family == .bubble ? 26 : 14))
-                    Fill(.hex(housing))
+                    Fill(.token(.surface))
                     Ring(.token(family == .bubble ? .selection : .accent), width: 2)
                     WidgetProperty.material(family == .bubble ? .brushedMetal : .plasticGrain, intensity: 0.35)
                 }

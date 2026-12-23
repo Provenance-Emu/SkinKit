@@ -99,14 +99,19 @@ extension WidgetRecipe: Codable {
 
 /// Authored values only. Use importJSON for external bytes before a decoder can discard duplicate keys.
 public struct WidgetStyleDocument: Codable, Equatable, Sendable {
-    public enum Format: String, Codable, Sendable { case widgets1 = "skinkit.widgets/1", widgets2 = "skinkit.widgets/2" }
+    public enum Format: String, Codable, Sendable { case widgets1 = "skinkit.widgets/1", widgets2 = "skinkit.widgets/2", widgets3 = "skinkit.widgets/3" }
     public enum Base: String, Codable, Sendable { case standard1 = "standard/1" }
 
     public let id: String
     public let name: String
     public let widgets: [WidgetRole: WidgetRecipe]
     public let appearance: WidgetAppearance?
-    public var format: Format { appearance == nil ? .widgets1 : .widgets2 }
+    public var format: Format { Self.format(for: appearance) }
+
+    private static func format(for appearance: WidgetAppearance?) -> Format {
+        guard let appearance else { return .widgets1 }
+        return appearance.fontName == nil ? .widgets2 : .widgets3
+    }
     public var base: Base { .standard1 }
 
     public init(format: Format = .widgets1, id: String, name: String, base: Base = .standard1,
@@ -117,7 +122,7 @@ public struct WidgetStyleDocument: Codable, Equatable, Sendable {
             guard widgets[definition.role] == nil else { throw WidgetStyleError.duplicate(path) }
             widgets[definition.role] = try WidgetRecipe(definition.entries, path: path)
         }
-        guard (format == .widgets2) == (appearance != nil) else { throw WidgetStyleError.invalid("appearance") }
+        guard format == Self.format(for: appearance) else { throw WidgetStyleError.invalid("appearance") }
         try self.init(id: id, name: name, widgets: widgets, appearance: appearance)
     }
 
@@ -136,10 +141,11 @@ public struct WidgetStyleDocument: Codable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {
         let fields = try decoder.widgetFields(["id", "name", "format", "base", "widgets", "appearance"])
         let format = try fields.read(Format.self, "format")
-        guard fields.contains(Field("appearance")) == (format == .widgets2) else {
+        guard fields.contains(Field("appearance")) == (format != .widgets1) else {
             throw WidgetStyleError.invalid("appearance")
         }
-        let appearance = format == .widgets2 ? try fields.read(WidgetAppearance.self, "appearance") : nil
+        let appearance = format != .widgets1 ? try fields.read(WidgetAppearance.self, "appearance") : nil
+        guard format == Self.format(for: appearance) else { throw WidgetStyleError.invalid("fontName") }
         _ = try fields.read(Base.self, "base")
         let roles = try fields.superDecoder(forKey: Field("widgets")).widgetFields(WidgetRole.allCases.map(\.rawValue))
         var widgets = [WidgetRole: WidgetRecipe]()

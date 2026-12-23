@@ -30,9 +30,9 @@ public enum ConsoleStyle: String, CaseIterable, Sendable {
     }
 
     public var dark: Bool { [.afterglow, .walnut76, .studiorgb, .atomicviolet, .woodgrain, .starship].contains(self) }
-    public var ink: Color { hex(colors[0]) }
-    public var accent: Color { hex(colors[1]) }
-    public var danger: Color { hex(colors[8]) }
+    public var ink: Color { adaptive(0) }
+    public var accent: Color { adaptive(1) }
+    public var danger: Color { adaptive(8) }
     var darkPrimary: Bool { [.workbench, .aquagt, .bubble2000, .win31, .win98, .nextstep, .platinum].contains(self) }
     var desktopBevel: Bool { [.win31, .win98, .nextstep, .platinum].contains(self) }
     public var list: Bool { self == .studiorgb }
@@ -46,7 +46,7 @@ public enum ConsoleStyle: String, CaseIterable, Sendable {
     }
 
     // Ink, accent, housing pair, key pair, primary pair and destructive ink.
-    fileprivate var colors: [Int] {
+    var colors: [Int] {
         switch self {
         case .woodgrain: [0xfff2cf,0xffd58a,0x703819,0x341b0f,0x462b20,0x27170f,0xfbd483,0xdca855,0xffab99]
         case .win31: [0x111111,0x000080,0xffffff,0xe2e2e2,0xffffff,0xe1e1e1,0x000080,0x000080,0x9b0000]
@@ -80,11 +80,12 @@ public enum ConsoleStyle: String, CaseIterable, Sendable {
 public enum ConsoleKey: Sendable { case action, save, tab, resume, quit, secondary, badge }
 
 public struct ConsoleHousing: View {
+    @Environment(\.colorScheme) private var scheme
     let style: ConsoleStyle
     public init(_ style: ConsoleStyle) { self.style = style }
 
     public var body: some View {
-        let colors = style.colors
+        let colors = style.colors(for: scheme)
         LinearGradient(colors: [style.hex(colors[2]), style.hex(colors[3])], startPoint: .topLeading, endPoint: .bottomTrailing)
             .overlay {
                 Canvas { context, size in
@@ -209,7 +210,7 @@ public struct ConsoleBelt: View {
             Spacer(minLength: 2)
             stripe.opacity(style == .aqua || style == .woodgrain ? 0 : 1)
         }
-        .foregroundStyle(style == .walnut76 ? Color.black : style == .afterglow ? style.danger : style.dark || style == .workbench || style == .aquagt || (style.desktopBevel && style != .platinum) ? .white : style.ink)
+        .foregroundStyle(pair.isEmpty ? (style == .afterglow ? style.danger : style.ink) : [.walnut76, .platinum, .aqua, .bubble2000].contains(style) ? Color.black : Color.white)
         .padding(.horizontal, 14).frame(height: 26)
         .background { if !pair.isEmpty { LinearGradient(colors: pair.map(style.hex), startPoint: style == .win98 ? .leading : .top, endPoint: style == .win98 ? .trailing : .bottom) } }
         .accessibilityHidden(true)
@@ -224,12 +225,24 @@ private struct ConsoleFinish: ViewModifier {
     @Environment(\.isFocused) var focus
     @Environment(\.accessibilityReduceTransparency) var flat
     @Environment(\.colorSchemeContrast) var contrast
+    @Environment(\.colorScheme) var scheme
+    private var companion: Bool { (scheme == .dark) != style.dark }
     private var hot: Bool { focus || cursor }
     private var gel: Bool { style == .bubble2000 || style == .aquagt }
     private var strong: Bool { key == .resume || (key == .tab && selected) || (hot && gel) }
 
     private var paint: [Int] {
-        let c = style.colors
+        let c = style.colors(for: scheme)
+        if companion {
+            if strong {
+                if style == .atomicviolet && key == .tab { return [0x2b1b59] }
+                return [c[6], c[7]]
+            }
+            if key == .save && style == .nextstep { return [0x252525] }
+            if key == .save && style == .starship { return [0xc7abff] }
+            if hot && style.list { return [0x9efda5] }
+            return [c[4], c[5]]
+        }
         if style == .aqua {
             return strong ? [0xe0f9ff,0x91caff,0x52aaff,0x88d8ff] : [0xffffff,0xf6f8fb,0xc9d4de,0xffffff]
         }
@@ -301,7 +314,7 @@ private struct ConsoleFinish: ViewModifier {
                                               startPoint: .top, endPoint: .bottom))
                         .shadow(color: .black.opacity(bevel ? 0.55 : 0.22), radius: bevel ? 0 : 1, y: bevel ? 2 : 1)
                         .overlay {
-                            if !flat && style == .aqua && contrast != .increased {
+                            if !flat && !companion && style == .aqua && contrast != .increased {
                                 GeometryReader { proxy in
                                     Capsule().fill(LinearGradient(colors: [.white.opacity(0.85), .white.opacity(0.06)],
                                                                   startPoint: .top, endPoint: .bottom))
@@ -320,9 +333,9 @@ private struct ConsoleFinish: ViewModifier {
             }
             .overlay {
                 if hot || (selected && key != .tab) {
-                    shape.strokeBorder(line, lineWidth: contrast == .increased ? 4 : 2)
+                    shape.strokeBorder(line, lineWidth: contrast == .increased ? 4 : 2).allowsHitTesting(false)
                 } else if style.list && key == .action {
-                    VStack { Spacer(); style.accent.opacity(0.3).frame(height: 1) }
+                    VStack { Spacer(); style.accent.opacity(0.3).frame(height: 1) }.allowsHitTesting(false)
                 }
             }
             .contentShape(Rectangle())
@@ -337,12 +350,13 @@ extension View {
     @ViewBuilder public func consolePanel(_ style: ConsoleStyle?) -> some View {
         if let style {
             self.foregroundStyle(style.ink).background(ConsoleHousing(style))
-                .environment(\.colorScheme, style.dark ? .dark : .light)
+                .environment(\.skinKitWidgetTheme, style.theme)
         } else { self }
     }
 }
 
 public struct ConsoleTile: View {
+    @Environment(\.skinKitWidgetTheme) private var widgetTheme
     public let style: ConsoleStyle
     let title: String
     let icon: String
@@ -390,7 +404,7 @@ public struct ConsoleTile: View {
                     Spacer(minLength: 0)
                 }
             }
-            Text(title).font(.system(size: max(large ? 20 : 0, labelSize) * size, weight: .semibold, design: style.type))
+            Text(title).font(widgetTheme.widgetFont(size: max(large ? 20 : 0, labelSize) * size, weight: .semibold, design: style.type))
                 .multilineTextAlignment(row ? .leading : .center)
                 .lineLimit(large ? nil : 3)
                 .minimumScaleFactor(large ? 1 : 0.88)
