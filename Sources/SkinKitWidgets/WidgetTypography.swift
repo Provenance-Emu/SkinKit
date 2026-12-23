@@ -1,6 +1,11 @@
 import CoreText
 import SkinKitWidgetCore
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 
 extension WidgetTheme {
     // Core Text substitutes a different face for unknown names. Check the result
@@ -24,13 +29,21 @@ struct WidgetTypography: ViewModifier {
 
     @Environment(\.font) private var inheritedFont
 
+    // SwiftUI scales a relative font from the platform's standard body size.
+    private var bodySize: CGFloat {
+        #if canImport(UIKit)
+        let standard = UITraitCollection(preferredContentSizeCategory: .large)
+        return UIFont.preferredFont(forTextStyle: .body, compatibleWith: standard).pointSize
+        #else
+        return NSFont.preferredFont(forTextStyle: .body).pointSize
+        #endif
+    }
+
     @ViewBuilder func body(content: Content) -> some View {
         // SwiftUI does not expose an inherited Font's size or weight. Preserve
         // explicit host typography. Only unstyled labels use the body default.
-        if theme.registeredFont != nil && inheritedFont != nil {
-            content
-        } else if let name = theme.registeredFont {
-            content.font(.custom(name, size: 17, relativeTo: .body))
+        if inheritedFont == nil, let name = theme.registeredFont {
+            content.font(.custom(name, size: bodySize, relativeTo: .body))
         } else if let design = theme.document.appearance?.font {
             content.fontDesign(design.design)
         } else {

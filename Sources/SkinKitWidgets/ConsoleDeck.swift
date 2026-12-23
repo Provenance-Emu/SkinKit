@@ -331,7 +331,9 @@ private struct ConsoleFinish: ViewModifier {
                                         .padding(.horizontal, 5).padding(.top, 2)
                                 }.clipShape(shape)
                             }
-                            if gel {
+                            if gel && (flat || contrast == .increased) {
+                                shape.strokeBorder(ink, lineWidth: 1)
+                            } else if gel {
                                 shape.strokeBorder(style.accent.opacity(0.68), lineWidth: 1)
                                 shape.inset(by: 1).strokeBorder(.white.opacity(0.76), lineWidth: 1)
                             } else if !flat {

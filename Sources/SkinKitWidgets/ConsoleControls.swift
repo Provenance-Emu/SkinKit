@@ -16,7 +16,7 @@ public struct ConsoleChoice: View {
 
     public var body: some View {
         HStack(spacing: 6) {
-            Text(title).font(.subheadline.weight(.semibold)).multilineTextAlignment(.center)
+            Text(title).font(.system(.subheadline, design: style.type, weight: .semibold)).multilineTextAlignment(.center)
             if disclosure { Image(systemName: "chevron.right").font(.caption.bold()).accessibilityHidden(true) }
         }
         .padding(.horizontal, 10)
@@ -84,14 +84,14 @@ public struct ConsoleSlider: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.headline).accessibilityHidden(true)
+            Text(title).font(.system(.headline, design: style.type)).accessibilityHidden(true)
             HStack(spacing: 12) {
                 Slider(value: $value, in: bounds, step: step)
                     .tint(style.accent)
                     .frame(minHeight: 44)
                     .accessibilityLabel(title)
                     .accessibilityValue(display)
-                Text(display).monospacedDigit().font(.subheadline.bold())
+                Text(display).monospacedDigit().font(.system(.subheadline, design: style.type, weight: .bold))
                     .fixedSize().accessibilityHidden(true)
             }
         }.foregroundStyle(style.ink)

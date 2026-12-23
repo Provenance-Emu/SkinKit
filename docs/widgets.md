@@ -24,8 +24,9 @@ let focused = imported.resolve(.actionTile, states: [.focused])
 Use importJSON for raw UTF-8 documents. Its 64 KiB, depth 12 and duplicate-key
 checks need the original bytes. Codable alone cannot see duplicate object keys.
 Validate the decoded data against the schema matching its `format` field.
-Use [v1](schema/widgets-1.schema.json) for base recipes or
-[v2](schema/widgets-2.schema.json) for documents with appearance overrides.
+Use [v1](schema/widgets-1.schema.json) for base recipes,
+[v2](schema/widgets-2.schema.json) for palettes and system designs, and
+[v3](schema/widgets-3.schema.json) for named local fonts.
 Export sorts keys and preserves symbolic colors. Empty states maps normalize away.
 
 Resolution starts with standard/1 and overlays the authored role. For each active
@@ -175,7 +176,9 @@ can include the same light and dark overrides as version 2.
 `fontName` is an exact PostScript name, 1–63 ASCII characters beginning
 with a letter or digit. Subsequent characters may also include hyphens,
 underscores and periods. Only faces registered locally by the OS or app
-are eligible. No downloads, paths or embedded font data are supported.
+are eligible. Register the face before constructing the theme. If a face is
+registered later, rebuild the theme from the original document and palette
+and inject it again to refresh the cached lookup. No downloads, paths or embedded font data are supported.
 If the face cannot be resolved, use the `font` system family, then the
 host design if absent. For v2 readers omit `fontName` and change the
 format back to `skinkit.widgets/2`. V1 has no appearance object.
