@@ -21,7 +21,11 @@ extension View {
                 .foregroundStyle(style.ink)
                 .tint(style.accent)
         } else {
-            self
+            self.transformEnvironment(\.self) { values in
+                guard values.consoleSettingsStyle != nil else { return }
+                values.consoleSettingsStyle = nil
+                values.suppliedWidgetTheme = nil
+            }
         }
     }
 
@@ -39,14 +43,17 @@ extension View {
     @ViewBuilder public func consoleSettingsList(_ style: ConsoleStyle?) -> some View {
         if let style {
             self
-                #if !os(tvOS)
+                #if os(tvOS)
+                // tvOS owns the List background. Leave a visible housing around it.
+                .padding(24)
+                #else
                 .scrollContentBackground(.hidden)
                 #endif
                 .background { ConsoleHousing(style).ignoresSafeArea().allowsHitTesting(false) }
                 .toggleStyle(.skinKit)
                 .consoleSettings(style)
         } else {
-            self
+            self.consoleSettings(nil)
         }
     }
 }

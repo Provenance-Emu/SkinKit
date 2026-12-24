@@ -278,3 +278,23 @@ extension SurfaceTests {
         }
     }
 }
+
+extension SurfaceTests {
+    @MainActor
+    func testClassicDestinationClearsInheritedSettings() throws {
+        struct Probe: View {
+            @Environment(\.consoleSettingsStyle) var style
+            @Environment(\.suppliedWidgetTheme) var theme
+
+            var body: some View {
+                Color.red.frame(width: style == nil && theme == nil ? 10 : 20, height: 10)
+            }
+        }
+
+        let destination = Probe().consoleSettings(nil).consoleSettings(.workbench)
+        let list = Probe().consoleSettingsList(nil).consoleSettings(.workbench)
+        XCTAssertEqual(try XCTUnwrap(ImageRenderer(content: destination).cgImage).width, 10)
+        XCTAssertEqual(try XCTUnwrap(ImageRenderer(content: list).cgImage).width, 10)
+        XCTAssertEqual(try XCTUnwrap(ImageRenderer(content: Probe().consoleSettings(.workbench)).cgImage).width, 20)
+    }
+}
