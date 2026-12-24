@@ -38,7 +38,10 @@ extension View {
     /// Keep the host's List selection, swipe actions and scroll proxy intact.
     @ViewBuilder public func consoleSettingsList(_ style: ConsoleStyle?) -> some View {
         if let style {
-            self.scrollContentBackground(.hidden)
+            self
+                #if !os(tvOS)
+                .scrollContentBackground(.hidden)
+                #endif
                 .background { ConsoleHousing(style).ignoresSafeArea().allowsHitTesting(false) }
                 .toggleStyle(.skinKit)
                 .consoleSettings(style)
