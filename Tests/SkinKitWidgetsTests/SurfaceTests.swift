@@ -324,4 +324,25 @@ extension SurfaceTests {
         let classic = Swatches().consoleSettings(nil).consoleSettings(.afterglow).consoleSettings(.workbench)
         XCTAssertEqual(try pixels(classic), host)
     }
+
+    @MainActor
+    func testClassicToggleKeepsHostStyleInsideConsoleList() throws {
+        struct HostToggle: ToggleStyle {
+            func makeBody(configuration: Configuration) -> some View {
+                Color.green.frame(width: 18, height: 12)
+            }
+        }
+
+        let view = Toggle("Test", isOn: .constant(true))
+            .consoleSettings(nil)
+            .consoleSettingsList(.workbench)
+            .toggleStyle(HostToggle())
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 1
+        #if os(tvOS)
+        XCTAssertEqual(try XCTUnwrap(renderer.cgImage).width, 18 + 48)
+        #else
+        XCTAssertEqual(try XCTUnwrap(renderer.cgImage).width, 18)
+        #endif
+    }
 }

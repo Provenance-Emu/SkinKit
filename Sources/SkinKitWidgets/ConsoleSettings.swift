@@ -46,6 +46,8 @@ extension View {
     }
 
     /// Keep the host's List selection, swipe actions and scroll proxy intact.
+    /// Apply .toggleStyle(.skinKit) to individual themed rows so Classic
+    /// destinations pushed from this list retain the host's toggle style.
     @ViewBuilder public func consoleSettingsList(_ style: ConsoleStyle?) -> some View {
         if let style {
             self
@@ -56,7 +58,6 @@ extension View {
                 .scrollContentBackground(.hidden)
                 #endif
                 .background { ConsoleHousing(style).ignoresSafeArea().allowsHitTesting(false) }
-                .toggleStyle(.skinKit)
                 .consoleSettings(style)
         } else {
             self.consoleSettings(nil)
