@@ -297,4 +297,31 @@ extension SurfaceTests {
         XCTAssertEqual(try XCTUnwrap(ImageRenderer(content: list).cgImage).width, 10)
         XCTAssertEqual(try XCTUnwrap(ImageRenderer(content: Probe().consoleSettings(.workbench)).cgImage).width, 20)
     }
+
+    @MainActor
+    func testClassicDestinationPreservesHostColorsAndWidgetTheme() throws {
+        struct Swatches: View {
+            @Environment(\.skinKitWidgetTheme) var theme
+
+            var body: some View {
+                HStack(spacing: 0) {
+                    Rectangle().fill(.foreground)
+                    Rectangle().fill(.tint)
+                    Rectangle().fill(theme.color(.accent))
+                }.frame(width: 96, height: 20)
+            }
+        }
+
+        func pixels(_ view: some View) throws -> Data {
+            let content = view.foregroundStyle(.purple).tint(.green)
+                .environment(\.skinKitWidgetTheme, .bubble2000)
+            let image = try XCTUnwrap(ImageRenderer(content: content).cgImage)
+            return try XCTUnwrap(image.dataProvider?.data) as Data
+        }
+
+        let host = try pixels(Swatches())
+        XCTAssertNotEqual(try pixels(Swatches().consoleSettings(.workbench)), host)
+        let classic = Swatches().consoleSettings(nil).consoleSettings(.afterglow).consoleSettings(.workbench)
+        XCTAssertEqual(try pixels(classic), host)
+    }
 }

@@ -4,6 +4,10 @@ private struct SettingsStyleKey: EnvironmentKey {
     static let defaultValue: ConsoleStyle? = nil
 }
 
+private struct HostWidgetThemeKey: EnvironmentKey {
+    static let defaultValue: WidgetTheme? = nil
+}
+
 extension EnvironmentValues {
     /// Only set on a themed pause destination. The library and Classic keep their own UI.
     public var consoleSettingsStyle: ConsoleStyle? {
@@ -13,18 +17,20 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Pass the style through the host's navigation stack without replacing it.
-    @ViewBuilder public func consoleSettings(_ style: ConsoleStyle?) -> some View {
-        if let style {
-            self.environment(\.consoleSettingsStyle, style)
-                .environment(\.skinKitWidgetTheme, style.theme)
-                .foregroundStyle(style.ink)
-                .tint(style.accent)
-        } else {
-            self.transformEnvironment(\.self) { values in
-                guard values.consoleSettingsStyle != nil else { return }
+    /// Scope widget styling to the pause destination. Native foreground and tint
+    /// stay host-owned so Classic descendants retain the original colors.
+    public func consoleSettings(_ style: ConsoleStyle?) -> some View {
+        transformEnvironment(\.self) { values in
+            if let style {
+                if values.consoleSettingsStyle == nil {
+                    values[HostWidgetThemeKey.self] = values.suppliedWidgetTheme
+                }
+                values.consoleSettingsStyle = style
+                values.suppliedWidgetTheme = style.theme
+            } else if values.consoleSettingsStyle != nil {
                 values.consoleSettingsStyle = nil
-                values.suppliedWidgetTheme = nil
+                values.suppliedWidgetTheme = values[HostWidgetThemeKey.self]
+                values[HostWidgetThemeKey.self] = nil
             }
         }
     }
