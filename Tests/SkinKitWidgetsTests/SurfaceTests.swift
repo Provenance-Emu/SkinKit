@@ -254,3 +254,27 @@ extension SurfaceTests {
         }
     }
 }
+
+extension SurfaceTests {
+    @MainActor
+    func testSettingsSurfacesFollowHostAppearance() throws {
+        XCTAssertNil(EnvironmentValues().consoleSettingsStyle)
+        for style in ConsoleStyle.allCases {
+            for scheme in [ColorScheme.light, .dark] {
+                let view = VStack {
+                    ConsoleSearchField(style, text: .constant("Pad")) { Text("Pad") }
+                    HStack {
+                        ConsoleSwitchFace(style, isOn: false)
+                        ConsoleSwitchFace(style, isOn: true)
+                    }.consoleSettingsGroup(style)
+                }
+                .frame(width: 320)
+                .consoleSettings(style)
+                .environment(\.colorScheme, scheme)
+                let image = try XCTUnwrap(ImageRenderer(content: view).cgImage)
+                XCTAssertEqual(image.width, 320)
+                XCTAssertGreaterThanOrEqual(image.height, 88)
+            }
+        }
+    }
+}
