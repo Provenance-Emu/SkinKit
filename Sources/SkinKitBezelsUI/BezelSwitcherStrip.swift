@@ -149,7 +149,11 @@ public struct BezelSwitcherStrip: View {
 
     @ViewBuilder
     private var confirmationActions: some View {
-        action(model.selection.group == .more ? String(localized: "More…") : String(localized: "Keep"), hint: "a.circle", perform: onKeep)
+        if model.selection.group == .more {
+            action(String(localized: "More…"), hint: "a.circle", perform: onMore)
+        } else {
+            action(String(localized: "Keep"), hint: "a.circle", perform: onKeep)
+        }
         action(String(localized: "Cancel"), hint: "b.circle", perform: onCancel)
     }
 

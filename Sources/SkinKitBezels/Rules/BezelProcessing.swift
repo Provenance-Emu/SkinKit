@@ -36,13 +36,6 @@ public protocol BezelEffectSettings: BezelSettingsStore {
     var disabledBezelEffects: Set<BezelEffect> { get set }
 }
 
-public extension BezelProcessingProvider {
-    var disabledBezelEffects: Set<BezelEffect> {
-        get { (BezelEnvironment.current.settings as? any BezelEffectSettings)?.disabledBezelEffects ?? [] }
-        set { (BezelEnvironment.current.settings as? any BezelEffectSettings)?.disabledBezelEffects = newValue }
-    }
-}
-
 public extension TVBezelScene {
     /// Apply before installing the chain. The picture filter is host-owned.
     func applying(disabledEffects: Set<BezelEffect>) -> TVBezelScene {
