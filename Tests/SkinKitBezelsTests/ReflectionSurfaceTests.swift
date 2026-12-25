@@ -1,0 +1,87 @@
+import CoreGraphics
+import Foundation
+import Testing
+@testable import SkinKitBezels
+
+@Suite("TV reflection surfaces")
+struct ReflectionSurfaceTests {
+    @Test("Shader bounds follow the resolved vector node", arguments: TVBezelCatalog.bundled.map(\.id))
+    func alignment(id: String) throws {
+        let bezel = try #require(TVBezelCatalog.bezel(id: id))
+        let surfaceID = try #require(bezel.reflectionSurface)
+        for seat in TVBezelSeat.allCases {
+            for aspect in [4.0 / 3, 16.0 / 9, 932.0 / 430] {
+                let canvas = CGSize(width: (seat.canvasHeight * aspect).rounded(), height: seat.canvasHeight)
+                for shape in [TVBezelPictureShape.standard, .wide] {
+                    let artwork = try TVBezelArtwork(bezel: bezel, canvas: canvas, shape: shape.fitting(bezel: bezel, canvas: canvas))
+                    let surface = try #require(artwork.frame(ofNode: surfaceID))
+                    let scene = try #require(TVBezelScene.make(bezel: bezel, lightsRoom: seat == .middle,
+                                                              flatGlass: seat == .front, scenePixelWidth: 320,
+                                                              key: id, canvas: canvas, shape: shape, hasPreset: { _ in true }))
+                    let tube = scene.tubeRect
+                    func value(_ key: String) throws -> CGFloat { CGFloat(try #require(scene.values[key])) }
+                    // Invert the preset's [-1,1] coordinates, including its independent bezel origin.
+                    let x = try tube.midX + tube.width * value("bz_center_x") / 100
+                    let y = try tube.midY + tube.height * value("bz_center_y") / 100
+                    let dx = try tube.width * (1 + value("bz_middle_bezel_x")) / 2
+                    let dy = try tube.height * (1 + value("bz_middle_bezel_y")) / 2
+                    #expect(abs(x - dx - surface.minX) < 0.001)
+                    #expect(abs(x + dx - surface.maxX) < 0.001)
+                    #expect(abs(y - dy - surface.minY) < 0.001)
+                    #expect(abs(y + dy - surface.maxY) < 0.001)
+                    #expect(scene.values["bz_inner_curve"] == scene.values["h_curvature"])
+                    #expect(scene.values["bz_outer_curve"] == 0)
+                    #expect(scene.values["bz_radius"] != nil)
+                }
+            }
+        }
+    }
+
+    @Test("A missing or invalid surface cannot draw a guessed reflection")
+    func invalidSurface() throws {
+        let bezel = try #require(TVBezelCatalog.bezel(id: "studio-monitor"))
+        let artwork = try TVBezelArtwork(bezel: bezel)
+        for id in ["missing", "tube", "knob", "label"] {
+            #expect(artwork.reflectionValues(surfaceID: id, curved: true) == nil)
+        }
+    }
+}
+
+@Suite("Bezel processing")
+struct BezelProcessingTests {
+    @Test("Turning reflections off preserves glass, room light and screen input")
+    func reflections() throws {
+        let bezel = try #require(TVBezelCatalog.bezel(id: "dorm-tv"))
+        let scene = try #require(TVBezelScene.make(bezel: bezel, screenEffect: .builtin,
+                                                   roomLightPresetID: "ambient", scenePixelWidth: 320,
+                                                   key: "original", hasPreset: { _ in true }))
+        let muted = scene.applying(disabledEffects: [.reflections])
+        #expect(muted.key != scene.key)
+        #expect(muted.values["bz_ref_str"] == 0)
+        #expect(muted.screenInput == scene.screenInput)
+        #expect(muted.presetID == scene.presetID)
+        #expect(muted.borderPNG == scene.borderPNG)
+        #expect(muted.tubeRect == scene.tubeRect)
+        #expect(muted.values["h_curvature"] == scene.values["h_curvature"])
+        #expect(scene.applying(disabledEffects: []) == scene)
+    }
+
+    @Test("Only active passes on the live backend are reported")
+    func status() {
+        let idle = BezelProcessingStatus(renderer: .none, supported: [.blur], active: [.blur], preset: "stale")
+        #expect(idle.active.isEmpty)
+        #expect(idle.preset == nil)
+        let builtIn = BezelProcessingStatus(renderer: .builtIn, supported: [.bloom], active: [.scanlines, .bloom])
+        #expect(builtIn.active == [.bloom])
+    }
+}
+
+@Test("Only parameters with a known neutral value opt into individual switches")
+func effectParameters() {
+    #expect(BezelEffect(zeroStrengthParameter: "bloomAmount") == .bloom)
+    #expect(BezelEffect(zeroStrengthParameter: "GRID_STRENGTH") == .lcd)
+    #expect(BezelEffect(zeroStrengthParameter: "SCANLINE_STRENGTH_MIN") == .scanlines)
+    #expect(BezelEffect(zeroStrengthParameter: "BLURSCALEX") == .blur)
+    #expect(BezelEffect(zeroStrengthParameter: "hardBloomScan") == nil)
+    #expect(BezelEffect(zeroStrengthParameter: "SCANLINE_SIZE_MIN") == nil)
+}

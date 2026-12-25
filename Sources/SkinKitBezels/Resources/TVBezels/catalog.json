@@ -6,6 +6,7 @@
       "portrait": true,
       "name": "Studio Monitor",
       "artwork": "studio-monitor.skin.json",
+      "reflectionSurface": "face",
       "lightsRoom": true,
       "preferredSystems": [],
       "frame": {
@@ -38,6 +39,7 @@
       "portrait": true,
       "name": "Living Room TV",
       "artwork": "living-room-tv.skin.json",
+      "reflectionSurface": "surround",
       "lightsRoom": true,
       "preferredSystems": [],
       "frame": {
@@ -70,6 +72,7 @@
       "portrait": true,
       "name": "Computer Monitor",
       "artwork": "computer-monitor.skin.json",
+      "reflectionSurface": "recess",
       "lightsRoom": true,
       "preferredSystems": [
         "com.provenance.c64",
@@ -114,6 +117,7 @@
       "portrait": true,
       "name": "Flat-Tube TV",
       "artwork": "flat-tube-tv.skin.json",
+      "reflectionSurface": "glass-edge",
       "lightsRoom": true,
       "preferredSystems": [
         "com.provenance.dreamcast",
@@ -150,6 +154,7 @@
       "portrait": true,
       "name": "Dorm TV",
       "artwork": "dorm-tv.skin.json",
+      "reflectionSurface": "surround",
       "lightsRoom": true,
       "preferredSystems": [],
       "frame": {
@@ -182,6 +187,7 @@
       "portrait": true,
       "name": "VGA Monitor",
       "artwork": "vga-monitor.skin.json",
+      "reflectionSurface": "glass-edge",
       "lightsRoom": true,
       "preferredSystems": [],
       "frame": {
@@ -210,6 +216,7 @@
       "portrait": true,
       "name": "Candy Cabinet",
       "artwork": "candy-cabinet.skin.json",
+      "reflectionSurface": "glass",
       "lightsRoom": true,
       "preferredSystems": [
         "com.provenance.naomi",
@@ -246,6 +253,7 @@
       "portrait": true,
       "name": "Bubble 2000",
       "artwork": "bubble-2000.skin.json",
+      "reflectionSurface": "gasket",
       "lightsRoom": true,
       "preferredSystems": [],
       "frame": {

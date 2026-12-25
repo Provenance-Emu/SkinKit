@@ -13,6 +13,7 @@ import Foundation
 public struct BezelPreview: Equatable, Sendable {
     public var choice: String
     public var lightsRoom: Bool
+    public var disabledEffects: Set<BezelEffect>? = nil
 
     public init(choice: String, lightsRoom: Bool) {
         self.choice = choice

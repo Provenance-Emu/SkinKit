@@ -38,7 +38,7 @@ public struct TVBezelScene: Sendable, Equatable {
                   canvas: canvas, screenInput: .legacy)
     }
 
-    private init(key: String, tubeRect: CGRect, presetID: String, values: [String: Float], borderPNG: Data?,
+    init(key: String, tubeRect: CGRect, presetID: String, values: [String: Float], borderPNG: Data?,
                  canvas: CGSize, screenInput: TVBezelScreenInput) {
         self.key = key
         self.canvas = canvas
@@ -171,6 +171,13 @@ public struct TVBezelScene: Sendable, Equatable {
                                           tubeHeightOverSceneWidth: artwork.tubeHeightOverCanvasWidth, lightsRoom: ambient == TVBezelShader.ambientID)
         if rendering.flatGlass {
             values[TVBezelShader.glassCurvatureName] = 0
+        }
+        if let id = bezel.reflectionSurface {
+            guard let surface = artwork.reflectionValues(surfaceID: id, curved: values[TVBezelShader.glassCurvatureName] != 0) else {
+                BezelLog.error("TV bezels: invalid reflection surface '\(id)' for '\(bezel.id)'")
+                return nil
+            }
+            values.merge(surface) { _, resolved in resolved }
         }
         return TVBezelScene(key: key, tubeRect: artwork.tubeRect, presetID: presetID, values: values, borderPNG: png,
                             canvas: canvas, screenInput: rendering.screenInput)

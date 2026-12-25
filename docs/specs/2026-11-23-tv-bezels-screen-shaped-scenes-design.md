@@ -221,3 +221,20 @@ cover-and-crop scene on iPad (about 1.33 times the drawable). Cost goes down, no
 
 - Seat heights (1080 / 980 / 900) are a first guess; they are easy to change after seeing
   screenshots.
+
+### Reflection surface
+
+A bundled TV can set `reflectionSurface` in its catalog entry to the ID of a
+rounded rectangle in its format 2 artwork. The screen defines the inner edge.
+The named node defines the outer edge after layout, including widescreen patches.
+A front panel can be asymmetric around the screen. Its center offset is measured
+in percentages of the tube dimensions. Each middle width is the full surface
+dimension divided by the corresponding tube dimension, minus one.
+
+The uBorder presets use one normalized corner radius on both axes and both
+edges. The short axis matches the artwork radius, so the longer axis rounds
+inward. The inside follows the glass curvature. The outside stays flat.
+An invalid explicit reference declines the shader scene so the host can use
+plain artwork. Omit the field to retain the legacy frame parameters.
+Standalone presets own their geometry. The existing shader supports strength,
+shine and reflection distance. It has no arbitrary vector mask or normal map.

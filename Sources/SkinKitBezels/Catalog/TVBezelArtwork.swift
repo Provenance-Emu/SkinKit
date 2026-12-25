@@ -97,6 +97,35 @@ public struct TVBezelArtwork {
         return CGRect(x: frame.x, y: frame.y, width: frame.width, height: frame.height)
     }
 
+    /// uBorder works in tube-relative coordinates. Its middle band extends from
+    /// the glass to the outer contour, whose center can differ from the tube's.
+    func reflectionValues(surfaceID: String, curved: Bool) -> [String: Float]? {
+        guard let node = resolution.node(id: surfaceID), let shape = node.node.shape,
+              shape.kind == .rect, shape.corners == nil, node.opacity > 0,
+              let surface = frame(ofNode: surfaceID),
+              surface.minX < tubeRect.minX, surface.maxX > tubeRect.maxX,
+              surface.minY < tubeRect.minY, surface.maxY > tubeRect.maxY else { return nil }
+
+        let width = surface.width / tubeRect.width
+        let height = surface.height / tubeRect.height
+        guard width <= 2, height <= 2 else { return nil }
+        // A single normalized radius becomes elliptical in screen points.
+        // Fit the short axis so the shader stays inside the vector corners.
+        let short = min(surface.width, surface.height)
+        let radius = shape.cornerRadius?.resolve(along: short, unit: resolution.unit) ?? 0
+        let normalizedRadius = 2 * radius / min(tubeRect.width, tubeRect.height) / min(width, height)
+        return [
+            "bz_inner_bezel_x": 0, "bz_inner_bezel_y": 0,
+            "bz_outer_bezel_x": 0, "bz_outer_bezel_y": 0,
+            "bz_middle_bezel_x": Float(width - 1), "bz_middle_bezel_y": Float(height - 1),
+            "bz_center_x": Float(100 * (surface.midX - tubeRect.midX) / tubeRect.width),
+            "bz_center_y": Float(100 * (surface.midY - tubeRect.midY) / tubeRect.height),
+            "bz_radius": Float(max(0.005, min(1, normalizedRadius))),
+            "bz_outer_curve": 0, "bz_inner_curve": curved ? 1 : 0,
+            "bz_in_curve_radius": 0
+        ]
+    }
+
     /// The bundled artwork of `bezel`, laid out on `canvas`.
     public init(bezel: TVBezel, canvas: CGSize = TVBezelArtwork.canvas, shape: TVBezelPictureShape = .standard,
                 topInset: CGFloat = 0, shelf: Bool = false) throws {
