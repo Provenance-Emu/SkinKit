@@ -72,6 +72,8 @@ public struct TVBezel: Decodable, Identifiable, Equatable, Sendable {
     /// File name of the format 2 skin document that draws the cabinet and the room. Empty for
     /// an image bezel.
     public let artwork: String
+    /// ID of the vector shape enclosing the reflective band around the tube.
+    public let reflectionSurface: String?
     /// The image of a bezel the player imported or downloaded; `nil` for a built-in TV.
     public let image: ImageArtwork?
     /// A standalone shader that draws its own cabinet and screen: a preset id
@@ -86,7 +88,7 @@ public struct TVBezel: Decodable, Identifiable, Equatable, Sendable {
     /// the room down to the bottom. Always false for an image bezel.
     public let drawsPortrait: Bool
 
-    private enum CodingKeys: String, CodingKey { case id, name, preferredSystems, frame, look, lightsRoom, artwork, portrait }
+    private enum CodingKeys: String, CodingKey { case id, name, preferredSystems, frame, look, lightsRoom, artwork, portrait, reflectionSurface }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -96,6 +98,7 @@ public struct TVBezel: Decodable, Identifiable, Equatable, Sendable {
         frame = try container.decodeIfPresent([String: Float].self, forKey: .frame) ?? [:]
         look = try container.decodeIfPresent(Look.self, forKey: .look)
         lightsRoom = try container.decodeIfPresent(Bool.self, forKey: .lightsRoom) ?? true
+        reflectionSurface = try container.decodeIfPresent(String.self, forKey: .reflectionSurface)
         artwork = try container.decode(String.self, forKey: .artwork)
         image = nil
         presetID = nil
@@ -113,6 +116,7 @@ public struct TVBezel: Decodable, Identifiable, Equatable, Sendable {
         look = nil
         lightsRoom = false
         artwork = ""
+        reflectionSurface = nil
         image = nil
         self.presetID = presetID
         source = .builtIn
@@ -129,6 +133,7 @@ public struct TVBezel: Decodable, Identifiable, Equatable, Sendable {
         look = nil
         lightsRoom = false
         artwork = ""
+        reflectionSurface = nil
         self.image = image
         presetID = nil
         self.source = source

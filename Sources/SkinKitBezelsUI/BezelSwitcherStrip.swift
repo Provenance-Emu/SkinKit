@@ -24,6 +24,8 @@ public struct BezelSwitcherStrip: View {
     let supportsRoomLight: Bool
     /// Where the player sits in front of a built-in TV; `nil` hides the Seat button.
     let seat: Binding<TVBezelSeat>?
+    let processing: BezelProcessingStatus?
+    let disabled: Binding<Set<BezelEffect>>?
     let onKeep: () -> Void
     let onCancel: () -> Void
     let onMore: () -> Void
@@ -41,7 +43,10 @@ public struct BezelSwitcherStrip: View {
     public init(model: Binding<BezelSwitcherModel>, name: @escaping (BezelSwitcherModel.Item) -> String,
                 isLoading: Bool, showsThisGameOnly: Bool, showsControllerHints: Bool, supportsRoomLight: Bool = true,
                 seat: Binding<TVBezelSeat>? = nil,
+                processing: BezelProcessingStatus? = nil, disabled: Binding<Set<BezelEffect>>? = nil,
                 onKeep: @escaping () -> Void, onCancel: @escaping () -> Void, onMore: @escaping () -> Void) {
+        self.processing = processing
+        self.disabled = disabled
         _model = model
         self.seat = seat
         self.name = name
@@ -72,6 +77,12 @@ public struct BezelSwitcherStrip: View {
                 .onChange(of: model.selection.id) { _, id in
                     withAnimation(.easeInOut(duration: 0.15)) { proxy.scrollTo(id, anchor: .center) }
                 }
+            }
+            if model.selection.group != .more, let processing, let disabled {
+                BezelProcessingControls(status: processing, disabled: disabled)
+                #if os(tvOS)
+                .focusSection()
+                #endif
             }
             actionRows
             .padding(.horizontal, 16)
@@ -108,41 +119,41 @@ public struct BezelSwitcherStrip: View {
 
     @ViewBuilder
     private var actionRows: some View {
-        #if os(tvOS)
-        inlineActions
-        #else
         ViewThatFits(in: .horizontal) {
-            inlineActions.fixedSize(horizontal: true, vertical: false)
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 12) {
-                    confirmationActions
-                    if isLoading { ProgressView() }
-                }
-                HStack(spacing: 12) { optionActions }
+            HStack(spacing: 12) {
+                confirmationActions
+                if isLoading { ProgressView() }
+                Spacer(minLength: 8)
+                optionActions
             }
             .fixedSize(horizontal: true, vertical: false)
-            VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
                 confirmationActions
-                optionActions
                 if isLoading { ProgressView() }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) { optionActions }
+                }
+                .frame(minWidth: 80)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    confirmationActions
+                    if isLoading { ProgressView() }
+                    optionActions
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        #endif
-    }
-
-    private var inlineActions: some View {
-        HStack(spacing: 12) {
-            confirmationActions
-            optionActions
-            Spacer(minLength: 0)
-            if isLoading { ProgressView() }
-        }
     }
 
     @ViewBuilder
     private var confirmationActions: some View {
-        action(String(localized: "Keep"), hint: "a.circle", perform: onKeep)
+        if model.selection.group == .more {
+            action(String(localized: "More…"), hint: "a.circle", perform: onMore)
+        } else {
+            action(String(localized: "Keep"), hint: "a.circle", perform: onKeep)
+        }
         action(String(localized: "Cancel"), hint: "b.circle", perform: onCancel)
     }
 
@@ -182,7 +193,7 @@ public struct BezelSwitcherStrip: View {
                 .font(.subheadline.weight(isSelected ? .semibold : .regular))
                 .lineLimit(1)
                 .padding(.horizontal, 14)
-                .padding(.vertical, 8)
+                .frame(minHeight: 44)
         }
         #if os(tvOS)
         return button.focused($focusedItem, equals: item.id)
@@ -253,6 +264,9 @@ public struct BezelSwitcherHost: View {
 
     @State private var model: BezelSwitcherModel
     @State private var isLoading = false
+    @State private var effects: BezelEffectDraft
+    @State private var processing: BezelProcessingStatus?
+    private var provider: (any BezelProcessingProvider)? { session as? any BezelProcessingProvider }
     /// Keep, Cancel or More has run. The strip stays on screen for a moment after that, and
     /// nothing may preview or close again in it.
     @State private var isClosed = false
@@ -271,6 +285,9 @@ public struct BezelSwitcherHost: View {
                 seat: Binding<TVBezelSeat>? = nil,
                 onClose: @escaping () -> Void, onMore: @escaping () -> Void) {
         self.session = session
+        let provider = session as? any BezelProcessingProvider
+        _effects = State(initialValue: BezelEffectDraft(provider?.disabledBezelEffects ?? []))
+        _processing = State(initialValue: provider?.bezelProcessingStatus)
         self.seat = seat
         self.commands = commands
         self.showsControllerHints = showsControllerHints
@@ -291,6 +308,7 @@ public struct BezelSwitcherHost: View {
     private struct PreviewKey: Equatable {
         let id: String
         let lightsRoom: Bool
+        let disabled: Set<BezelEffect>
     }
 
     public var body: some View {
@@ -301,18 +319,23 @@ public struct BezelSwitcherHost: View {
                            showsControllerHints: commands != nil && showsControllerHints,
                            supportsRoomLight: supportsRoomLight,
                            seat: trackedSeat,
+                           processing: processing, disabled: $effects.disabled,
                            onKeep: keep,
                            onCancel: cancel,
                            onMore: more)
-            .task(id: PreviewKey(id: model.selection.id, lightsRoom: model.lightsRoom)) {
+            .task(id: PreviewKey(id: model.selection.id, lightsRoom: model.lightsRoom, disabled: effects.disabled)) {
                 try? await Task.sleep(for: Self.previewDelay)
                 guard !Task.isCancelled, !isClosed, model.selection.group != .more else { return }
-                session.bezelPreview = .init(choice: model.selection.id, lightsRoom: model.lightsRoom)
+                var preview = BezelPreview(choice: model.selection.id, lightsRoom: model.lightsRoom)
+                if provider != nil { preview.disabledEffects = effects.disabled }
+                session.bezelPreview = preview
             }
             .onReceive(Timer.publish(every: Self.pollInterval, on: .main, in: .common).autoconnect()) { _ in
                 // Rotated to portrait, a skin applied, the light gun raised: no TV can show now.
                 guard session.canShowBezel else { return cancel() }
                 isLoading = session.isBezelLoading
+                let status = provider?.bezelProcessingStatus
+                if processing != status { processing = status }
             }
             .onReceive(commands ?? Empty().eraseToAnyPublisher()) { handle($0) }
     }
@@ -375,8 +398,14 @@ public struct BezelSwitcherHost: View {
             BezelChoice.shownBezelID(ifChosen: choice, gameID: gameID, systemID: systemID, systemSuitsTV: suitsTV,
                                      settings: settings)
         }
+        // More always leaves the preview without committing any settings.
         guard let commit else { return more() }
         isClosed = true
+        if let provider {
+            let latest = provider.disabledBezelEffects
+            let merged = effects.merging(into: latest)
+            if merged != latest { provider.disabledBezelEffects = merged }
+        }
         if let chosen = commit.chosen { settings.chosenBezel = chosen }
         if let gameID { BezelChoice.apply(commit.pin, toGame: gameID, settings: settings) }
         // Only a change is stored: an untouched setting keeps going by the device.

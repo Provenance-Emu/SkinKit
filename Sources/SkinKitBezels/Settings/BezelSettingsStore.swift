@@ -47,10 +47,10 @@ public extension BezelSettingsStore {
 }
 
 /// The choices in a `UserDefaults` suite, under keys with a prefix of the app's own.
-public final class UserDefaultsBezelSettings: BezelSettingsStore, @unchecked Sendable {
+public final class UserDefaultsBezelSettings: BezelEffectSettings, @unchecked Sendable {
 
     private enum Key: String {
-        case chosenBezel, matchesSystem, lightsRoom, showsGameArtwork, bezelProjectStyle, pinnedBezels
+        case chosenBezel, matchesSystem, lightsRoom, disabledEffects, showsGameArtwork, bezelProjectStyle, pinnedBezels
     }
 
     private let defaults: UserDefaults
@@ -82,6 +82,11 @@ public final class UserDefaultsBezelSettings: BezelSettingsStore, @unchecked Sen
     public var lightsRoom: Bool? {
         get { defaults.object(forKey: key(.lightsRoom)) as? Bool }
         set { set(newValue, .lightsRoom) }
+    }
+
+    public var disabledBezelEffects: Set<BezelEffect> {
+        get { Set((defaults.stringArray(forKey: key(.disabledEffects)) ?? []).compactMap(BezelEffect.init(rawValue:))) }
+        set { set(newValue.map(\.rawValue).sorted(), .disabledEffects) }
     }
 
     public var showsGameArtwork: Bool {
