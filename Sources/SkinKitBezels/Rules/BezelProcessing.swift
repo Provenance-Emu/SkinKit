@@ -9,6 +9,8 @@ public enum BezelEffect: String, CaseIterable, Sendable {
 public struct BezelProcessingStatus: Equatable, Sendable {
     public enum Renderer: Sendable { case metal, builtIn, none }
     public let renderer: Renderer
+    /// Capabilities that can be toggled right now. A renderer with every pass
+    /// bypassed may still allow those passes to be switched back on.
     public let supported: Set<BezelEffect>
     public let active: Set<BezelEffect>
     public let preset: String?

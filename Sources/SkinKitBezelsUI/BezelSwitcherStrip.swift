@@ -149,7 +149,7 @@ public struct BezelSwitcherStrip: View {
 
     @ViewBuilder
     private var confirmationActions: some View {
-        action(String(localized: "Keep"), hint: "a.circle", perform: onKeep)
+        action(model.selection.group == .more ? String(localized: "More…") : String(localized: "Keep"), hint: "a.circle", perform: onKeep)
         action(String(localized: "Cancel"), hint: "b.circle", perform: onCancel)
     }
 
@@ -260,7 +260,7 @@ public struct BezelSwitcherHost: View {
 
     @State private var model: BezelSwitcherModel
     @State private var isLoading = false
-    @State private var disabled: Set<BezelEffect>
+    @State private var effects: BezelEffectDraft
     @State private var processing: BezelProcessingStatus?
     private var provider: (any BezelProcessingProvider)? { session as? any BezelProcessingProvider }
     /// Keep, Cancel or More has run. The strip stays on screen for a moment after that, and
@@ -282,7 +282,7 @@ public struct BezelSwitcherHost: View {
                 onClose: @escaping () -> Void, onMore: @escaping () -> Void) {
         self.session = session
         let provider = session as? any BezelProcessingProvider
-        _disabled = State(initialValue: provider?.disabledBezelEffects ?? [])
+        _effects = State(initialValue: BezelEffectDraft(provider?.disabledBezelEffects ?? []))
         _processing = State(initialValue: provider?.bezelProcessingStatus)
         self.seat = seat
         self.commands = commands
@@ -315,15 +315,15 @@ public struct BezelSwitcherHost: View {
                            showsControllerHints: commands != nil && showsControllerHints,
                            supportsRoomLight: supportsRoomLight,
                            seat: trackedSeat,
-                           processing: processing, disabled: $disabled,
+                           processing: processing, disabled: $effects.disabled,
                            onKeep: keep,
                            onCancel: cancel,
                            onMore: more)
-            .task(id: PreviewKey(id: model.selection.id, lightsRoom: model.lightsRoom, disabled: disabled)) {
+            .task(id: PreviewKey(id: model.selection.id, lightsRoom: model.lightsRoom, disabled: effects.disabled)) {
                 try? await Task.sleep(for: Self.previewDelay)
                 guard !Task.isCancelled, !isClosed, model.selection.group != .more else { return }
                 var preview = BezelPreview(choice: model.selection.id, lightsRoom: model.lightsRoom)
-                if provider != nil { preview.disabledEffects = disabled }
+                if provider != nil { preview.disabledEffects = effects.disabled }
                 session.bezelPreview = preview
             }
             .onReceive(Timer.publish(every: Self.pollInterval, on: .main, in: .common).autoconnect()) { _ in
@@ -394,13 +394,14 @@ public struct BezelSwitcherHost: View {
             BezelChoice.shownBezelID(ifChosen: choice, gameID: gameID, systemID: systemID, systemSuitsTV: suitsTV,
                                      settings: settings)
         }
-        guard let commit else {
-            // Keep on More opens the library. Retain explicit processing changes.
-            if let provider, provider.disabledBezelEffects != disabled { provider.disabledBezelEffects = disabled }
-            return more()
-        }
+        // More always leaves the preview without committing any settings.
+        guard let commit else { return more() }
         isClosed = true
-        if let provider, provider.disabledBezelEffects != disabled { provider.disabledBezelEffects = disabled }
+        if let provider {
+            let latest = provider.disabledBezelEffects
+            let merged = effects.merging(into: latest)
+            if merged != latest { provider.disabledBezelEffects = merged }
+        }
         if let chosen = commit.chosen { settings.chosenBezel = chosen }
         if let gameID { BezelChoice.apply(commit.pin, toGame: gameID, settings: settings) }
         // Only a change is stored: an untouched setting keeps going by the device.

@@ -29,3 +29,11 @@ struct BezelSettingsObserverTests {
         #expect(after == before + 1)
     }
 }
+
+@Test("Keep merges only the switches changed while previewing")
+func mergeEffectSettings() {
+    var draft = BezelEffectDraft([.lcd, .reflections])
+    #expect(draft.merging(into: [.blur]) == [.blur])
+    draft.disabled = [.lcd, .bloom]
+    #expect(draft.merging(into: [.reflections, .blur]) == [.blur, .bloom])
+}

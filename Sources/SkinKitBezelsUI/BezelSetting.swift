@@ -49,3 +49,18 @@ final class BezelSettingsObserver: ObservableObject {
             .sink { [weak self] _ in self?.revision += 1 }
     }
 }
+
+/// Preserve concurrent edits to untouched switches when the user presses Keep.
+struct BezelEffectDraft: Equatable {
+    let opening: Set<BezelEffect>
+    var disabled: Set<BezelEffect>
+
+    init(_ saved: Set<BezelEffect>) {
+        opening = saved
+        disabled = saved
+    }
+
+    func merging(into latest: Set<BezelEffect>) -> Set<BezelEffect> {
+        latest.subtracting(opening.subtracting(disabled)).union(disabled.subtracting(opening))
+    }
+}
