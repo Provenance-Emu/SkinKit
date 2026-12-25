@@ -29,16 +29,15 @@ public struct BezelProcessingStatus: Equatable, Sendable {
     var disabledBezelEffects: Set<BezelEffect> { get set }
 }
 
+/// Storage is opt-in so older custom stores retain source compatibility.
+public protocol BezelEffectSettings: BezelSettingsStore {
+    var disabledBezelEffects: Set<BezelEffect> { get set }
+}
+
 public extension BezelProcessingProvider {
     var disabledBezelEffects: Set<BezelEffect> {
-        get {
-            let names = UserDefaults.standard.stringArray(forKey: "SkinKit.disabledBezelEffects") ?? []
-            return Set(names.compactMap(BezelEffect.init(rawValue:)))
-        }
-        set {
-            UserDefaults.standard.set(newValue.map(\.rawValue).sorted(), forKey: "SkinKit.disabledBezelEffects")
-            BezelEnvironment.current.settings.notifyChanged()
-        }
+        get { (BezelEnvironment.current.settings as? any BezelEffectSettings)?.disabledBezelEffects ?? [] }
+        set { (BezelEnvironment.current.settings as? any BezelEffectSettings)?.disabledBezelEffects = newValue }
     }
 }
 

@@ -85,3 +85,14 @@ func effectParameters() {
     #expect(BezelEffect(zeroStrengthParameter: "hardBloomScan") == nil)
     #expect(BezelEffect(zeroStrengthParameter: "SCANLINE_SIZE_MIN") == nil)
 }
+
+@Test("Disabled effects use the host suite and prefix")
+func isolatedEffectStorage() throws {
+    let suite = "BezelEffectTests-" + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let first = UserDefaultsBezelSettings(defaults: defaults, prefix: "first.")
+    first.disabledBezelEffects = [.lcd, .blur]
+    #expect(UserDefaultsBezelSettings(defaults: defaults, prefix: "first.").disabledBezelEffects == [.lcd, .blur])
+    #expect(UserDefaultsBezelSettings(defaults: defaults, prefix: "second.").disabledBezelEffects.isEmpty)
+}

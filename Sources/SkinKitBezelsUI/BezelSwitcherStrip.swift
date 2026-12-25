@@ -78,7 +78,7 @@ public struct BezelSwitcherStrip: View {
                     withAnimation(.easeInOut(duration: 0.15)) { proxy.scrollTo(id, anchor: .center) }
                 }
             }
-            if let processing, let disabled {
+            if model.selection.group != .more, let processing, let disabled {
                 BezelProcessingControls(status: processing, disabled: disabled)
                 #if os(tvOS)
                 .focusSection()
@@ -394,7 +394,11 @@ public struct BezelSwitcherHost: View {
             BezelChoice.shownBezelID(ifChosen: choice, gameID: gameID, systemID: systemID, systemSuitsTV: suitsTV,
                                      settings: settings)
         }
-        guard let commit else { return more() }
+        guard let commit else {
+            // Keep on More opens the library. Retain explicit processing changes.
+            if let provider, provider.disabledBezelEffects != disabled { provider.disabledBezelEffects = disabled }
+            return more()
+        }
         isClosed = true
         if let provider, provider.disabledBezelEffects != disabled { provider.disabledBezelEffects = disabled }
         if let chosen = commit.chosen { settings.chosenBezel = chosen }
