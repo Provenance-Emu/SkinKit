@@ -264,15 +264,7 @@ public struct SkinKitToggleStyle: ToggleStyle {
                 configuration.label
                 Spacer()
                 if let style = ConsoleStyle(theme) {
-                    HStack(spacing: 5) {
-                        if configuration.isOn { Text("On") }
-                        ConsoleKnob(style: style)
-                        if !configuration.isOn { Text("Off") }
-                    }
-                    .font(.system(.subheadline, design: style.type, weight: .bold))
-                    .padding(.horizontal, 12).frame(minHeight: 44)
-                    .consoleKey(configuration.isOn ? .resume : .secondary, style: style)
-                    .accessibilityHidden(true)
+                    ConsoleSwitchFace(style, isOn: configuration.isOn)
                 } else {
                     Image(systemName: configuration.isOn ? "checkmark.circle.fill" : "circle")
                         .accessibilityHidden(true)

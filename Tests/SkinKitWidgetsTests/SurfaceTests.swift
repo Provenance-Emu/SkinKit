@@ -254,3 +254,95 @@ extension SurfaceTests {
         }
     }
 }
+
+extension SurfaceTests {
+    @MainActor
+    func testSettingsSurfacesFollowHostAppearance() throws {
+        XCTAssertNil(EnvironmentValues().consoleSettingsStyle)
+        for style in ConsoleStyle.allCases {
+            for scheme in [ColorScheme.light, .dark] {
+                let view = VStack {
+                    ConsoleSearchField(style, text: .constant("Pad")) { Text("Pad") }
+                    HStack {
+                        ConsoleSwitchFace(style, isOn: false)
+                        ConsoleSwitchFace(style, isOn: true)
+                    }.consoleSettingsGroup(style)
+                }
+                .frame(width: 320)
+                .consoleSettings(style)
+                .environment(\.colorScheme, scheme)
+                let image = try XCTUnwrap(ImageRenderer(content: view).cgImage)
+                XCTAssertEqual(image.width, 320)
+                XCTAssertGreaterThanOrEqual(image.height, 88)
+            }
+        }
+    }
+}
+
+extension SurfaceTests {
+    @MainActor
+    func testClassicDestinationClearsInheritedSettings() throws {
+        struct Probe: View {
+            @Environment(\.consoleSettingsStyle) var style
+            @Environment(\.suppliedWidgetTheme) var theme
+
+            var body: some View {
+                Color.red.frame(width: style == nil && theme == nil ? 10 : 20, height: 10)
+            }
+        }
+
+        let destination = Probe().consoleSettings(nil).consoleSettings(.workbench)
+        let list = Probe().consoleSettingsList(nil).consoleSettings(.workbench)
+        XCTAssertEqual(try XCTUnwrap(ImageRenderer(content: destination).cgImage).width, 10)
+        XCTAssertEqual(try XCTUnwrap(ImageRenderer(content: list).cgImage).width, 10)
+        XCTAssertEqual(try XCTUnwrap(ImageRenderer(content: Probe().consoleSettings(.workbench)).cgImage).width, 20)
+    }
+
+    @MainActor
+    func testClassicDestinationPreservesHostColorsAndWidgetTheme() throws {
+        struct Swatches: View {
+            @Environment(\.skinKitWidgetTheme) var theme
+
+            var body: some View {
+                HStack(spacing: 0) {
+                    Rectangle().fill(.foreground)
+                    Rectangle().fill(.tint)
+                    Rectangle().fill(theme.color(.accent))
+                }.frame(width: 96, height: 20)
+            }
+        }
+
+        func pixels(_ view: some View) throws -> Data {
+            let content = view.foregroundStyle(.purple).tint(.green)
+                .environment(\.skinKitWidgetTheme, .bubble2000)
+            let image = try XCTUnwrap(ImageRenderer(content: content).cgImage)
+            return try XCTUnwrap(image.dataProvider?.data) as Data
+        }
+
+        let host = try pixels(Swatches())
+        XCTAssertNotEqual(try pixels(Swatches().consoleSettings(.workbench)), host)
+        let classic = Swatches().consoleSettings(nil).consoleSettings(.afterglow).consoleSettings(.workbench)
+        XCTAssertEqual(try pixels(classic), host)
+    }
+
+    @MainActor
+    func testClassicToggleKeepsHostStyleInsideConsoleList() throws {
+        struct HostToggle: ToggleStyle {
+            func makeBody(configuration: Configuration) -> some View {
+                Color.green.frame(width: 18, height: 12)
+            }
+        }
+
+        let view = Toggle("Test", isOn: .constant(true))
+            .consoleSettings(nil)
+            .consoleSettingsList(.workbench)
+            .toggleStyle(HostToggle())
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 1
+        #if os(tvOS)
+        XCTAssertEqual(try XCTUnwrap(renderer.cgImage).width, 18 + 48)
+        #else
+        XCTAssertEqual(try XCTUnwrap(renderer.cgImage).width, 18)
+        #endif
+    }
+}
