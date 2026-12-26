@@ -29,6 +29,15 @@ struct ReflectionSurfaceTests {
                     #expect(abs(x + dx - surface.maxX) < 0.001)
                     #expect(abs(y - dy - surface.minY) < 0.001)
                     #expect(abs(y + dy - surface.maxY) < 0.001)
+                    // The fragment shader rejects area_out.y < 1. At the midpoint
+                    // of each edge, RoundedRectVec reaches 1 at OUT_BZ - SMTH.
+                    let smoothing: CGFloat = 0.004
+                    let clipX = try dx + tube.width * (value("bz_outer_bezel_x") - smoothing) / 2
+                    let clipY = try dy + tube.height * (value("bz_outer_bezel_y") - smoothing) / 2
+                    #expect(abs(x - clipX - surface.minX) < 0.001)
+                    #expect(abs(x + clipX - surface.maxX) < 0.001)
+                    #expect(abs(y - clipY - surface.minY) < 0.001)
+                    #expect(abs(y + clipY - surface.maxY) < 0.001)
                     #expect(scene.values["bz_inner_curve"] == scene.values["h_curvature"])
                     #expect(scene.values["bz_outer_curve"] == 0)
                     #expect(scene.values["bz_radius"] != nil)
