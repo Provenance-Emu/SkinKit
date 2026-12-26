@@ -203,6 +203,33 @@ extension TVBezelPictureShape {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var tubes: [String: CGRect] = [:]
 
+    private nonisolated(unsafe) static var rims: [String: CGRect] = [:]
+
+    /// A uniform crop of the landscape scene. Center the visible reflection
+    /// surface, including asymmetric cabinets, without cutting off the picture.
+    public static func frontFrame(of bezel: TVBezel, canvas: CGSize, shape: TVBezelPictureShape,
+                                  display: CGSize) -> CGRect? {
+        guard display.width > display.height, display.height > 0, canvas.height > 0, canvas.width > 0,
+              let id = bezel.reflectionSurface else { return nil }
+        let fitted = shape.fitting(bezel: bezel, canvas: canvas)
+        let key = "\(bezel.id)|\(canvas.width)x\(canvas.height)|\(fitted.rawValue)"
+        let rim: CGRect
+        if let known = lock.withLock({ rims[key] }) {
+            rim = known
+        } else {
+            guard let art = try? TVBezelArtwork(bezel: bezel, canvas: canvas, shape: fitted),
+                  let rect = art.frame(ofNode: id), rect.contains(art.tubeRect), !rect.isEmpty else { return nil }
+            rim = rect
+            lock.withLock {
+                if rims.count >= 64 { rims.removeAll() }
+                rims[key] = rect
+            }
+        }
+        let scale = min(display.height / rim.height, display.width / rim.width)
+        return CGRect(x: display.width / 2 - rim.midX * scale, y: display.height / 2 - rim.midY * scale,
+                      width: canvas.width * scale, height: canvas.height * scale)
+    }
+
     /// A built-in TV's tube in `canvas` points. Lays the TV's skin document out the first
     /// time for each canvas; `nil` for a TV without one.
     public static func tubeRect(of bezel: TVBezel, canvas: CGSize = TVBezelArtwork.canvas,

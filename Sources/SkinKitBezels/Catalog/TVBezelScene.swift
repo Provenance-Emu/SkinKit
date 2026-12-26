@@ -84,18 +84,18 @@ public struct TVBezelScene: Sendable, Equatable {
     ///   - flatGlass: switch the glass's own curvature off.
     ///   - key: identifies this TV at this size (see `key(bezel:lightsRoom:flatGlass:scenePixelWidth:canvas:)`).
     ///   - canvas: the canvas to lay the TV out on (`TVBezelCanvas.size(display:seat:)`). A
-    ///     standalone preset ignores it. The presets place a centred tube only, so this is a
-    ///     landscape canvas: a portrait room is drawn the plain way (`TVBezelLayout`).
+    ///     standalone preset ignores it.
+    ///   - topInset: Safe area in canvas points, as supplied by TVBezelLayout.
     ///   - shape: the picture's shape (`TVBezelPictureShape(aspect:)`). For a wide picture a
     ///     TV with a widescreen form has a 16:9 tube, where the canvas is wide enough for it
     ///     (`TVBezelPictureShape.fitting(bezel:canvas:)`).
     ///   - hasPreset: whether the app's shader library has a preset id.
     public static func make(bezel: TVBezel, lightsRoom: Bool, flatGlass: Bool, scenePixelWidth: CGFloat, key: String,
                             canvas: CGSize = TVBezelArtwork.canvas, shape: TVBezelPictureShape = .standard,
-                            hasPreset: (String) -> Bool = BezelEnvironment.current.hasShaderPreset) -> TVBezelScene? {
+                            topInset: CGFloat = 0, hasPreset: (String) -> Bool = BezelEnvironment.current.hasShaderPreset) -> TVBezelScene? {
         let rendering = Rendering(roomLightPresetID: lightsRoom ? TVBezelShader.ambientID : nil, flatGlass: flatGlass, screenInput: .legacy)
         return make(bezel: bezel, scenePixelWidth: scenePixelWidth, key: key, canvas: canvas, shape: shape,
-                    rendering: rendering, hasPreset: hasPreset)
+                    topInset: topInset, rendering: rendering, hasPreset: hasPreset)
     }
 
     /// Prepares a scene for an explicit screen effect. Use the `flatGlass` overload for automatic mode.
@@ -107,11 +107,11 @@ public struct TVBezelScene: Sendable, Equatable {
     /// artwork fallback, or return `nil` if the preset's artwork cannot be separated.
     public static func make(bezel: TVBezel, screenEffect: TVBezelScreenEffect, roomLightPresetID: String? = nil, scenePixelWidth: CGFloat, key: String,
                             canvas: CGSize = TVBezelArtwork.canvas, shape: TVBezelPictureShape = .standard,
-                            hasPreset: (String) -> Bool = BezelEnvironment.current.hasShaderPreset) -> TVBezelScene? {
+                            topInset: CGFloat = 0, hasPreset: (String) -> Bool = BezelEnvironment.current.hasShaderPreset) -> TVBezelScene? {
         let rendering = Rendering(roomLightPresetID: roomLightPresetID, flatGlass: screenEffect != .builtin,
                                   screenInput: bezel.screenInput(for: screenEffect))
         return make(bezel: bezel, scenePixelWidth: scenePixelWidth, key: key, canvas: canvas, shape: shape,
-                    rendering: rendering, hasPreset: hasPreset)
+                    topInset: topInset, rendering: rendering, hasPreset: hasPreset)
     }
 
     private struct Rendering {
@@ -121,7 +121,7 @@ public struct TVBezelScene: Sendable, Equatable {
     }
 
     private static func make(bezel: TVBezel, scenePixelWidth: CGFloat, key: String,
-                             canvas: CGSize, shape: TVBezelPictureShape, rendering: Rendering,
+                             canvas: CGSize, shape: TVBezelPictureShape, topInset: CGFloat, rendering: Rendering,
                              hasPreset: (String) -> Bool) -> TVBezelScene? {
         if let presetID = bezel.presetID {
             let tubeHeightOverCanvasWidth: CGFloat = 0.378
@@ -136,7 +136,16 @@ public struct TVBezelScene: Sendable, Equatable {
                 values = artworkValues
             } else {
                 scenePresetID = presetID
-                values = [:]
+                // Some compiled standalone chains retain shader defaults (50% zoom,
+                // three thick bands) instead of the preset's 37.8% tube and slim rim.
+                // Restore only the checked cabinets, leaving their screen passes intact.
+                if var frame = TVBezelCatalog.standaloneArtworkValues(for: presetID) {
+                    frame.merge(TVBezelShader.geometryValues(tubeAspect: 4.0 / 3.0,
+                                                            tubeHeightOverSceneWidth: tubeHeightOverCanvasWidth)) { _, geometry in geometry }
+                    values = frame
+                } else {
+                    values = [:]
+                }
             }
             guard hasPreset(scenePresetID) else { return nil }
             // The standalone presets and their artwork fallback place a centred 4:3 tube at 37.8% of the scene width.
@@ -158,7 +167,7 @@ public struct TVBezelScene: Sendable, Equatable {
         do {
             // A canvas too narrow for the wide tube keeps the 4:3 one.
             artwork = try TVBezelArtwork(bezel: bezel, canvas: canvas,
-                                         shape: shape.fitting(bezel: bezel, canvas: canvas))
+                                         shape: shape.fitting(bezel: bezel, canvas: canvas), topInset: topInset)
         } catch {
             BezelLog.error("TV bezels: artwork of '\(bezel.id)' is unusable: \(error)")
             return nil
@@ -169,6 +178,11 @@ public struct TVBezelScene: Sendable, Equatable {
         }
         var values = TVBezelShader.values(frame: bezel.frame, tubeAspect: artwork.tubeAspect,
                                           tubeHeightOverSceneWidth: artwork.tubeHeightOverCanvasWidth, lightsRoom: ambient == TVBezelShader.ambientID)
+        // uBorder subtracts the frame offset after scaling into tube coordinates.
+        // Portrait documents place the tube above center to leave space for controls.
+        let tube = artwork.tubeRect
+        values["fr_center_x"] = Float(100 * (tube.midX - canvas.width / 2) / tube.width)
+        values["fr_center_y"] = Float(100 * (tube.midY - canvas.height / 2) / tube.height)
         if rendering.flatGlass {
             values[TVBezelShader.glassCurvatureName] = 0
         }
@@ -179,7 +193,7 @@ public struct TVBezelScene: Sendable, Equatable {
             }
             values.merge(surface) { _, resolved in resolved }
         }
-        return TVBezelScene(key: key, tubeRect: artwork.tubeRect, presetID: presetID, values: values, borderPNG: png,
+        return TVBezelScene(key: topInset > 0 ? key + "|inset=\(topInset)" : key, tubeRect: artwork.tubeRect, presetID: presetID, values: values, borderPNG: png,
                             canvas: canvas, screenInput: rendering.screenInput)
     }
 }
