@@ -114,9 +114,14 @@ public struct TVBezelArtwork {
         let short = min(surface.width, surface.height)
         let radius = shape.cornerRadius?.resolve(along: short, unit: resolution.unit) ?? 0
         let normalizedRadius = 2 * radius / min(tubeRect.width, tubeRect.height) / min(width, height)
+        // uBorder returns the artwork wherever the outer mask is less than 1.
+        // Its smoothstep reaches 1 one SMTH inside OUT_BZ (in [-1, 1] tube
+        // coordinates). Keep that guard band outside the authored contour so
+        // the middle reflection reaches the rim even on a thin bezel.
+        let outerGuard: Float = 0.004
         return [
             "bz_inner_bezel_x": 0, "bz_inner_bezel_y": 0,
-            "bz_outer_bezel_x": 0, "bz_outer_bezel_y": 0,
+            "bz_outer_bezel_x": outerGuard, "bz_outer_bezel_y": outerGuard,
             "bz_middle_bezel_x": Float(width - 1), "bz_middle_bezel_y": Float(height - 1),
             "bz_center_x": Float(100 * (surface.midX - tubeRect.midX) / tubeRect.width),
             "bz_center_y": Float(100 * (surface.midY - tubeRect.midY) / tubeRect.height),
