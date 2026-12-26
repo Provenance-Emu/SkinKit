@@ -314,6 +314,7 @@ private struct ConsoleFinish: ViewModifier {
                                            bottomTrailingRadius: radius, topTrailingRadius: tight)
         let line = style == .atomicviolet ? (scheme == .dark ? Color.yellow : style.accent) : style == .afterglow ? style.danger : ink
         let bevel = style.desktopBevel || style == .workbench || style == .walnut76
+        let raised = !flat && !bevel && !style.list && contrast != .increased && !selected && key != .tab
         let quietTab = key == .tab && !selected && !hot
         let colors = paint.map(style.hex)
         content.foregroundStyle(ink)
@@ -321,7 +322,10 @@ private struct ConsoleFinish: ViewModifier {
                 if !quietTab {
                     shape.fill(LinearGradient(colors: flat || contrast == .increased ? [colors[colors.count / 2]] : colors,
                                               startPoint: .top, endPoint: .bottom))
-                        .shadow(color: .black.opacity(bevel ? 0.55 : 0.22), radius: bevel ? 0 : 1, y: bevel ? 2 : 1)
+                        .shadow(color: .white.opacity(raised ? (scheme == .dark ? 0.16 : 0.68) : 0),
+                                radius: 2, x: -2, y: -2)
+                        .shadow(color: .black.opacity(bevel ? 0.55 : 0.24),
+                                radius: raised ? 3 : (bevel ? 0 : 1), x: raised ? 2 : 0, y: raised ? 3 : 1)
                         .overlay {
                             if !flat && (gel || (style == .aqua && !companion)) && contrast != .increased {
                                 GeometryReader { proxy in
