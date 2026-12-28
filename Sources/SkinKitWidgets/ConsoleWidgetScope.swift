@@ -40,7 +40,7 @@ private struct AppConsoleScope: ViewModifier {
     let style: ConsoleStyle?
     @AppStorage(ConsoleWidgetScope.defaultsKey) private var scope = ConsoleWidgetScope.pause
     func body(content: Content) -> some View {
-        content.environment(\.appConsoleStyle, scope.appStyle(style))
+        content.consoleNavigationBars().environment(\.appConsoleStyle, scope.appStyle(style))
     }
 }
 
