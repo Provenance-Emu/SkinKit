@@ -116,12 +116,34 @@ public struct ConsoleSearchField<Field: View>: View {
         .foregroundStyle(style.ink)
         .padding(.leading, 14).padding(.trailing, text.isEmpty ? 14 : 2)
         .frame(minHeight: 44)
-        .background {
-            let shape = RoundedRectangle(cornerRadius: style == .bubble2000 ? 24 : 10, style: .continuous)
-            shape.fill(style.adaptive(4))
-                .overlay { shape.strokeBorder(style.accent.opacity(0.55)) }
-                .overlay { shape.strokeBorder(.black.opacity(0.24), lineWidth: 3).blur(radius: 2).offset(y: 2).clipShape(shape) }
-                .allowsHitTesting(false)
+        .background { ConsoleSearchWell(style: style) }
+    }
+}
+
+private struct ConsoleSearchWell: View {
+    let style: ConsoleStyle
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: style.desktopBevel || style == .workbench ? 2 : 22, style: .continuous)
+        shape.fill(style.adaptive(4))
+            .overlay { shape.strokeBorder(.white.opacity(0.75), lineWidth: 2).offset(y: 1).clipShape(shape) }
+            .overlay { shape.strokeBorder(style.accent.opacity(0.72)) }
+            .overlay { shape.strokeBorder(.black.opacity(0.24), lineWidth: 3).blur(radius: 2).offset(y: 2).clipShape(shape) }
+            .allowsHitTesting(false)
+    }
+}
+
+extension View {
+    /// Keep the library's existing field, filter menu, focus and clear behavior.
+    public func consoleSearchSurface() -> some View {
+        modifier(ConsoleSearchSurface())
+    }
+}
+
+private struct ConsoleSearchSurface: ViewModifier {
+    @Environment(\.appConsoleStyle) private var style
+    func body(content: Content) -> some View {
+        content.background {
+            if let style { ConsoleSearchWell(style: style) }
         }
     }
 }

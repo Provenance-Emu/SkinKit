@@ -1,0 +1,124 @@
+import SwiftUI
+
+private struct ConsoleRim: View {
+    let style: ConsoleStyle
+    let radius: CGFloat
+    var body: some View {
+        let edge = RoundedRectangle(cornerRadius: style.desktopBevel || style == .workbench ? 2 : radius, style: .continuous)
+        ZStack {
+            edge.strokeBorder(style.accent.opacity(0.68), lineWidth: 1)
+            edge.inset(by: 1).strokeBorder(
+                LinearGradient(colors: [.white.opacity(0.86), .white.opacity(0.24), .black.opacity(0.27)],
+                               startPoint: .top, endPoint: .bottom), lineWidth: 2)
+            edge.inset(by: 3).strokeBorder(style.ink.opacity(0.18))
+        }.allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
+private struct ConsoleScreenFrame: ViewModifier {
+    let name: String
+    @Environment(\.appConsoleStyle) private var style
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if let style {
+            VStack(spacing: 0) {
+                ConsoleBelt(style, name: name)
+                content.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .padding(4)
+            .background { ConsoleHousing(style).allowsHitTesting(false) }
+            .clipShape(RoundedRectangle(cornerRadius: style.desktopBevel || style == .workbench ? 2 : 22, style: .continuous))
+            .overlay { ConsoleRim(style: style, radius: 22) }
+            .padding(.horizontal, 5)
+            .padding(.vertical, 3)
+        } else { content }
+    }
+}
+
+private struct ConsoleSectionLabel: ViewModifier {
+    @Environment(\.appConsoleStyle) private var style
+    @ViewBuilder func body(content: Content) -> some View {
+        if let style {
+            HStack(spacing: 9) {
+                content.font(.system(.caption, design: style.type, weight: .heavy))
+                    .textCase(.uppercase).tracking(1.35).foregroundStyle(style.ink)
+                    .fixedSize(horizontal: false, vertical: true).layoutPriority(1)
+                Rectangle().fill(style.ink.opacity(0.26)).frame(height: 1)
+                    .shadow(color: .white.opacity(0.65), radius: 0, y: 1)
+                    .accessibilityHidden(true)
+            }.padding(.vertical, 4).accessibilityAddTraits(.isHeader)
+        } else { content }
+    }
+}
+
+private struct ConsoleTool: ViewModifier {
+    @Environment(\.appConsoleStyle) private var style
+    @ViewBuilder func body(content: Content) -> some View {
+        if let style {
+            content.font(.subheadline.weight(.semibold))
+                .padding(.horizontal, 12).frame(minWidth: 40, minHeight: 34)
+                .consoleKey(.secondary, style: style)
+                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+        } else { content }
+    }
+}
+
+struct ConsoleLibraryFace: ViewModifier {
+    let style: ConsoleStyle
+    let focused: Bool
+    func body(content: Content) -> some View {
+        content.padding(7).foregroundStyle(style.ink)
+            .consoleKey(.action, style: style, focused: focused)
+            .overlay { ConsoleRim(style: style, radius: 16) }
+            .shadow(color: .black.opacity(0.17), radius: 2, y: 2)
+    }
+}
+
+extension View {
+    public func consoleScreen(_ name: String) -> some View { modifier(ConsoleScreenFrame(name: name)) }
+    public func consoleSectionLabel() -> some View { modifier(ConsoleSectionLabel()) }
+    public func consoleToolLabel() -> some View { modifier(ConsoleTool()) }
+}
+
+#if os(iOS)
+private struct ConsoleSearch: ViewModifier {
+    @Environment(\.appConsoleStyle) private var style
+    @Binding var text: String
+    let prompt: String
+    @ViewBuilder func body(content: Content) -> some View {
+        if let style {
+            VStack(spacing: 0) {
+                ConsoleSearchField(style, text: $text) {
+                    TextField(prompt, text: $text).autocorrectionDisabled()
+                        .textInputAutocapitalization(.never).submitLabel(.search)
+                }.padding(8)
+                content
+            }
+        } else {
+            content.searchable(text: $text, prompt: prompt)
+        }
+    }
+}
+extension View {
+    public func consoleSearchable(text: Binding<String>, prompt: String) -> some View {
+        modifier(ConsoleSearch(text: text, prompt: prompt))
+    }
+}
+#endif
+
+/// A custom key supplies its own material. Let the system group native buttons
+/// as usual when using General or Pause-only controls.
+extension ToolbarContent {
+    @ToolbarContentBuilder
+    public func consoleToolGroup(_ style: ConsoleStyle?) -> some ToolbarContent {
+        #if os(iOS) && compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            self.sharedBackgroundVisibility(style == nil ? .automatic : .hidden)
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
+    }
+}

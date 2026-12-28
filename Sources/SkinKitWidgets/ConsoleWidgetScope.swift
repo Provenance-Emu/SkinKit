@@ -57,8 +57,7 @@ private struct AppConsoleFace: ViewModifier {
         if let style {
             switch role {
             case .card:
-                content.padding(6).foregroundStyle(style.ink)
-                    .consoleKey(.action, style: style, focused: focused)
+                content.modifier(ConsoleLibraryFace(style: style, focused: focused))
             case .row:
                 content.padding(.horizontal, 10).padding(.vertical, 6)
                     .consoleSettingsGroup(style)
