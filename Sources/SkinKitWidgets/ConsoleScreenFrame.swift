@@ -1,6 +1,6 @@
 import SwiftUI
 
-private struct ConsoleRim: View {
+struct ConsoleRim: View {
     let style: ConsoleStyle
     let radius: CGFloat
     var body: some View {

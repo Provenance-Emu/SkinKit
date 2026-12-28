@@ -63,3 +63,36 @@ extension ConsoleChromeTests {
         XCTAssertEqual(image.height, 20)
     }
 }
+
+extension ConsoleChromeTests {
+    @MainActor
+    func testLibraryDockKeepsHostFallbackAndMinimumHitTarget() throws {
+        for style in [nil] + ConsoleStyle.allCases.map(Optional.some) {
+            let label = Text("All").font(.caption)
+                .consoleDockItem(style, selected: true) { $0.frame(width: 75, height: 30) }
+                .consoleDock(style) { $0 }
+            let image = try XCTUnwrap(ImageRenderer(content: label).cgImage)
+            if style != nil {
+                XCTAssertGreaterThanOrEqual(image.height, 44)
+                XCTAssertGreaterThanOrEqual(image.width, 44)
+            } else {
+                XCTAssertEqual(image.height, 30)
+                XCTAssertEqual(image.width, 75)
+            }
+        }
+    }
+
+    @MainActor
+    func testGameTitlesReserveTwoLinesAndGrowForLongNames() throws {
+        func height(_ title: String, _ size: DynamicTypeSize) throws -> Int {
+            let label = Text(title).font(.caption).consoleGameTitle()
+                .frame(width: 110).environment(\.dynamicTypeSize, size)
+            return try XCTUnwrap(ImageRenderer(content: label).cgImage).height
+        }
+        for size in [DynamicTypeSize.large, .accessibility2] {
+            let short = try height("Arc", size)
+            XCTAssertEqual(short, try height("Arc\nII", size))
+            XCTAssertGreaterThan(try height("The collected adventures of a very long game title on a narrow shelf", size), short)
+        }
+    }
+}

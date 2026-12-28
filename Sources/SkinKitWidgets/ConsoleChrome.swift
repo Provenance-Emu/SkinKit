@@ -73,8 +73,24 @@ private final class BarTheme {
             apply = { [weak nav] style in
                 func themed(_ base: UINavigationBarAppearance) -> UINavigationBarAppearance {
                     let value = base.copy()
+                    value.backgroundEffect = nil
+                    value.backgroundImage = nil
                     value.backgroundColor = UIColor(style.adaptive(2))
-                    value.shadowColor = UIColor(style.ink.opacity(0.2))
+                    let design: UIFontDescriptor.SystemDesign
+                    switch style.type {
+                    case .rounded: design = .rounded
+                    case .monospaced: design = .monospaced
+                    case .serif: design = .serif
+                    default: design = .default
+                    }
+                    for (key, textStyle) in [(\UINavigationBarAppearance.titleTextAttributes, UIFont.TextStyle.headline),
+                                             (\UINavigationBarAppearance.largeTitleTextAttributes, .largeTitle)] {
+                        let font = UIFont.preferredFont(forTextStyle: textStyle)
+                        if let descriptor = font.fontDescriptor.withDesign(design)?.withSymbolicTraits(.traitBold) {
+                            value[keyPath: key][.font] = UIFont(descriptor: descriptor, size: 0)
+                        }
+                    }
+                    value.shadowColor = UIColor(style.accent.opacity(0.45))
                     value.titleTextAttributes[.foregroundColor] = UIColor(style.ink)
                     value.largeTitleTextAttributes[.foregroundColor] = UIColor(style.ink)
                     return value
@@ -84,6 +100,31 @@ private final class BarTheme {
                 nav?.compactAppearance = themed(compact ?? standard)
                 nav?.compactScrollEdgeAppearance = themed(compactEdge ?? compact ?? standard)
                 nav?.tintColor = UIColor(style.accent)
+            }
+        } else if let toolbar = bar as? UIToolbar {
+            let standard = toolbar.standardAppearance, edge = toolbar.scrollEdgeAppearance
+            let compact = toolbar.compactAppearance, compactEdge = toolbar.compactScrollEdgeAppearance
+            restore = { [weak toolbar] in
+                toolbar?.standardAppearance = standard
+                toolbar?.scrollEdgeAppearance = edge
+                toolbar?.compactAppearance = compact
+                toolbar?.compactScrollEdgeAppearance = compactEdge
+                toolbar?.tintColor = tint
+            }
+            apply = { [weak toolbar] style in
+                func themed(_ base: UIToolbarAppearance) -> UIToolbarAppearance {
+                    let value = base.copy()
+                    value.backgroundEffect = nil
+                    value.backgroundImage = nil
+                    value.backgroundColor = UIColor(style.adaptive(2))
+                    value.shadowColor = UIColor(style.accent.opacity(0.45))
+                    return value
+                }
+                toolbar?.standardAppearance = themed(standard)
+                toolbar?.scrollEdgeAppearance = themed(edge ?? standard)
+                toolbar?.compactAppearance = themed(compact ?? standard)
+                toolbar?.compactScrollEdgeAppearance = themed(compactEdge ?? compact ?? standard)
+                toolbar?.tintColor = UIColor(style.accent)
             }
         } else if let tab = bar as? UITabBar {
             let standard = tab.standardAppearance, edge = tab.scrollEdgeAppearance
@@ -97,6 +138,9 @@ private final class BarTheme {
             apply = { [weak tab] style in
                 let value = standard.copy()
                 value.backgroundColor = UIColor(style.adaptive(2))
+                value.backgroundEffect = nil
+                value.backgroundImage = nil
+                value.shadowColor = UIColor(style.accent.opacity(0.45))
                 tab?.standardAppearance = value
                 tab?.scrollEdgeAppearance = value
                 tab?.unselectedItemTintColor = UIColor(style.ink.opacity(0.75))
