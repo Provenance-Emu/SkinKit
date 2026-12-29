@@ -14,7 +14,12 @@ struct ReflectionSurfaceTests {
             let frame = try #require(TVBezelPlainArtwork.frontFrame(of: bezel, canvas: canvas, shape: shape, display: display))
             let art = try TVBezelArtwork(bezel: bezel, canvas: canvas, shape: shape.fitting(bezel: bezel, canvas: canvas))
             let surface = try #require(art.frame(ofNode: bezel.reflectionSurface ?? ""))
+            let actual = try #require(TVBezelLayout(bezel: bezel, container: display,
+                                                     pictureAspect: shape == .wide ? CGSize(width: 16, height: 9) : CGSize(width: 4, height: 3),
+                                                     seat: .front))
+            #expect(actual.artworkFrame == frame)
             let scale = frame.height / canvas.height
+            #expect(abs(actual.screenFrame.midY - (frame.minY + art.tubeRect.midY * scale)) < 0.001)
             #expect(abs(frame.minY + surface.minY * scale) < 0.001)
             #expect(abs(frame.minY + surface.maxY * scale - display.height) < 0.001)
         }
@@ -22,8 +27,14 @@ struct ReflectionSurfaceTests {
         let layout = try #require(TVBezelLayout(bezel: bezel, container: phone, pictureAspect: CGSize(width: 4, height: 3),
                                                seat: .front, safeAreaTop: 62))
         let portrait = try #require(layout.canvas)
+        let key = TVBezelScene.key(bezel: bezel, lightsRoom: false, flatGlass: false, scenePixelWidth: 200,
+                                    canvas: portrait, topInset: layout.canvasTopInset)
+        #expect(key != TVBezelScene.key(bezel: bezel, lightsRoom: false, flatGlass: false, scenePixelWidth: 200, canvas: portrait))
+        #expect(TVBezelScene.key(bezel: bezel, screenEffect: .builtin, scenePixelWidth: 200, canvas: portrait) !=
+                TVBezelScene.key(bezel: bezel, screenEffect: .builtin, scenePixelWidth: 200, canvas: portrait, topInset: layout.canvasTopInset))
         let scene = try #require(TVBezelScene.make(bezel: bezel, lightsRoom: false, flatGlass: false, scenePixelWidth: 200,
-                                                   key: id, canvas: portrait, topInset: layout.canvasTopInset, hasPreset: { _ in true }))
+                                                   key: key, canvas: portrait, topInset: layout.canvasTopInset, hasPreset: { _ in true }))
+        #expect(scene.key == key)
         let offset = try #require(scene.values["fr_center_y"])
         let center = portrait.height / 2 + CGFloat(offset) * scene.tubeRect.height / 100
         #expect(abs(center * phone.width / portrait.width - layout.screenFrame.midY) < 0.001)

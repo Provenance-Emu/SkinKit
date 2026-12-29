@@ -131,7 +131,10 @@ public struct TVBezelLayout: Equatable, Sendable {
         // A canvas made for this container has its proportions, so the fit is the container.
         let fills = portraitCanvas != nil || (seat != nil && TVBezelCanvas.fitsDisplay(container))
         let room = covered.map { CGRect(x: 0, y: -$0.lift, width: display.width, height: display.height + $0.lift) } ?? bounds
-        let frame = fills ? room : Self.placed(aspect: artworkCanvas, in: bounds, safeAreaTop: safeAreaTop)
+        let front = seat == .front && portraitCanvas == nil
+            ? TVBezelPlainArtwork.frontFrame(of: bezel, canvas: artworkCanvas, shape: pictureShape, display: container)
+            : nil
+        let frame = front ?? (fills ? room : Self.placed(aspect: artworkCanvas, in: bounds, safeAreaTop: safeAreaTop))
         artworkOverflow = covered != nil ? obscured : 0
         canvasTopInset = topInset
         let scale = frame.width / artworkCanvas.width
@@ -212,19 +215,24 @@ extension TVBezelPictureShape {
         guard display.width > display.height, display.height > 0, canvas.height > 0, canvas.width > 0,
               let id = bezel.reflectionSurface else { return nil }
         let fitted = shape.fitting(bezel: bezel, canvas: canvas)
-        let key = "\(bezel.id)|\(canvas.width)x\(canvas.height)|\(fitted.rawValue)"
+        let key = "\(bezel.id)|\(id)|\(canvas.width)x\(canvas.height)|\(fitted.rawValue)"
         let rim: CGRect
         if let known = lock.withLock({ rims[key] }) {
             rim = known
         } else {
-            guard let art = try? TVBezelArtwork(bezel: bezel, canvas: canvas, shape: fitted),
-                  let rect = art.frame(ofNode: id), rect.contains(art.tubeRect), !rect.isEmpty else { return nil }
-            rim = rect
+            // Cache an invalid or absent rim too, so falling back doesn't rebuild the scene every frame.
+            if let art = try? TVBezelArtwork(bezel: bezel, canvas: canvas, shape: fitted),
+               let rect = art.frame(ofNode: id), rect.contains(art.tubeRect) {
+                rim = rect
+            } else {
+                rim = .null
+            }
             lock.withLock {
                 if rims.count >= 64 { rims.removeAll() }
-                rims[key] = rect
+                rims[key] = rim
             }
         }
+        guard !rim.isEmpty else { return nil }
         let scale = min(display.height / rim.height, display.width / rim.width)
         return CGRect(x: display.width / 2 - rim.midX * scale, y: display.height / 2 - rim.midY * scale,
                       width: canvas.width * scale, height: canvas.height * scale)

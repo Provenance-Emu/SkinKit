@@ -85,13 +85,14 @@ public struct BezelSwitcherStrip: View {
                     }
                     if supportsRoomLight {
                         Button { model.lightsRoom.toggle() } label: {
+                            if showsControllerHints { Image(systemName: "x.circle") }
                             Label("Room light", systemImage: model.lightsRoom ? "lightbulb.fill" : "lightbulb")
                                 .foregroundStyle(model.lightsRoom ? Color.accentColor : .secondary)
                                 .frame(minHeight: 44).padding(.horizontal, 8)
                         }
                         .accessibilityValue(model.lightsRoom ? Text("On") : Text("Off"))
                     }
-                    if let processing, let disabled {
+                    if model.selection.group != .more, let processing, let disabled {
                         BezelProcessingControls(status: processing, disabled: disabled).effectButtons
                     }
                 }
@@ -163,15 +164,17 @@ public struct BezelSwitcherStrip: View {
     private var header: some View {
         HStack(spacing: 8) {
             Button(action: onCancel) {
-                Image(systemName: "xmark").frame(width: 44, height: 44)
+                Image(systemName: showsControllerHints ? "b.circle" : "xmark").frame(width: 44, height: 44)
             }.foregroundStyle(.primary).accessibilityLabel("Cancel")
             VStack(alignment: .leading, spacing: 1) {
                 Text(name(model.selection)).font(.headline)
-                if isLoading {
+                if model.selection.group == .more {
+                    EmptyView()
+                } else if isLoading {
                     Text("Loading preview…")
                 } else if model.selection.group == .shaderPresets, disabled?.wrappedValue.contains(.screenEffects) == true {
                     Text("Frame only · Screen effects off")
-                } else if let processing, let disabled {
+                } else if model.selection.group != .more, let processing, let disabled {
                     Text(BezelProcessingControls(status: processing, disabled: disabled).rendererName)
                 }
             }
@@ -184,6 +187,7 @@ public struct BezelSwitcherStrip: View {
                         Text("This game only").tag(true)
                     }
                 } label: {
+                    if showsControllerHints { Image(systemName: "y.circle") }
                     ViewThatFits(in: .horizontal) {
                         Label(model.thisGameOnly ? "This game" : "All games", systemImage: model.thisGameOnly ? "gamecontroller" : "square.stack")
                             .fixedSize()
@@ -195,7 +199,10 @@ public struct BezelSwitcherStrip: View {
                 .accessibilityValue(model.thisGameOnly ? Text("This game") : Text("All games"))
             }
             Button(action: model.selection.group == .more ? onMore : onKeep) {
-                Text(model.selection.group == .more ? "Library" : "Apply").fixedSize()
+                HStack(spacing: 4) {
+                    if showsControllerHints { Image(systemName: "a.circle") }
+                    Text(model.selection.group == .more ? "Library" : "Apply").fixedSize()
+                }
             }
             .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).frame(minHeight: 44)
             .tint(.indigo)
@@ -372,8 +379,8 @@ public struct BezelSwitcherHost: View {
     /// nothing may preview or close again in it.
     @State private var isClosed = false
 
-    /// How long a selection must rest before the game behind is redrawn in it, so holding a
-    /// direction does not load every TV passed over.
+    /// Preview single taps immediately, but wait for repeated pad/focus moves to settle.
+    @State private var previousChoice: (id: String, time: ContinuousClock.Instant)?
     /// How often the loading mark and the "can a TV still show" check are refreshed.
     private static let pollInterval: TimeInterval = 0.25
 
@@ -423,8 +430,15 @@ public struct BezelSwitcherHost: View {
                            onKeep: keep,
                            onCancel: cancel,
                            onMore: more)
-            .onChange(of: PreviewKey(id: model.selection.id, lightsRoom: model.lightsRoom, disabled: effects.disabled), initial: true) { _, _ in
+            .task(id: PreviewKey(id: model.selection.id, lightsRoom: model.lightsRoom, disabled: effects.disabled)) {
                 guard !isClosed, model.selection.group != .more else { return }
+                let now = ContinuousClock.now
+                let previous = previousChoice
+                previousChoice = (model.selection.id, now)
+                if let previous, previous.id != model.selection.id, previous.time.duration(to: now) < .milliseconds(150) {
+                    do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+                }
+                guard !Task.isCancelled, !isClosed else { return }
                 var preview = BezelPreview(choice: model.selection.id, lightsRoom: model.lightsRoom)
                 if provider != nil { preview.disabledEffects = effects.disabled }
                 session.bezelPreview = preview
