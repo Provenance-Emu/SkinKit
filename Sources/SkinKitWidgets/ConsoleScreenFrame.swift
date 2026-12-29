@@ -19,19 +19,24 @@ private struct ConsoleScreenFrame: ViewModifier {
     let name: String
     @Environment(\.appConsoleStyle) private var style
 
-    @ViewBuilder func body(content: Content) -> some View {
-        if let style {
-            VStack(spacing: 0) {
-                ConsoleBelt(style, name: name)
-                content.frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            .padding(4)
-            .background { ConsoleHousing(style).allowsHitTesting(false) }
-            .clipShape(RoundedRectangle(cornerRadius: style.desktopBevel || style == .workbench ? 2 : 22, style: .continuous))
-            .overlay { ConsoleRim(style: style, radius: 22) }
-            .padding(.horizontal, 5)
-            .padding(.vertical, 3)
-        } else { content }
+    func body(content: Content) -> some View {
+        // Scope changes must leave the destination (and its navigation state) in the same slot.
+        let active = style != nil
+        let radius: CGFloat = style.map { $0.desktopBevel || $0 == .workbench ? 2 : 22 } ?? 0
+        return VStack(spacing: 0) {
+            if let style { ConsoleBelt(style, name: name) }
+            content.frame(maxWidth: active ? .infinity : nil, maxHeight: active ? .infinity : nil)
+        }
+        .padding(active ? 4 : 0)
+        .background {
+            if let style { ConsoleHousing(style).allowsHitTesting(false) }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        .overlay {
+            if let style { ConsoleRim(style: style, radius: 22) }
+        }
+        .padding(.horizontal, active ? 5 : 0)
+        .padding(.vertical, active ? 3 : 0)
     }
 }
 

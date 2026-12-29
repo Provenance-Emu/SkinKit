@@ -31,6 +31,8 @@ public enum ConsoleStyle: String, CaseIterable, Sendable {
 
     public var dark: Bool { [.afterglow, .walnut76, .studiorgb, .atomicviolet, .woodgrain, .starship].contains(self) }
     public var ink: Color { adaptive(0) }
+    /// The control surface paired with ink, including in native text entry fields.
+    public var fieldBackground: Color { adaptive(4) }
     public var accent: Color { adaptive(1) }
     public var danger: Color { adaptive(8) }
     var darkPrimary: Bool { [.workbench, .aquagt, .bubble2000, .win31, .win98, .nextstep, .platinum].contains(self) }

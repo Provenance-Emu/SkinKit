@@ -112,3 +112,32 @@ extension ConsoleChromeTests {
         }
     }
 }
+
+#if os(iOS)
+import UIKit
+
+extension ConsoleChromeTests {
+    @MainActor
+    func testSharedTabBarRestoresRemainingStyleAndKeepsScrollEdgeLayout() {
+        let bar = UITabBar()
+        let first = UIView(), second = UIView()
+        let standard = UITabBarAppearance(), edge = UITabBarAppearance()
+        standard.stackedItemSpacing = 8
+        edge.stackedItemSpacing = 28
+        bar.standardAppearance = standard
+        bar.scrollEdgeAppearance = edge
+        let original = bar.tintColor
+        BarTheme.attach(bar, owner: ObjectIdentifier(first), style: .walnut76)
+        let firstColor = bar.tintColor
+        BarTheme.attach(bar, owner: ObjectIdentifier(second), style: .workbench)
+        XCTAssertNotEqual(bar.tintColor, firstColor)
+        XCTAssertEqual(bar.standardAppearance.stackedItemSpacing, 8)
+        XCTAssertEqual(bar.scrollEdgeAppearance?.stackedItemSpacing, 28)
+        BarTheme.detach(bar, owner: ObjectIdentifier(second))
+        XCTAssertEqual(bar.tintColor, firstColor)
+        BarTheme.detach(bar, owner: ObjectIdentifier(first))
+        XCTAssertEqual(bar.tintColor, original)
+        XCTAssertEqual(bar.scrollEdgeAppearance?.stackedItemSpacing, 28)
+    }
+}
+#endif

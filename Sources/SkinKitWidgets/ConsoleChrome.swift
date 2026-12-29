@@ -51,9 +51,10 @@ import UIKit
 /// A bar can be shared by multiple visible hosts (for example a split view).
 /// Restore the host's appearances after the last interested view leaves.
 @MainActor
-private final class BarTheme {
+final class BarTheme {
     private static let themes = NSMapTable<UIView, BarTheme>.weakToStrongObjects()
-    private var owners = Set<ObjectIdentifier>()
+    private var owners: [(id: ObjectIdentifier, style: ConsoleStyle)] = []
+    private var sizeRegistration: (any UITraitChangeRegistration)?
     private let restore: () -> Void
     private let apply: (ConsoleStyle) -> Void
     private var current: ConsoleStyle?
@@ -71,7 +72,7 @@ private final class BarTheme {
                 nav?.tintColor = tint
             }
             apply = { [weak nav] style in
-                func themed(_ base: UINavigationBarAppearance) -> UINavigationBarAppearance {
+                @MainActor func themed(_ base: UINavigationBarAppearance) -> UINavigationBarAppearance {
                     let value = base.copy()
                     value.backgroundEffect = nil
                     value.backgroundImage = nil
@@ -85,7 +86,7 @@ private final class BarTheme {
                     }
                     for (key, textStyle) in [(\UINavigationBarAppearance.titleTextAttributes, UIFont.TextStyle.headline),
                                              (\UINavigationBarAppearance.largeTitleTextAttributes, .largeTitle)] {
-                        let font = UIFont.preferredFont(forTextStyle: textStyle)
+                        let font = UIFont.preferredFont(forTextStyle: textStyle, compatibleWith: nav?.traitCollection)
                         if let descriptor = font.fontDescriptor.withDesign(design)?.withSymbolicTraits(.traitBold) {
                             value[keyPath: key][.font] = UIFont(descriptor: descriptor, size: 0)
                         }
@@ -101,6 +102,11 @@ private final class BarTheme {
                 nav?.compactScrollEdgeAppearance = themed(compactEdge ?? compact ?? standard)
                 nav?.tintColor = UIColor(style.accent)
             }
+            sizeRegistration = nav.registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) {
+                [weak self] (_: UINavigationBar, _: UITraitCollection) in
+                guard let self, let style = self.current else { return }
+                self.apply(style)
+            }
         } else if let toolbar = bar as? UIToolbar {
             let standard = toolbar.standardAppearance, edge = toolbar.scrollEdgeAppearance
             let compact = toolbar.compactAppearance, compactEdge = toolbar.compactScrollEdgeAppearance
@@ -112,7 +118,7 @@ private final class BarTheme {
                 toolbar?.tintColor = tint
             }
             apply = { [weak toolbar] style in
-                func themed(_ base: UIToolbarAppearance) -> UIToolbarAppearance {
+                @MainActor func themed(_ base: UIToolbarAppearance) -> UIToolbarAppearance {
                     let value = base.copy()
                     value.backgroundEffect = nil
                     value.backgroundImage = nil
@@ -136,13 +142,16 @@ private final class BarTheme {
                 tab?.tintColor = tint
             }
             apply = { [weak tab] style in
-                let value = standard.copy()
-                value.backgroundColor = UIColor(style.adaptive(2))
-                value.backgroundEffect = nil
-                value.backgroundImage = nil
-                value.shadowColor = UIColor(style.accent.opacity(0.45))
-                tab?.standardAppearance = value
-                tab?.scrollEdgeAppearance = value
+                @MainActor func themed(_ base: UITabBarAppearance) -> UITabBarAppearance {
+                    let value = base.copy()
+                    value.backgroundColor = UIColor(style.adaptive(2))
+                    value.backgroundEffect = nil
+                    value.backgroundImage = nil
+                    value.shadowColor = UIColor(style.accent.opacity(0.45))
+                    return value
+                }
+                tab?.standardAppearance = themed(standard)
+                tab?.scrollEdgeAppearance = themed(edge ?? standard)
                 tab?.unselectedItemTintColor = UIColor(style.ink.opacity(0.75))
                 tab?.tintColor = UIColor(style.accent)
             }
@@ -155,18 +164,29 @@ private final class BarTheme {
     static func attach(_ view: UIView, owner: ObjectIdentifier, style: ConsoleStyle) {
         let theme = themes.object(forKey: view) ?? BarTheme(view)
         themes.setObject(theme, forKey: view)
-        theme.owners.insert(owner)
-        guard theme.current != style else { return }
-        theme.current = style
-        theme.apply(style)
+        if let index = theme.owners.firstIndex(where: { $0.id == owner }) {
+            theme.owners[index].style = style
+        } else {
+            theme.owners.append((owner, style))
+        }
+        theme.refresh()
+    }
+
+    private func refresh() {
+        guard let style = owners.last?.style, current != style else { return }
+        current = style
+        apply(style)
     }
 
     static func detach(_ view: UIView, owner: ObjectIdentifier) {
         guard let theme = themes.object(forKey: view) else { return }
-        theme.owners.remove(owner)
+        theme.owners.removeAll { $0.id == owner }
         if theme.owners.isEmpty {
+            if let registration = theme.sizeRegistration { view.unregisterForTraitChanges(registration) }
             themes.removeObject(forKey: view)
             theme.restore()
+        } else {
+            theme.refresh()
         }
     }
 }
