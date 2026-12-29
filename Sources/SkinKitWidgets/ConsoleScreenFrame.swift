@@ -23,15 +23,25 @@ private struct ConsoleScreenFrame: ViewModifier {
         // Scope changes must leave the destination (and its navigation state) in the same slot.
         let active = style != nil
         let radius: CGFloat = style.map { $0.desktopBevel || $0 == .workbench ? 2 : 22 } ?? 0
+        let inset: CGFloat = active ? 4 : 0
+        let innerRadius = max(0, radius - inset)
         return VStack(spacing: 0) {
-            if let style { ConsoleBelt(style, name: name) }
+            if let style {
+                ConsoleBelt(style, name: name)
+                    .clipShape(UnevenRoundedRectangle(topLeadingRadius: innerRadius, topTrailingRadius: innerRadius))
+            }
             content.frame(maxWidth: active ? .infinity : nil, maxHeight: active ? .infinity : nil)
         }
-        .padding(active ? 4 : 0)
+        .padding(inset)
+        // Clip the chrome alone. Even a zero-radius clip on the stack cuts off
+        // the host's shadows, overlays and focus effects when widgets are off.
         .background {
-            if let style { ConsoleHousing(style).allowsHitTesting(false) }
+            if let style {
+                ConsoleHousing(style)
+                    .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+                    .allowsHitTesting(false)
+            }
         }
-        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
         .overlay {
             if let style { ConsoleRim(style: style, radius: 22) }
         }

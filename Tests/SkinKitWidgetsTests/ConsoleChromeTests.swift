@@ -62,6 +62,19 @@ extension ConsoleChromeTests {
         XCTAssertEqual(image.width, 90)
         XCTAssertEqual(image.height, 20)
     }
+
+    @MainActor
+    func testScreenWithoutAppWidgetsPreservesDrawingOutsideLayoutBounds() throws {
+        func pixels(_ view: some View) throws -> Data {
+            let renderer = ImageRenderer(content: view.padding(16).background(Color.white))
+            renderer.scale = 1
+            return try XCTUnwrap(renderer.cgImage?.dataProvider?.data) as Data
+        }
+        let card = Color.white.frame(width: 64, height: 36)
+            .shadow(color: .black, radius: 6, y: 4)
+            .overlay(alignment: .trailing) { Color.blue.frame(width: 12, height: 12).offset(x: 6) }
+        XCTAssertEqual(try pixels(card.consoleScreen("Library")), try pixels(card))
+    }
 }
 
 extension ConsoleChromeTests {
@@ -126,17 +139,27 @@ extension ConsoleChromeTests {
         edge.stackedItemSpacing = 28
         bar.standardAppearance = standard
         bar.scrollEdgeAppearance = edge
-        let original = bar.tintColor
+        // Reapplying a style builds a new dynamic provider. Compare the actual
+        // colors it supplies in both appearances, independently of its identity.
+        func tints(_ color: UIColor?) -> [UIColor?] {
+            [UIUserInterfaceStyle.light, .dark].map {
+                color?.resolvedColor(with: UITraitCollection(userInterfaceStyle: $0))
+            }
+        }
+        let original = tints(bar.tintColor)
+        let walnut = tints(UIColor(ConsoleStyle.walnut76.accent))
+        let workbench = tints(UIColor(ConsoleStyle.workbench.accent))
+        XCTAssertNotEqual(walnut, workbench)
         BarTheme.attach(bar, owner: ObjectIdentifier(first), style: .walnut76)
-        let firstColor = bar.tintColor
+        XCTAssertEqual(tints(bar.tintColor), walnut)
         BarTheme.attach(bar, owner: ObjectIdentifier(second), style: .workbench)
-        XCTAssertNotEqual(bar.tintColor, firstColor)
+        XCTAssertEqual(tints(bar.tintColor), workbench)
         XCTAssertEqual(bar.standardAppearance.stackedItemSpacing, 8)
         XCTAssertEqual(bar.scrollEdgeAppearance?.stackedItemSpacing, 28)
         BarTheme.detach(bar, owner: ObjectIdentifier(second))
-        XCTAssertEqual(bar.tintColor, firstColor)
+        XCTAssertEqual(tints(bar.tintColor), walnut)
         BarTheme.detach(bar, owner: ObjectIdentifier(first))
-        XCTAssertEqual(bar.tintColor, original)
+        XCTAssertEqual(tints(bar.tintColor), original)
         XCTAssertEqual(bar.scrollEdgeAppearance?.stackedItemSpacing, 28)
     }
 }
