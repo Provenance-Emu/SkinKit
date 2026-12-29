@@ -114,19 +114,20 @@ extension View {
 }
 #endif
 
-/// A custom key supplies its own material. Let the system group native buttons
-/// as usual when using General or Pause-only controls.
-extension ToolbarContent {
-    @ToolbarContentBuilder
-    public func consoleToolGroup(_ style: ConsoleStyle?) -> some ToolbarContent {
+extension View {
+    /// Custom keys supply their own material. Keep the availability check in ViewBuilder:
+    /// putting it in ToolbarContentBuilder emits an unavailable descriptor in arm64 archives.
+    @ViewBuilder
+    public func consoleToolbar<Items: ToolbarContent>(_ style: ConsoleStyle?,
+                                                      @ToolbarContentBuilder items: () -> Items) -> some View {
         #if os(iOS) && compiler(>=6.2)
         if #available(iOS 26.0, *) {
-            self.sharedBackgroundVisibility(style == nil ? .automatic : .hidden)
+            self.toolbar { items().sharedBackgroundVisibility(style == nil ? .automatic : .hidden) }
         } else {
-            self
+            self.toolbar(content: items)
         }
         #else
-        self
+        self.toolbar(content: items)
         #endif
     }
 }
