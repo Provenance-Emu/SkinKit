@@ -44,14 +44,10 @@ extension View {
     /// Reserve the same two baselines for short titles, but let longer names
     /// wrap to their natural height, including at accessibility text sizes.
     public func consoleGameTitle() -> some View {
-        ZStack(alignment: .topLeading) {
-            Text(verbatim: "\n").hidden().accessibilityHidden(true)
-            self
-        }
-        .lineLimit(nil)
-        .multilineTextAlignment(.leading)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        self.lineLimit(2...)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

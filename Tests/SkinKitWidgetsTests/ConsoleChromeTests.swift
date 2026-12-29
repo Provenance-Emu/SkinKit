@@ -83,6 +83,21 @@ extension ConsoleChromeTests {
     }
 
     @MainActor
+    func testTitleReservationUsesTheActualTitleFont() throws {
+        func renderedHeight(_ view: some View) throws -> Int {
+            try XCTUnwrap(ImageRenderer(content: view.frame(width: 165)).cgImage).height
+        }
+        for size in [DynamicTypeSize.large, .accessibility2] {
+            for font in [Font.caption2, .body, .largeTitle] {
+                let text = Text("Go").font(font)
+                let label = text.consoleGameTitle().dynamicTypeSize(size)
+                let reference = text.lineLimit(2, reservesSpace: true).dynamicTypeSize(size)
+                XCTAssertEqual(try renderedHeight(label), try renderedHeight(reference), accuracy: 1)
+            }
+        }
+    }
+
+    @MainActor
     func testGameTitlesReserveTwoLinesAndGrowForLongNames() throws {
         func height(_ title: String, _ size: DynamicTypeSize) throws -> Int {
             let label = Text(title).font(.caption).consoleGameTitle()
@@ -91,7 +106,8 @@ extension ConsoleChromeTests {
         }
         for size in [DynamicTypeSize.large, .accessibility2] {
             let short = try height("Arc", size)
-            XCTAssertEqual(short, try height("Arc\nII", size))
+            // A forced newline can round the final baseline up by one rendered pixel.
+            XCTAssertEqual(short, try height("Arc\nII", size), accuracy: 1)
             XCTAssertGreaterThan(try height("The collected adventures of a very long game title on a narrow shelf", size), short)
         }
     }
