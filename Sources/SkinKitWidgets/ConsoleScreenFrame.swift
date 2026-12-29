@@ -90,17 +90,20 @@ private struct ConsoleSearch: ViewModifier {
     @Environment(\.appConsoleStyle) private var style
     @Binding var text: String
     let prompt: String
-    @ViewBuilder func body(content: Content) -> some View {
-        if let style {
-            VStack(spacing: 0) {
+    func body(content: Content) -> some View {
+        // Keep the results in one slot. Only the search control changes when the user
+        // switches scope in Settings. Native search is presented by the enclosing navigation bar.
+        VStack(spacing: 0) {
+            if let style {
                 ConsoleSearchField(style, text: $text) {
                     TextField(prompt, text: $text).autocorrectionDisabled()
                         .textInputAutocapitalization(.never).submitLabel(.search)
                 }.padding(8)
-                content
+            } else {
+                Color.clear.frame(height: 0)
+                    .searchable(text: $text, prompt: prompt)
             }
-        } else {
-            content.searchable(text: $text, prompt: prompt)
+            content
         }
     }
 }
