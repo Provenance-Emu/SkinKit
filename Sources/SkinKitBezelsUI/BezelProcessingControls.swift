@@ -26,30 +26,34 @@ public struct BezelProcessingControls: View {
                     Image(systemName: "display")
                 }
                 .accessibilityElement(children: .combine)
-                ForEach(BezelEffect.allCases.filter(status.supported.contains), id: \.self) { effect in
-                    let enabled = !disabled.contains(effect)
-                    let active = status.active.contains(effect)
-                    Button {
-                        if enabled { disabled.insert(effect) } else { disabled.remove(effect) }
-                    } label: {
-                        Label(title(effect), systemImage: enabled ? (active ? "checkmark.circle.fill" : "checkmark.circle") : "circle")
-                            .font(.subheadline.weight(.medium))
-                            .frame(minHeight: 44)
-                            .padding(.horizontal, 12)
-                            .background(.primary.opacity(enabled ? 0.13 : 0.05), in: Capsule())
-                    }
-                    #if os(iOS)
-                    .buttonStyle(.plain)
-                    #endif
-                    .accessibilityValue(enabled ? (active ? Text("On") : Text("Enabled, inactive")) : Text("Off"))
-                    .accessibilityIdentifier("bezels.effect." + effect.rawValue)
-                }
+                effectButtons
             }
             .padding(.horizontal, 16)
         }
     }
 
-    private var rendererName: LocalizedStringKey {
+    var effectButtons: some View {
+        ForEach(BezelEffect.allCases.filter(status.supported.contains), id: \.self) { effect in
+            let enabled = !disabled.contains(effect)
+            let active = status.active.contains(effect)
+            Button {
+                if enabled { disabled.insert(effect) } else { disabled.remove(effect) }
+            } label: {
+                Label(title(effect), systemImage: enabled ? (active ? "checkmark.circle.fill" : "checkmark.circle") : "circle")
+                    .font(.subheadline.weight(.medium))
+                    .frame(minHeight: 44)
+                    .padding(.horizontal, 12)
+                    .background(.primary.opacity(enabled ? 0.13 : 0.05), in: Capsule())
+            }
+            #if os(iOS)
+            .buttonStyle(.plain)
+            #endif
+            .accessibilityValue(enabled ? (active ? Text("On") : Text("Enabled, inactive")) : Text("Off"))
+            .accessibilityIdentifier("bezels.effect." + effect.rawValue)
+        }
+    }
+
+    var rendererName: LocalizedStringKey {
         switch status.renderer {
         case .metal: "Metal"
         case .builtIn: "Built-in processing"

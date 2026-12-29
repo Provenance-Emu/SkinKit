@@ -15,7 +15,7 @@ import SwiftUI
 /// holds the model and does the saving.
 public struct BezelSwitcherStrip: View {
     @Binding var model: BezelSwitcherModel
-    /// What an item is called: "Off", "Automatic · Living Room TV", a TV's name, "More…".
+    /// What an item is called: "Off", "Automatic · Living Room TV", a TV's name, "Library".
     let name: (BezelSwitcherModel.Item) -> String
     let isLoading: Bool
     let showsThisGameOnly: Bool
@@ -59,42 +59,65 @@ public struct BezelSwitcherStrip: View {
         self.onMore = onMore
     }
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     public var body: some View {
-        VStack(spacing: 10) {
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(model.items) { item in
-                            chip(item).id(item.id)
+        #if os(iOS)
+        VStack(spacing: 4) {
+            header
+            choices
+            Divider()
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    if let seat {
+                        Menu {
+                            Picker("Zoom", selection: seat) {
+                                ForEach(TVBezelSeat.allCases, id: \.self) { value in
+                                    Text(value.displayName).tag(value)
+                                }
+                            }
+                        } label: {
+                            Label(seat.wrappedValue.displayName, systemImage: "viewfinder")
+                                .frame(minHeight: 44).padding(.horizontal, 8)
                         }
+                        .accessibilityLabel("Zoom")
+                        .accessibilityValue(seat.wrappedValue.displayName)
                     }
-                    .padding(.horizontal, 16)
+                    if supportsRoomLight {
+                        Button { model.lightsRoom.toggle() } label: {
+                            if showsControllerHints { Image(systemName: "x.circle") }
+                            Label("Room light", systemImage: model.lightsRoom ? "lightbulb.fill" : "lightbulb")
+                                .foregroundStyle(model.lightsRoom ? Color.accentColor : .secondary)
+                                .frame(minHeight: 44).padding(.horizontal, 8)
+                        }
+                        .accessibilityValue(model.lightsRoom ? Text("On") : Text("Off"))
+                    }
+                    if model.selection.group != .more, let processing, let disabled {
+                        BezelProcessingControls(status: processing, disabled: disabled).effectButtons
+                    }
                 }
-                #if os(tvOS)
-                .focusSection()
-                #endif
-                .onAppear { proxy.scrollTo(model.selection.id, anchor: .center) }
-                .onChange(of: model.selection.id) { _, id in
-                    withAnimation(.easeInOut(duration: 0.15)) { proxy.scrollTo(id, anchor: .center) }
-                }
+                .font(.subheadline.weight(.medium))
+                .buttonStyle(.plain)
+                .padding(.horizontal, 12)
             }
+            .frame(minHeight: 44)
+        }
+        .padding(.vertical, 6)
+        .background(.thickMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(.primary.opacity(0.12)).allowsHitTesting(false))
+        .padding(.horizontal, 8)
+        .padding(.bottom, 4)
+        #else
+        VStack(spacing: 10) {
+            choices
             if model.selection.group != .more, let processing, let disabled {
-                BezelProcessingControls(status: processing, disabled: disabled)
-                #if os(tvOS)
-                .focusSection()
-                #endif
+                BezelProcessingControls(status: processing, disabled: disabled).focusSection()
             }
-            actionRows
-            .padding(.horizontal, 16)
-            #if os(tvOS)
-            // The buttons sit at the left and the selected TV in the middle: as a section the
-            // row is reached by moving down from any TV, not only from one right above a button.
-            .focusSection()
-            #endif
+            actionRows.padding(.horizontal, 16).focusSection()
         }
         .padding(.vertical, 12)
         .background(.regularMaterial)
-        #if os(tvOS)
+
         .defaultFocus($focusedItem, model.selection.id)
         .task {
             // The host disables the control that opened the strip, and tvOS leaves focus on it
@@ -116,6 +139,76 @@ public struct BezelSwitcherStrip: View {
         .onExitCommand(perform: onCancel)
         #endif
     }
+
+    private var choices: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(model.items) { item in
+                        chip(item).id(item.id)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+            #if os(tvOS)
+            .focusSection()
+            #endif
+            .onAppear { proxy.scrollTo(model.selection.id, anchor: .center) }
+            .onChange(of: model.selection.id) { _, id in
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) { proxy.scrollTo(id) }
+            }
+        }
+    }
+
+    #if os(iOS)
+    private var header: some View {
+        HStack(spacing: 8) {
+            Button(action: onCancel) {
+                Image(systemName: showsControllerHints ? "b.circle" : "xmark").frame(width: 44, height: 44)
+            }.foregroundStyle(.primary).accessibilityLabel("Cancel")
+            VStack(alignment: .leading, spacing: 1) {
+                Text(name(model.selection)).font(.headline)
+                if model.selection.group == .more {
+                    EmptyView()
+                } else if isLoading {
+                    Text("Loading preview…")
+                } else if model.selection.group == .shaderPresets, disabled?.wrappedValue.contains(.screenEffects) == true {
+                    Text("Frame only · Screen effects off")
+                } else if model.selection.group != .more, let processing, let disabled {
+                    Text(BezelProcessingControls(status: processing, disabled: disabled).rendererName)
+                }
+            }
+            .font(.caption).lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if showsThisGameOnly {
+                Menu {
+                    Picker("Apply to", selection: $model.thisGameOnly) {
+                        Text("All games").tag(false)
+                        Text("This game only").tag(true)
+                    }
+                } label: {
+                    if showsControllerHints { Image(systemName: "y.circle") }
+                    ViewThatFits(in: .horizontal) {
+                        Label(model.thisGameOnly ? "This game" : "All games", systemImage: model.thisGameOnly ? "gamecontroller" : "square.stack")
+                            .fixedSize()
+                        Image(systemName: model.thisGameOnly ? "gamecontroller" : "square.stack")
+                    }.frame(minWidth: 44, minHeight: 44)
+                }
+                .tint(.primary)
+                .accessibilityLabel("Apply to")
+                .accessibilityValue(model.thisGameOnly ? Text("This game") : Text("All games"))
+            }
+            Button(action: model.selection.group == .more ? onMore : onKeep) {
+                HStack(spacing: 4) {
+                    if showsControllerHints { Image(systemName: "a.circle") }
+                    Text(model.selection.group == .more ? "Library" : "Apply").fixedSize()
+                }
+            }
+            .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).frame(minHeight: 44)
+            .tint(.indigo)
+        }.font(.subheadline.weight(.semibold)).padding(.horizontal, 12)
+    }
+    #endif
 
     @ViewBuilder
     private var actionRows: some View {
@@ -150,9 +243,9 @@ public struct BezelSwitcherStrip: View {
     @ViewBuilder
     private var confirmationActions: some View {
         if model.selection.group == .more {
-            action(String(localized: "More…"), hint: "a.circle", perform: onMore)
+            action(String(localized: "Library"), hint: "a.circle", perform: onMore)
         } else {
-            action(String(localized: "Keep"), hint: "a.circle", perform: onKeep)
+            action(String(localized: "Apply"), hint: "a.circle", perform: onKeep)
         }
         action(String(localized: "Cancel"), hint: "b.circle", perform: onCancel)
     }
@@ -175,6 +268,17 @@ public struct BezelSwitcherStrip: View {
         }
     }
 
+    private func symbol(_ item: BezelSwitcherModel.Item) -> String {
+        if model.selection.id == item.id { return "checkmark.circle.fill" }
+        switch item.group {
+        case .basics: return item.id == ExternalDisplayBezelRules.noBezelID ? "nosign" : "wand.and.stars"
+        case .builtIn: return "tv"
+        case .shaderPresets: return "sparkles.tv"
+        case .yours: return "photo"
+        case .more: return "square.grid.2x2"
+        }
+    }
+
     private func chip(_ item: BezelSwitcherModel.Item) -> some View {
         let isSelected = model.selection.id == item.id
         let button = Button {
@@ -183,14 +287,18 @@ public struct BezelSwitcherStrip: View {
             } else {
                 #if os(tvOS)
                 // Focus already chose it; Select keeps it.
+                model.select(id: item.id)
                 onKeep()
                 #else
                 model.select(id: item.id)
                 #endif
             }
         } label: {
-            Text(name(item))
-                .font(.subheadline.weight(isSelected ? .semibold : .regular))
+            HStack(spacing: 6) {
+                Image(systemName: symbol(item)).frame(width: 18)
+                Text(name(item))
+            }
+                .font(.subheadline.weight(.semibold))
                 .lineLimit(1)
                 .padding(.horizontal, 14)
                 .frame(minHeight: 44)
@@ -200,8 +308,8 @@ public struct BezelSwitcherStrip: View {
         #else
         return button
             .buttonStyle(.plain)
-            .foregroundStyle(isSelected ? Color.white : Color.primary)
-            .background(isSelected ? Color.accentColor : Color.secondary.opacity(0.2), in: Capsule())
+            .foregroundStyle(isSelected ? Color(uiColor: .systemBackground) : Color.primary)
+            .background(isSelected ? Color.primary : Color.secondary.opacity(0.09), in: RoundedRectangle(cornerRadius: 13))
             .accessibilityAddTraits(isSelected ? .isSelected : [])
         #endif
     }
@@ -231,8 +339,8 @@ public protocol BezelSwitcherSession: AnyObject {
     var bezelSystemID: String? { get }
     /// The game's system was played on a TV or monitor, not on a screen of its own.
     var bezelSystemSuitsTV: Bool { get }
-    /// A TV the player chose could show right now. When it turns `false` (rotated to portrait,
-    /// a skin applied) the strip closes itself.
+    /// A TV the player chose could show right now. The strip closes itself when
+    /// the current layout no longer allows a bezel.
     var canShowBezel: Bool { get }
     /// The TV being previewed is still loading.
     var isBezelLoading: Bool { get }
@@ -242,7 +350,7 @@ public protocol BezelSwitcherSession: AnyObject {
 }
 
 /// The switcher as the pause menu shows it: builds the list for the running game, previews
-/// the selection on the game behind it, and saves on Keep. Nothing is saved while browsing.
+/// the selection on the game behind it, and saves on Apply. Nothing is saved while browsing.
 public struct BezelSwitcherHost: View {
     let session: any BezelSwitcherSession
     /// The pause menu's controller input on iOS; tvOS moves focus instead.
@@ -267,13 +375,12 @@ public struct BezelSwitcherHost: View {
     @State private var effects: BezelEffectDraft
     @State private var processing: BezelProcessingStatus?
     private var provider: (any BezelProcessingProvider)? { session as? any BezelProcessingProvider }
-    /// Keep, Cancel or More has run. The strip stays on screen for a moment after that, and
+    /// Apply, Cancel or Library has run. The strip stays on screen for a moment after that, and
     /// nothing may preview or close again in it.
     @State private var isClosed = false
 
-    /// How long a selection must rest before the game behind is redrawn in it, so holding a
-    /// direction does not load every TV passed over.
-    private static let previewDelay: Duration = .milliseconds(150)
+    /// Preview single taps immediately, but wait for repeated pad/focus moves to settle.
+    @State private var previousChoice: (id: String, time: ContinuousClock.Instant)?
     /// How often the loading mark and the "can a TV still show" check are refreshed.
     private static let pollInterval: TimeInterval = 0.25
 
@@ -324,14 +431,22 @@ public struct BezelSwitcherHost: View {
                            onCancel: cancel,
                            onMore: more)
             .task(id: PreviewKey(id: model.selection.id, lightsRoom: model.lightsRoom, disabled: effects.disabled)) {
-                try? await Task.sleep(for: Self.previewDelay)
-                guard !Task.isCancelled, !isClosed, model.selection.group != .more else { return }
+                guard !isClosed, model.selection.group != .more else { return }
+                let now = ContinuousClock.now
+                let previous = previousChoice
+                previousChoice = (model.selection.id, now)
+                if let previous, previous.id != model.selection.id, previous.time.duration(to: now) < .milliseconds(150) {
+                    do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+                }
+                guard !Task.isCancelled, !isClosed else { return }
                 var preview = BezelPreview(choice: model.selection.id, lightsRoom: model.lightsRoom)
                 if provider != nil { preview.disabledEffects = effects.disabled }
                 session.bezelPreview = preview
+                isLoading = session.isBezelLoading
+                processing = provider?.bezelProcessingStatus
             }
             .onReceive(Timer.publish(every: Self.pollInterval, on: .main, in: .common).autoconnect()) { _ in
-                // Rotated to portrait, a skin applied, the light gun raised: no TV can show now.
+                // The current layout no longer supports a TV.
                 guard session.canShowBezel else { return cancel() }
                 isLoading = session.isBezelLoading
                 let status = provider?.bezelProcessingStatus
@@ -366,7 +481,7 @@ public struct BezelSwitcherHost: View {
             }
             return String(localized: "Automatic · no TV available")
         case BezelSwitcherModel.moreID:
-            return String(localized: "More…")
+            return String(localized: "Library")
         default:
             return TVBezelCatalog.bezel(id: item.id)?.name ?? item.id
         }

@@ -93,7 +93,10 @@ struct TVBezelScreenEffectTests {
                                                    scenePixelWidth: 320, key: "legacy") { $0 == presetID })
         #expect(legacy.screenInput == .legacy)
         #expect(legacy.presetID == presetID)
-        #expect(legacy.values.isEmpty)
+        #expect(legacy.values["fr_zoom"] == 37.8)
+        #expect(legacy.values["bz_inner_bezel_y"] == 0)
+        #expect(legacy.values["bz_middle_bezel_y"] == 0.037)
+        #expect(legacy.values["h_curvature"] == nil)
 
         func scene(_ effect: TVBezelScreenEffect, hasPreset: (String) -> Bool) -> TVBezelScene? {
             let key = TVBezelScene.key(bezel: bezel, screenEffect: effect, scenePixelWidth: 320)
@@ -103,7 +106,7 @@ struct TVBezelScreenEffectTests {
         let builtin = try #require(scene(.builtin) { $0 == presetID })
         #expect(builtin.screenInput == .unfiltered)
         #expect(builtin.presetID == presetID)
-        #expect(builtin.values.isEmpty)
+        #expect(builtin.values == legacy.values)
         for effect in [TVBezelScreenEffect.none, .passthrough] {
             let fallback = try #require(scene(effect) { $0 == TVBezelShader.bezelOnlyID })
             #expect(fallback.screenInput == (effect == .none ? .unfiltered : .hostFiltered))
