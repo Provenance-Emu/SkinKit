@@ -265,10 +265,20 @@ private struct ConsoleConfirmation: ViewModifier {
     let action: () -> Void
     @Environment(\.appConsoleStyle) private var style
     @State private var accepted = false
+    // A native alert is a real presentation choice, distinct from having no snapshot yet.
+    private struct Presentation {
+        let style: ConsoleStyle?
+    }
+    @State private var snapshot: Presentation?
+
+    private var shownStyle: ConsoleStyle? {
+        if let snapshot { return snapshot.style }
+        return style
+    }
 
     private func presentation(custom: Bool) -> Binding<Bool> {
-        Binding(get: { presented && (style != nil) == custom },
-                set: { if (style != nil) == custom { presented = $0 } })
+        Binding(get: { presented && (shownStyle != nil) == custom },
+                set: { if (shownStyle != nil) == custom { presented = $0 } })
     }
 
     func body(content: Content) -> some View {
@@ -281,7 +291,7 @@ private struct ConsoleConfirmation: ViewModifier {
             accepted = false
             action()
         }) {
-            if let style {
+            if let style = shownStyle {
                 ZStack {
                     Color.black.opacity(0.52).ignoresSafeArea().accessibilityHidden(true)
                     ViewThatFits(in: .vertical) {
@@ -289,9 +299,13 @@ private struct ConsoleConfirmation: ViewModifier {
                         ScrollView { panel(style) }
                     }.padding()
                 }
+                .environment(\.appConsoleStyle, style)
                 .presentationBackground(.clear)
                 .accessibilityAction(.escape) { presented = false }
             }
+        }
+        .onChange(of: presented, initial: true) { _, visible in
+            snapshot = visible ? Presentation(style: style) : nil
         }
     }
 

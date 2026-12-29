@@ -90,18 +90,32 @@ private struct ConsoleSearch: ViewModifier {
     @Environment(\.appConsoleStyle) private var style
     @Binding var text: String
     let prompt: String
+    @State private var nativeSearchPresented = false
+    @FocusState private var customFieldFocused: Bool
+    @State private var editingStyle: ConsoleStyle?
+
+    // Finish editing with the existing field, even if another window changes the scope.
+    private var fieldStyle: ConsoleStyle? {
+        if nativeSearchPresented { return nil }
+        return customFieldFocused ? (editingStyle ?? style) : style
+    }
+
     func body(content: Content) -> some View {
         // Keep the results in one slot. Only the search control changes when the user
         // switches scope in Settings. Native search is presented by the enclosing navigation bar.
         VStack(spacing: 0) {
-            if let style {
+            if let style = fieldStyle {
                 ConsoleSearchField(style, text: $text) {
                     TextField(prompt, text: $text).autocorrectionDisabled()
                         .textInputAutocapitalization(.never).submitLabel(.search)
+                        .focused($customFieldFocused)
+                        .onChange(of: customFieldFocused) { _, focused in
+                            editingStyle = focused ? style : nil
+                        }
                 }.padding(8)
             } else {
                 Color.clear.frame(height: 0)
-                    .searchable(text: $text, prompt: prompt)
+                    .searchable(text: $text, isPresented: $nativeSearchPresented, prompt: prompt)
             }
             content
         }
