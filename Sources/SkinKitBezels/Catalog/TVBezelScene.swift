@@ -54,17 +54,26 @@ public struct TVBezelScene: Sendable, Equatable {
 
     /// The key of `bezel` drawn `scenePixelWidth` pixels wide on `canvas`.
     public static func key(bezel: TVBezel, lightsRoom: Bool, flatGlass: Bool, scenePixelWidth: CGFloat,
-                           canvas: CGSize = TVBezelArtwork.canvas, shape: TVBezelPictureShape = .standard) -> String {
+                           canvas: CGSize = TVBezelArtwork.canvas, shape: TVBezelPictureShape = .standard,
+                           topInset: CGFloat = 0) -> String {
         let base = "\(bezel.id)|\(Int(scenePixelWidth))|\(lightsRoom)|\(flatGlass)"
-        return layoutKey(base: base, bezel: bezel, canvas: canvas, shape: shape)
+        return insetKey(layoutKey(base: base, bezel: bezel, canvas: canvas, shape: shape), bezel: bezel, topInset: topInset)
     }
 
     /// Includes the explicit screen effect in the scene's cache key.
     public static func key(bezel: TVBezel, screenEffect: TVBezelScreenEffect, roomLightPresetID: String? = nil, scenePixelWidth: CGFloat,
-                           canvas: CGSize = TVBezelArtwork.canvas, shape: TVBezelPictureShape = .standard) -> String {
+                           canvas: CGSize = TVBezelArtwork.canvas, shape: TVBezelPictureShape = .standard,
+                           topInset: CGFloat = 0) -> String {
         let light = roomLightPresetID.map { "|light=\($0)" } ?? ""
         let base = "\(bezel.id)|\(Int(scenePixelWidth))|\(screenEffect.rawValue)\(light)"
-        return layoutKey(base: base, bezel: bezel, canvas: canvas, shape: shape)
+        return insetKey(layoutKey(base: base, bezel: bezel, canvas: canvas, shape: shape), bezel: bezel, topInset: topInset)
+    }
+
+    /// Also accept legacy callers that pass their own base key into make.
+    private static func insetKey(_ key: String, bezel: TVBezel, topInset: CGFloat) -> String {
+        guard topInset > 0, bezel.presetID == nil else { return key }
+        let suffix = "|inset=\(topInset)"
+        return key.hasSuffix(suffix) ? key : key + suffix
     }
 
     private static func layoutKey(base: String, bezel: TVBezel, canvas: CGSize, shape: TVBezelPictureShape) -> String {
@@ -193,7 +202,7 @@ public struct TVBezelScene: Sendable, Equatable {
             }
             values.merge(surface) { _, resolved in resolved }
         }
-        return TVBezelScene(key: topInset > 0 ? key + "|inset=\(topInset)" : key, tubeRect: artwork.tubeRect, presetID: presetID, values: values, borderPNG: png,
+        return TVBezelScene(key: insetKey(key, bezel: bezel, topInset: topInset), tubeRect: artwork.tubeRect, presetID: presetID, values: values, borderPNG: png,
                             canvas: canvas, screenInput: rendering.screenInput)
     }
 }

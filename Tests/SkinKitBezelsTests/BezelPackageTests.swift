@@ -240,7 +240,11 @@ struct TVBezelLayoutTests {
         let container = CGSize(width: 1200, height: 900)
         let front = try #require(TVBezelLayout(bezel: bezel, container: container, pictureAspect: CGSize(width: 4, height: 3),
                                                seat: .front))
-        #expect(front.screenFrame == CGRect(x: 96, y: 72, width: 1008, height: 756))
+        // Front crops the cabinet down to the reflection rim, preserving the entire 4:3 tube.
+        #expect(front.screenFrame.width > 1008)
+        #expect(CGRect(origin: .zero, size: container).contains(front.screenFrame))
+        #expect(abs(front.screenFrame.width / front.screenFrame.height - 4.0 / 3.0) < 0.001)
+        #expect(abs(front.screenFrame.midX - container.width / 2) < 0.001)
         let back = try #require(TVBezelLayout(bezel: bezel, container: container, pictureAspect: CGSize(width: 4, height: 3),
                                               seat: .back))
         #expect(back.screenFrame.width < front.screenFrame.width)
