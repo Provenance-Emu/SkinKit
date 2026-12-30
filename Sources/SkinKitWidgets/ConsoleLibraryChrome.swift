@@ -57,8 +57,10 @@ private struct ConsoleNavigationSurface: ViewModifier {
         if let style {
             content.fontDesign(style.type)
                 .background {
-                    LinearGradient(colors: [style.adaptive(4), style.adaptive(2), style.adaptive(3)],
-                                   startPoint: .top, endPoint: .bottom)
+                    let colors = style.usesWindowToolbar ? style.titleBarColors.map(style.hex) :
+                        [style.adaptive(4), style.adaptive(2), style.adaptive(3)]
+                    LinearGradient(colors: colors, startPoint: style == .win98 ? .leading : .top,
+                                   endPoint: style == .win98 ? .trailing : .bottom)
                         .ignoresSafeArea(edges: .top).allowsHitTesting(false)
                 }
                 .overlay(alignment: .bottom) {

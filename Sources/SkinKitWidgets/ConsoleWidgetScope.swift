@@ -12,9 +12,9 @@ public enum ConsoleWidgetScope: String, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .general: String(localized: "General styling")
-        case .pause: String(localized: "Pause menu only")
-        case .app: String(localized: "App-wide widgets")
+        case .general: String(localized: "Colors only")
+        case .pause: String(localized: "Pause menu widgets")
+        case .app: String(localized: "All widgets")
         }
     }
 
@@ -45,7 +45,7 @@ private struct AppConsoleScope: ViewModifier {
 }
 
 public enum ConsoleWidgetRole: Sendable {
-    case card, row, choice
+    case card, row, choice, readout
 }
 
 private struct AppConsoleFace: ViewModifier {
@@ -59,10 +59,16 @@ private struct AppConsoleFace: ViewModifier {
             case .card:
                 content.modifier(ConsoleLibraryFace(style: style, focused: focused))
             case .row:
-                content.padding(.horizontal, 10).padding(.vertical, 6)
+                content.padding(.horizontal, 8).padding(.vertical, 4)
                     .consoleSettingsGroup(style)
+            case .readout:
+                content.monospacedDigit().fontDesign(style.type)
+                    .foregroundStyle(style.ink)
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(style.adaptive(4), in: RoundedRectangle(cornerRadius: style.desktopBevel ? 2 : 8))
+                    .overlay { ConsoleRim(style: style, radius: 8) }
             case .choice:
-                content.padding(.horizontal, 12).frame(minHeight: 44)
+                content.padding(.horizontal, 8).frame(minHeight: 44)
                     .foregroundStyle(style.ink)
                     .consoleKey(.secondary, style: style, focused: focused)
             }

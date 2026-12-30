@@ -59,6 +59,20 @@ final class BarTheme {
     private let apply: (ConsoleStyle) -> Void
     private var current: ConsoleStyle?
 
+    /// Stretch the finish across the navigation bar, including its scroll edge
+    /// and safe-area extension. UIKit continues to position and animate items.
+    private static func titleBarImage(_ style: ConsoleStyle) -> UIImage? {
+        guard style.usesWindowToolbar else { return nil }
+        let colors = style.titleBarColors.map { UIColor(style.hex($0)).cgColor }
+        guard let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                                        colors: colors as CFArray, locations: nil) else { return nil }
+        let size = CGSize(width: 64, height: 64)
+        return UIGraphicsImageRenderer(size: size).image { context in
+            let end = style == .win98 ? CGPoint(x: size.width, y: 0) : CGPoint(x: 0, y: size.height)
+            context.cgContext.drawLinearGradient(gradient, start: .zero, end: end, options: [])
+        }.resizableImage(withCapInsets: .zero, resizingMode: .stretch)
+    }
+
     private init(_ bar: UIView) {
         let tint = bar.tintColor
         if let nav = bar as? UINavigationBar {
@@ -72,10 +86,12 @@ final class BarTheme {
                 nav?.tintColor = tint
             }
             apply = { [weak nav] style in
+                let finish = BarTheme.titleBarImage(style)
+                let ink = UIColor(finish == nil ? style.ink : style.titleBarInk)
                 @MainActor func themed(_ base: UINavigationBarAppearance) -> UINavigationBarAppearance {
                     let value = base.copy()
                     value.backgroundEffect = nil
-                    value.backgroundImage = nil
+                    value.backgroundImage = finish
                     value.backgroundColor = UIColor(style.adaptive(2))
                     let design: UIFontDescriptor.SystemDesign
                     switch style.type {
@@ -92,15 +108,15 @@ final class BarTheme {
                         }
                     }
                     value.shadowColor = UIColor(style.accent.opacity(0.45))
-                    value.titleTextAttributes[.foregroundColor] = UIColor(style.ink)
-                    value.largeTitleTextAttributes[.foregroundColor] = UIColor(style.ink)
+                    value.titleTextAttributes[.foregroundColor] = ink
+                    value.largeTitleTextAttributes[.foregroundColor] = ink
                     return value
                 }
                 nav?.standardAppearance = themed(standard)
                 nav?.scrollEdgeAppearance = themed(edge ?? standard)
                 nav?.compactAppearance = themed(compact ?? standard)
                 nav?.compactScrollEdgeAppearance = themed(compactEdge ?? compact ?? standard)
-                nav?.tintColor = UIColor(style.accent)
+                nav?.tintColor = finish == nil ? UIColor(style.accent) : ink
             }
             sizeRegistration = nav.registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) {
                 [weak self] (_: UINavigationBar, _: UITraitCollection) in
