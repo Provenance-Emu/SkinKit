@@ -131,6 +131,22 @@ import UIKit
 
 extension ConsoleChromeTests {
     @MainActor
+    func testAquaNavigationRestoresNormalAndCompactBars() {
+        let bar = UINavigationBar()
+        let owner = ObjectIdentifier(bar)
+        let original = bar.standardAppearance.backgroundImage
+        let compact = bar.compactAppearance?.backgroundImage
+        BarTheme.attach(bar, owner: owner, style: .aqua)
+        XCTAssertNotNil(bar.standardAppearance.backgroundImage)
+        XCTAssertNotNil(bar.compactAppearance?.backgroundImage)
+        XCTAssertNotNil(bar.scrollEdgeAppearance?.backgroundImage)
+        XCTAssertNotNil(bar.compactScrollEdgeAppearance?.backgroundImage)
+        BarTheme.detach(bar, owner: owner)
+        XCTAssertEqual(bar.standardAppearance.backgroundImage, original)
+        XCTAssertEqual(bar.compactAppearance?.backgroundImage, compact)
+    }
+
+    @MainActor
     func testSharedTabBarRestoresRemainingStyleAndKeepsScrollEdgeLayout() {
         let bar = UITabBar()
         let first = UIView(), second = UIView()

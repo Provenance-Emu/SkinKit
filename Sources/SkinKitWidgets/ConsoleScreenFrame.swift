@@ -17,6 +17,7 @@ struct ConsoleRim: View {
 
 private struct ConsoleScreenFrame: ViewModifier {
     let name: String
+    let hasToolbar: Bool
     @Environment(\.appConsoleStyle) private var style
 
     func body(content: Content) -> some View {
@@ -26,7 +27,7 @@ private struct ConsoleScreenFrame: ViewModifier {
         let inset: CGFloat = active ? 4 : 0
         let innerRadius = max(0, radius - inset)
         return VStack(spacing: 0) {
-            if let style {
+            if let style, !(hasToolbar && style.usesWindowToolbar) {
                 ConsoleBelt(style, name: name)
                     .clipShape(UnevenRoundedRectangle(topLeadingRadius: innerRadius, topTrailingRadius: innerRadius))
             }
@@ -71,7 +72,7 @@ private struct ConsoleTool: ViewModifier {
     @ViewBuilder func body(content: Content) -> some View {
         if let style {
             content.font(.subheadline.weight(.semibold))
-                .padding(.horizontal, 12).frame(minWidth: 40, minHeight: 34)
+                .padding(.horizontal, 8).frame(minWidth: 32, minHeight: 30)
                 .consoleKey(.secondary, style: style)
                 .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
         } else { content }
@@ -82,7 +83,7 @@ struct ConsoleLibraryFace: ViewModifier {
     let style: ConsoleStyle
     let focused: Bool
     func body(content: Content) -> some View {
-        content.padding(7).foregroundStyle(style.ink)
+        content.padding(5).foregroundStyle(style.ink)
             .consoleKey(.action, style: style, focused: focused)
             .overlay { ConsoleRim(style: style, radius: 16) }
             .shadow(color: .black.opacity(0.17), radius: 2, y: 2)
@@ -90,7 +91,9 @@ struct ConsoleLibraryFace: ViewModifier {
 }
 
 extension View {
-    public func consoleScreen(_ name: String) -> some View { modifier(ConsoleScreenFrame(name: name)) }
+    public func consoleScreen(_ name: String, hasToolbar: Bool = false) -> some View {
+        modifier(ConsoleScreenFrame(name: name, hasToolbar: hasToolbar))
+    }
     public func consoleSectionLabel() -> some View { modifier(ConsoleSectionLabel()) }
     public func consoleToolLabel() -> some View { modifier(ConsoleTool()) }
 }

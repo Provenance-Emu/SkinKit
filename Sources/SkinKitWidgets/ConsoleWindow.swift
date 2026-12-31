@@ -110,6 +110,11 @@ struct ConsoleShell: ViewModifier {
                         edge.inset(by: 6).strokeBorder(style.accent.opacity(0.65), lineWidth: 1)
                     }.allowsHitTesting(false).accessibilityHidden(true)
                 }
+        } else if style == .aqua {
+            // The title bar and the housing share a single continuous contour.
+            let edge = RoundedRectangle(cornerRadius: 18, style: .continuous)
+            content.clipShape(edge)
+                .overlay { edge.strokeBorder(.black.opacity(0.26)).allowsHitTesting(false) }
         } else {
             content
         }

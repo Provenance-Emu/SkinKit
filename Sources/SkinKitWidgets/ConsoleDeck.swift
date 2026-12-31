@@ -36,6 +36,8 @@ public enum ConsoleStyle: String, CaseIterable, Sendable {
     public var accent: Color { adaptive(1) }
     public var danger: Color { adaptive(8) }
     var darkPrimary: Bool { [.workbench, .aquagt, .bubble2000, .win31, .win98, .nextstep, .platinum].contains(self) }
+    /// These styles put the window controls in the host's navigation bar.
+    public var usesWindowToolbar: Bool { desktopBevel || self == .aqua || self == .workbench }
     var desktopBevel: Bool { [.win31, .win98, .nextstep, .platinum].contains(self) }
     public var list: Bool { self == .studiorgb }
     public var type: Font.Design {
@@ -67,7 +69,7 @@ public enum ConsoleStyle: String, CaseIterable, Sendable {
         }
     }
 
-    fileprivate func hex(_ value: Int) -> Color {
+    func hex(_ value: Int) -> Color {
         Color(.sRGB, red: Double(value >> 16) / 255, green: Double(value >> 8 & 255) / 255, blue: Double(value & 255) / 255)
     }
 
@@ -137,10 +139,99 @@ public struct ConsoleHousing: View {
     }
 }
 
+extension ConsoleStyle {
+    var titleBarColors: [Int] {
+        switch self {
+        case .woodgrain: [0x362319,0x1c130e]
+        case .win31: [0x000080,0x000080]
+        case .win98: [0x000080,0x006a88]
+        case .starship: [0x000000,0x000000]
+        case .nextstep: [0x282828,0x000000]
+        case .platinum: [0xffffff,0xaaaaaa]
+        case .aqua: [0xfdfdfd,0xb1bfce]
+        case .walnut76: [0xf4e5be,0xa68d5b]
+        case .workbench: [0x164bc0,0x164bc0]
+        case .aquagt: [0x092b4f,0x0077a9]
+        case .bubble2000: [0xefffff,0x70bfca]
+        default: []
+        }
+    }
+
+    /// Foreground for a title drawn over the window treatment in a custom header.
+    public var titleBarInk: Color {
+        if titleBarColors.isEmpty { return self == .afterglow ? danger : ink }
+        return [.walnut76, .platinum, .aqua, .bubble2000].contains(self) ? .black : .white
+    }
+}
+
+extension View {
+    /// Reuse a window finish on an existing header without adding a second row.
+    /// Clip only the background so focus rings, labels and menus can extend past it.
+    public func consoleWindowHeader(_ style: ConsoleStyle?, topLeading: CGFloat = 0, topTrailing: CGFloat = 0) -> some View {
+        background {
+            if let style, !style.titleBarColors.isEmpty {
+                LinearGradient(colors: style.titleBarColors.map(style.hex),
+                               startPoint: style == .win98 ? .leading : .top,
+                               endPoint: style == .win98 ? .trailing : .bottom)
+                    .clipShape(UnevenRoundedRectangle(topLeadingRadius: topLeading, topTrailingRadius: topTrailing))
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+}
+
+/// The host's Button still handles dismissal, focus, shortcuts and confirmation.
+public struct ConsoleCloseLabel: View {
+    private let style: ConsoleStyle
+    private let title: Text
+    @Environment(\.isFocused) private var focused
+
+    public init(_ style: ConsoleStyle, title: Text = Text("Close")) {
+        self.style = style
+        self.title = title
+    }
+
+    public var body: some View {
+        #if os(tvOS)
+        let diameter: CGFloat = 36
+        #else
+        let diameter: CGFloat = 20
+        #endif
+        let aqua = style == .aqua
+        let face = RoundedRectangle(cornerRadius: aqua ? diameter / 2 : 2)
+        Image(systemName: "xmark")
+            .font(.system(size: diameter * 0.48, weight: .bold))
+            .foregroundStyle(aqua ? Color(red: 0.38, green: 0.04, blue: 0.02) : .black)
+            .frame(width: diameter, height: diameter)
+            .background {
+                face.fill(LinearGradient(colors: aqua ? [style.hex(0xffaaa1), style.hex(0xf55145), style.hex(0xff8476)] :
+                    [.white, Color(white: 0.76)], startPoint: .top, endPoint: .bottom))
+                face.strokeBorder(.black.opacity(0.48))
+                if focused { face.inset(by: -3).strokeBorder(style.titleBarInk, lineWidth: 2) }
+            }
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+            .accessibilityLabel(title)
+    }
+}
+
 public struct ConsoleBelt: View {
     private let style: ConsoleStyle
     private let name: String
-    public init(_ style: ConsoleStyle, name: String) { self.style = style; self.name = name }
+    private let onClose: (() -> Void)?
+    private let closeLabel: Text
+    #if os(tvOS)
+    @ScaledMetric(relativeTo: .headline) private var titleSize: CGFloat = 26
+    #else
+    @ScaledMetric(relativeTo: .caption) private var titleSize: CGFloat = 12
+    #endif
+
+    public init(_ style: ConsoleStyle, name: String, closeLabel: Text = Text("Close"), onClose: (() -> Void)? = nil) {
+        self.style = style
+        self.name = name
+        self.onClose = onClose
+        self.closeLabel = closeLabel
+    }
 
     private var stripe: some View {
         Canvas { context, size in
@@ -153,22 +244,6 @@ public struct ConsoleBelt: View {
             } else if style == .starship {
                 for (index, value) in [0xe58e6b, 0xb4a3ed, 0xffbe72].enumerated() {
                     context.fill(Path(roundedRect: CGRect(x: index * 20, y: 0, width: 18, height: 11), cornerRadius: 4), with: .color(style.hex(value)))
-                }
-            } else if style == .aqua {
-                for (index, value) in [0xef5a50, 0xf5b538, 0x62ba4a].enumerated() {
-                    context.fill(Path(ellipseIn: CGRect(x: index * 15, y: 0, width: 11, height: 11)), with: .color(style.hex(value)))
-                }
-            } else if style == .win31 || style == .win98 || style == .nextstep {
-                let count = style == .win31 ? 2 : style == .nextstep ? 1 : 3
-                for i in 0..<count {
-                    let x = i * 15
-                    context.fill(Path(CGRect(x: x, y: 0, width: 12, height: 11)), with: .color(.white))
-                    context.fill(Path(CGRect(x: x+1, y: 1, width: 11, height: 10)), with: .color(Color(white: 0.76)))
-                    if i == 0 {
-                        context.fill(Path(CGRect(x: x+3, y: 7, width: 6, height: 2)), with: .color(.black))
-                    } else {
-                        context.stroke(Path(CGRect(x: x+3, y: 3, width: 6, height: 5)), with: .color(.black), lineWidth: 1)
-                    }
                 }
             } else if style.desktopBevel {
                 for y in [1,4,7,10] {
@@ -198,33 +273,31 @@ public struct ConsoleBelt: View {
     }
 
     public var body: some View {
-        let pair: [Int] = switch style {
-        case .woodgrain: [0x362319,0x1c130e]
-        case .win31: [0x000080,0x000080]
-        case .win98: [0x000080,0x006a88]
-        case .starship: [0x000000,0x000000]
-        case .nextstep: [0x282828,0x000000]
-        case .platinum: [0xffffff,0xaaaaaa]
-        case .aqua: [0xfdfdfd,0xb1bfce]
-        case .walnut76: [0xf4e5be,0xa68d5b]
-        case .workbench: [0x164bc0,0x164bc0]
-        case .aquagt: [0x092b4f,0x0077a9]
-        case .bubble2000: [0xefffff,0x70bfca]
-        default: []
-        }
+        let interactive = onClose != nil
         HStack {
-            stripe.opacity(style == .win31 || style == .win98 || style == .nextstep ? 0 : 1)
+            stripe.opacity(interactive || style == .aqua ? 0 : 1)
             Spacer(minLength: 2)
             Text(style.desktopBevel || style == .aqua ? name : "Ⅱ " + name.uppercased())
-                .font(.system(size: style.desktopBevel ? 13 : 11, weight: .bold, design: style.type))
-                .italic(!style.desktopBevel && style != .aqua).tracking(style.desktopBevel ? 0 : 1.6).lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
+                .font(.system(size: titleSize, weight: .bold, design: style.type))
+                .italic(!style.usesWindowToolbar).tracking(style.usesWindowToolbar ? 0 : 1.6).lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
             Spacer(minLength: 2)
-            stripe.opacity(style == .aqua || style == .woodgrain ? 0 : 1)
+            stripe.opacity(interactive || style == .aqua || style == .woodgrain ? 0 : 1)
         }
-        .foregroundStyle(pair.isEmpty ? (style == .afterglow ? style.danger : style.ink) : [.walnut76, .platinum, .aqua, .bubble2000].contains(style) ? Color.black : Color.white)
-        .padding(.horizontal, 14).frame(height: 26)
-        .background { if !pair.isEmpty { LinearGradient(colors: pair.map(style.hex), startPoint: style == .win98 ? .leading : .top, endPoint: style == .win98 ? .trailing : .bottom) } }
+        .foregroundStyle(style.titleBarInk)
+        .padding(.horizontal, interactive ? 48 : 12).frame(maxWidth: .infinity, minHeight: interactive ? 44 : 26)
+        #if os(tvOS)
+        .consoleWindowHeader(style, topLeading: style == .aqua ? 14 : 0, topTrailing: style == .aqua ? 14 : 0)
+        #else
+        .consoleWindowHeader(style)
+        #endif
         .accessibilityHidden(true)
+        .overlay(alignment: .leading) {
+            if let onClose {
+                Button(action: onClose) { ConsoleCloseLabel(style, title: closeLabel) }
+                    .buttonStyle(.plain)
+                    .padding(.leading, 4)
+            }
+        }
     }
 }
 
@@ -390,6 +463,9 @@ public struct ConsoleTile: View {
     let selected: Bool
     let height: CGFloat
     @Environment(\.isFocused) private var focus
+    #if os(iOS)
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    #endif
 
     @Environment(\.dynamicTypeSize) private var textSize
     @ScaledMetric(relativeTo: .subheadline) private var labelSize: CGFloat = 13
@@ -415,7 +491,13 @@ public struct ConsoleTile: View {
         let tint = style.group(icon, scheme: scheme)
         let colorful = [.win31, .win98, .platinum, .aqua].contains(style) && key != .tab && !inline
         let glyph = colorful ? tint : style.glyphInk(key, icon: icon, selected: selected, hot: focus || focused, scheme: scheme)
-        let size = min(max(height / 72, 1), 1.65)
+        #if os(iOS)
+        let compact = verticalSizeClass == .compact && !textSize.isAccessibilitySize
+        #else
+        let compact = false
+        #endif
+        let faceHeight = compact ? min(height, inline || key == .tab ? 44 : 58) : height
+        let size = min(max(faceHeight / 72, compact ? 0.91 : 1), 1.65)
         let large = textSize.isAccessibilitySize
         let stacked = large || (value?.count ?? 0) > 3
         return layout {
@@ -442,8 +524,8 @@ public struct ConsoleTile: View {
             }
         }
         .padding(.horizontal, row ? 12 : style == .starship && key == .action ? 7 : 3)
-        .padding(.vertical, 6)
-        .frame(maxWidth: .infinity, minHeight: row ? max(46, height * 0.65) : max(44, height))
+        .padding(.vertical, compact ? 3 : 6)
+        .frame(maxWidth: .infinity, minHeight: row ? max(44, faceHeight * 0.65) : max(44, faceHeight))
         .consoleKey(key, style: style, selected: selected, focused: focused)
         .overlay(alignment: .leading) {
             if style == .starship && key == .action {
